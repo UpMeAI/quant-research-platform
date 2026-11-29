@@ -16,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 
 MAX_STATE_BYTES = 8 * 1024 * 1024
 MAX_STATE_FILES = 4096
+MAX_FINAL_SNAPSHOT_AGE = timedelta(minutes=5)
 
 
 def empty_agent_state():
@@ -126,6 +127,35 @@ def _rename_noreplace(parent, source, dest):
         raise OSError(errno, os.strerror(errno), dest)
 
 
+def _rename_exchange(parent, first, second):
+    """Atomically exchange two entries in one Linux directory."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise OSError("RENAME_EXCHANGE_UNAVAILABLE")
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p,
+                          ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    if renameat2(parent, os.fsencode(first), parent, os.fsencode(second), 2) != 0:
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno), second)
+
+
+def _bounded_regular_tree(root):
+    root = pathlib.Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("LIVE_STATE_TREE_INVALID")
+    count = total = 0
+    for path in root.rglob("*"):
+        if path.is_symlink() or (not path.is_dir() and not path.is_file()):
+            raise ValueError("LIVE_STATE_ENTRY_INVALID")
+        if path.is_file():
+            count += 1
+            total += path.stat().st_size
+            if count > MAX_STATE_FILES or total > MAX_STATE_BYTES:
+                raise ValueError("LIVE_STATE_OVERSIZE")
+
+
 def final_reconcile(source, dest):
     parent, name = _parent_fd(source)
     try:
@@ -145,32 +175,63 @@ def final_reconcile(source, dest):
         captured = datetime.fromisoformat(wrapper["capturedAt"].replace("Z", "+00:00"))
     except (AttributeError, ValueError):
         raise ValueError("FINAL_SNAPSHOT_TIME_INVALID")
-    if captured.tzinfo is None or captured.astimezone(timezone.utc) > datetime.now(timezone.utc) + timedelta(minutes=5):
+    now = datetime.now(timezone.utc)
+    if captured.tzinfo is None or captured.astimezone(timezone.utc) > now + timedelta(minutes=1):
         raise ValueError("FINAL_SNAPSHOT_TIME_INVALID")
+    if captured.astimezone(timezone.utc) < now - MAX_FINAL_SNAPSHOT_AGE:
+        raise ValueError("FINAL_SNAPSHOT_STALE")
     _validate_agent_state(wrapper["agentState"])
     raw = (json.dumps(wrapper["agentState"], sort_keys=True, separators=(",", ":")) + "\n").encode()
     # DEST is the complete state directory used by both successor agents.  A
     # sibling is populated and fsynced first, then published with Linux
     # RENAME_NOREPLACE so the agent can observe either no directory or the
     # complete reconciled state, never an empty/partial directory.
+    dest_path = pathlib.Path(dest)
+    replacing_live_tree = dest_path.exists()
+    if replacing_live_tree:
+        _bounded_regular_tree(dest_path)
+        if (dest_path / ".q137-final-reconcile").exists():
+            raise ValueError("FINAL_RECONCILE_ALREADY_PUBLISHED")
     dest_parent, dest_name = _parent_fd(dest, create=True)
     tmp = ".q137-state-" + secrets.token_hex(12)
+    archive = dest_name + ".pre-q137-" + wrapper["transportReceiptSha256"][:16]
+    exchanged = False
     try:
-        try:
-            os.stat(dest_name, dir_fd=dest_parent, follow_symlinks=False)
-        except FileNotFoundError:
-            pass
+        if replacing_live_tree:
+            try:
+                os.stat(archive, dir_fd=dest_parent, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError("RECONCILE_ARCHIVE_EXISTS")
+            shutil.copytree(dest_path, dest_path.parent / tmp, symlinks=False)
         else:
-            raise ValueError("DEST_ALREADY_EXISTS")
-        os.mkdir(tmp, 0o700, dir_fd=dest_parent)
+            os.mkdir(tmp, 0o700, dir_fd=dest_parent)
         tmp_fd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0),
                          dir_fd=dest_parent)
         try:
+            try:
+                os.unlink("agent-state.json", dir_fd=tmp_fd)
+            except FileNotFoundError:
+                pass
             _create(tmp_fd, "agent-state.json", raw)
+            _create(tmp_fd, ".q137-final-reconcile",
+                    (wrapper["transportReceiptSha256"] + "\n").encode())
             os.fsync(tmp_fd)
         finally:
             os.close(tmp_fd)
-        _rename_noreplace(dest_parent, tmp, dest_name)
+        if replacing_live_tree:
+            _rename_exchange(dest_parent, tmp, dest_name)
+            exchanged = True
+            try:
+                _rename_noreplace(dest_parent, tmp, archive)
+            except Exception:
+                _rename_exchange(dest_parent, tmp, dest_name)
+                exchanged = False
+                raise
+            exchanged = False
+        else:
+            _rename_noreplace(dest_parent, tmp, dest_name)
         os.fsync(dest_parent)
         tmp = None
     finally:
@@ -187,8 +248,10 @@ def final_reconcile(source, dest):
                 os.rmdir(tmp, dir_fd=dest_parent)
             except FileNotFoundError:
                 pass
+        if exchanged:
+            _rename_exchange(dest_parent, tmp, dest_name)
         os.close(dest_parent)
-    return "CREATED"
+    return "PUBLISHED" if replacing_live_tree else "CREATED"
 
 
 def prepare_no_egress_state(source, dest):
@@ -360,6 +423,32 @@ def authority_promote(path, final_state, readback, release_marker, live_config, 
     return "PROMOTED"
 
 
+def authority_rollback(path, suffix):
+    """Restore the archived NO_EGRESS authority after a failed LIVE cutover."""
+    parent, name = _parent_fd(path)
+    archive = name + ".retired-" + suffix
+    failed = name + ".failed-live-" + suffix
+    try:
+        current = json.loads(_read(parent, name))
+        previous = json.loads(_read(parent, archive))
+        if (current.get("schema") != "Q137_SENDER_AUTHORITY_V1" or
+                current.get("mode") != "LIVE" or
+                previous.get("schema") != "Q137_SENDER_AUTHORITY_V1" or
+                previous.get("mode") != "NO_EGRESS"):
+            raise ValueError("AUTHORITY_ROLLBACK_STATE_INVALID")
+        try:
+            os.stat(failed, dir_fd=parent, follow_symlinks=False)
+            raise ValueError("FAILED_LIVE_ARCHIVE_EXISTS")
+        except FileNotFoundError:
+            pass
+        os.link(name, failed, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+        os.rename(archive, name, src_dir_fd=parent, dst_dir_fd=parent)
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+    return "ROLLED_BACK"
+
+
 def marker_retire(path, suffix):
     parent, name = _parent_fd(path)
     try:
@@ -408,6 +497,8 @@ def main(argv=None):
     promote.add_argument("path"); promote.add_argument("final_state"); promote.add_argument("readback")
     promote.add_argument("release_marker"); promote.add_argument("live_config")
     promote.add_argument("--suffix", required=True)
+    rollback = sub.add_parser("sender-authority-rollback")
+    rollback.add_argument("path"); rollback.add_argument("--suffix", required=True)
     pointers = sub.add_parser("pointer-state-create")
     pointers.add_argument("path"); pointers.add_argument("release_link"); pointers.add_argument("config_link")
     pointer = sub.add_parser("pointer-target")
@@ -435,6 +526,10 @@ def main(argv=None):
         elif args.command == "sender-authority-promote":
             result = authority_promote(args.path, args.final_state, args.readback,
                                        args.release_marker, args.live_config, args.suffix)
+        elif args.command == "sender-authority-rollback":
+            if not args.suffix or any(ch not in "0123456789abcdef" for ch in args.suffix):
+                raise ValueError("ROLLBACK_SUFFIX_INVALID")
+            result = authority_rollback(args.path, args.suffix)
         elif args.command == "pointer-state-create":
             result = pointer_state_create(args.path, args.release_link, args.config_link)
         elif args.command == "pointer-target":

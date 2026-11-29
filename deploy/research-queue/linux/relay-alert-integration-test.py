@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -133,7 +133,8 @@ class Amendment5Integration(unittest.TestCase):
             source = root / "mac-agent-state.json"
             destination = root / "linux"
             snapshot = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
-                        "capturedAt": "2026-11-28T12:00:00Z", "macSenderAbsent": True,
+                        "capturedAt": datetime.now(timezone.utc).isoformat(),
+                        "macSenderAbsent": True,
                         "capturedAfterBootout": True, "macBootoutReadbackSha256": "a" * 64,
                         "transportReceiptSha256": "b" * 64, "agentState": mac_state()}
             source.write_text(json.dumps(snapshot, sort_keys=True) + "\n", encoding="utf-8")

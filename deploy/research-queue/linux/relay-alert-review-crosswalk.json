@@ -2,6 +2,14 @@
   "schema": "Q137_REVIEW_CROSSWALK_V1",
   "sonnetR2Sha256": "a2826d5860e24df789137edd45bece87db735f1dcd942ccfe3bac5cc055a2ab4",
   "codexFinalSha256": "1ebfc014a0f93d7d20e83354db2ef76f50392dc9524b31ffd20c3f52abfdff25",
+  "b785500FinalSha256": "cb2db14d23c7134cc71a1e60bb6716926e8f2c8ffb67c156dfc2dda3b1192f22",
+  "b785500Findings": {
+    "P1-1": "canonical producers and sender retain one live state namespace",
+    "P1-2": "quiesced authority-first LIVE transaction with rollback",
+    "P2-1": "reviewed successor source and create-only targets are bound",
+    "P2-2": "enabled inactive never-run timer is NOT_APPLICABLE",
+    "P2-3": "final snapshot has an enforced maximum age"
+  },
   "findings": {
     "P1-1": "private NO_EGRESS state",
     "P1-2": "quiesced final reconcile before publication",

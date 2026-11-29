@@ -21,4 +21,4 @@ Q137_ALERT_NO_EGRESS_SERVICE=kayla-q137-alert-agent-no-egress.service
 Q137_ALERT_LIVE_SERVICE=kayla-alert-agent.service
 ALERTS_HOME=/opt/kayla-ops/current/alerts
 ALERTS_RULES_FILE=/opt/kayla-ops/config/current/rules.json
-ALERTS_STATE=/home/kayla/.local/state/kayla-alerts-v4
+ALERTS_STATE=/home/kayla/.local/state/kayla-alerts

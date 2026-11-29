@@ -105,14 +105,14 @@ def evaluate(name, service_read, timer_read, status, now):
     # successful result or status file yet and is not a live incident.
     if disabled:
         return None, "NOT_APPLICABLE", detail
-    if timer["ActiveState"] != "active":
-        return True, "TIMER_NOT_ACTIVE", detail
     required_service = ("LoadState", "ActiveState", "Result", "ExecMainStatus")
     if src != 0 or any(not service.get(key) for key in required_service):
         return True, "SERVICE_STATE_UNKNOWN", detail
     if (service["ActiveState"] == "inactive" and not service.get("InvocationID") and
             status is None):
         return None, "NOT_APPLICABLE", detail
+    if timer["ActiveState"] != "active":
+        return True, "TIMER_NOT_ACTIVE", detail
     try:
         exit_code = int(service["ExecMainStatus"])
     except (TypeError, ValueError):

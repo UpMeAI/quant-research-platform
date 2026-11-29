@@ -164,13 +164,14 @@ def build(base_alerts, base_rules, out):
     text = text.replace("PHASE_LABEL =", "import q137_runtime\n\nPHASE_LABEL =", 1)
     text = text.replace(marker, marker + '    "qrp-runtime": q137_runtime.check,\n', 1)
     checks.write_text(text)
+    # Keep the one canonical live namespace.  The existing checks and
+    # five-machine probe write this tree and the successor sender must consume
+    # those same facts.  Fault injection is isolated by the dedicated private
+    # NO_EGRESS service, never by moving the live sender to another tree.
     agent_unit = out / "alerts" / "systemd" / "kayla-alert-agent.service"
-    unit_text = agent_unit.read_text()
-    old_state = "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts"
-    if unit_text.count(old_state) != 1:
+    canonical_state = "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts"
+    if agent_unit.read_text().count(canonical_state) != 1:
         raise ValueError("AGENT_STATE_ANCHOR_DRIFT")
-    agent_unit.write_text(unit_text.replace(
-        old_state, "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4"))
     rules = json.loads((out / "config" / "rules.json").read_text())
     add_q137_rules(rules)
     (out / "config" / "rules.json").write_text(

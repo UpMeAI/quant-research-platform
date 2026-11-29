@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 
-STATE = "/home/kayla/.local/state/kayla-alerts-v4"
+STATE = "/home/kayla/.local/state/kayla-alerts"
 
 
 def sha(path):

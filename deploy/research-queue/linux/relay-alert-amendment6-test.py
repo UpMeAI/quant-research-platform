@@ -97,7 +97,8 @@ class Amendment6Test(unittest.TestCase):
 
     def test_final_reconcile_requires_quiesced_snapshot_and_fresh_destination(self):
         tools = load("q137_runtime_a6", "relay-alert-runtime-tools.py")
-        source = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1", "capturedAt": "2026-11-29T00:00:00Z",
+        source = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
+                  "capturedAt": datetime.now(timezone.utc).isoformat(),
                   "macSenderAbsent": True,
                   "capturedAfterBootout": True, "transportReceiptSha256": "e" * 64,
                   "macBootoutReadbackSha256": "d" * 64,
@@ -117,11 +118,10 @@ class Amendment6Test(unittest.TestCase):
                      if line.startswith("ALERTS_STATE="))
         runbook = (ROOT / "relay-alert-runbook.md").read_text()
         no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
-        self.assertIn('"$FINAL_STATE_SNAPSHOT" ' + state, runbook)
-        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4", no_egress)
-        self.assertIn('"$RELEASE/alerts/systemd/kayla-alert-agent.service"', runbook)
+        self.assertIn('"$FINAL_STATE_SNAPSHOT" "$FINAL_STATE"', runbook)
+        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress", no_egress)
         successor = (ROOT / "relay-alert-successor.py").read_text()
-        self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4", successor)
+        self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts", successor)
 
     def test_successor_keeps_canonical_producers_and_sender_on_one_live_state_tree(self):
         successor = (ROOT / "relay-alert-successor.py").read_text()
@@ -139,10 +139,10 @@ class Amendment6Test(unittest.TestCase):
         no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
         checks = (ROOT / "kayla-q137-alert-checks.service").read_text()
         self.assertIn(
-            "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4-no-egress",
+            "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress",
             no_egress)
-        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4-no-egress", no_egress)
-        self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4 ", no_egress)
+        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress", no_egress)
+        self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts ", no_egress)
         self.assertNotIn("q73-test", no_egress + checks)
 
     def test_enabled_inactive_never_run_is_not_applicable_but_failure_still_alerts(self):
@@ -251,6 +251,8 @@ class Amendment6Test(unittest.TestCase):
             self.assertEqual(tools.authority_promote(
                 authority, state, readback, release, live, "abc123"), "PROMOTED")
             self.assertEqual(json.loads(authority.read_text())["mode"], "LIVE")
+            self.assertEqual(tools.authority_rollback(authority, "abc123"), "ROLLED_BACK")
+            self.assertEqual(json.loads(authority.read_text())["mode"], "NO_EGRESS")
 
     def test_runbook_serializes_quiesce_reconcile_publish_promote_and_exact_readbacks(self):
         text = (ROOT / "relay-alert-runbook.md").read_text()
@@ -273,12 +275,12 @@ class Amendment6Test(unittest.TestCase):
         stop = section.index("stop kayla-alert-agent.timer")
         promote = section.index("sender-authority-promote")
         publish = section.index("mv -Tf /opt/kayla-ops/config/.q137-live-new")
-        restart = section.index("start kayla-alert-agent.timer")
+        restart = section.index("start kayla-alert-agent.timer", publish)
         self.assertLess(stop, promote)
         self.assertLess(promote, publish)
         self.assertLess(publish, restart)
         self.assertIn("trap", section)
-        self.assertIn("marker-retire", section)
+        self.assertIn("sender-authority-rollback", section)
 
     def test_runbook_binds_reviewed_successor_and_installs_create_only(self):
         text = (ROOT / "relay-alert-runbook.md").read_text()
@@ -287,6 +289,8 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn('"$REVIEWED_SUCCESSOR"/. "$RELEASE"/', text)
         for target in ("$RELEASE", "$CONFIG_DRY", "$CONFIG_LIVE"):
             self.assertIn(f'test ! -e "{target}"', text)
+        self.assertIn('sudo mkdir -- "$RELEASE" "$CONFIG_DRY" "$CONFIG_LIVE"', text)
+        self.assertNotIn('install -d -o root -g root -m 0755 "$RELEASE"', text)
         self.assertNotIn("REVIEWED_SUCCESSOR/.", text)
 
     def test_final_snapshot_has_explicit_maximum_age_and_rejects_stale_capture(self):
@@ -308,6 +312,34 @@ class Amendment6Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "FINAL_SNAPSHOT_STALE"):
                 tools.final_reconcile(str(src), str(dst))
 
+    def test_final_reconcile_atomically_publishes_into_canonical_tree(self):
+        tools = load("q137_runtime_canonical_publish_a6", "relay-alert-runtime-tools.py")
+        source = {
+            "schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
+            "capturedAt": datetime.now(timezone.utc).isoformat(),
+            "macSenderAbsent": True,
+            "capturedAfterBootout": True,
+            "transportReceiptSha256": "e" * 64,
+            "macBootoutReadbackSha256": "d" * 64,
+            "agentState": dict(tools.empty_agent_state(), runs=9),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            src, live = root / "source.json", root / "kayla-alerts"
+            (live / "checks").mkdir(parents=True)
+            (live / "checks" / "five-machine.json").write_text('{"current":true}\n')
+            (live / "agent-state.json").write_text(
+                json.dumps(tools.empty_agent_state()) + "\n")
+            src.write_text(json.dumps(source)); src.chmod(0o600)
+            self.assertEqual(tools.final_reconcile(str(src), str(live)), "PUBLISHED")
+            self.assertEqual(
+                json.loads((live / "agent-state.json").read_text())["runs"], 9)
+            self.assertEqual(
+                (live / "checks" / "five-machine.json").read_text(), '{"current":true}\n')
+            self.assertTrue((root / ("kayla-alerts.pre-q137-" + "e" * 16)).is_dir())
+            with self.assertRaisesRegex(ValueError, "FINAL_RECONCILE_ALREADY_PUBLISHED"):
+                tools.final_reconcile(str(src), str(live))
+
     def test_weaker_superseded_helpers_are_removed(self):
         self.assertFalse((ROOT / "relay-alert-preflight.py").exists())
         self.assertFalse((ROOT / "relay-alert-audit.py").exists())
@@ -321,6 +353,10 @@ class Amendment6Test(unittest.TestCase):
                          "a2826d5860e24df789137edd45bece87db735f1dcd942ccfe3bac5cc055a2ab4")
         self.assertEqual(doc["codexFinalSha256"],
                          "1ebfc014a0f93d7d20e83354db2ef76f50392dc9524b31ffd20c3f52abfdff25")
+        self.assertEqual(doc["b785500FinalSha256"],
+                         "cb2db14d23c7134cc71a1e60bb6716926e8f2c8ffb67c156dfc2dda3b1192f22")
+        self.assertEqual(set(doc["b785500Findings"]), {
+            "P1-1", "P1-2", "P2-1", "P2-2", "P2-3"})
         self.assertEqual(set(doc["findings"]), {
             *(f"P1-{index}" for index in range(1, 6)),
             *(f"P2-{index}" for index in range(1, 8)),
