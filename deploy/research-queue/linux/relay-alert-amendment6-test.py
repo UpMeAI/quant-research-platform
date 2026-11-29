@@ -123,6 +123,18 @@ class Amendment6Test(unittest.TestCase):
         successor = (ROOT / "relay-alert-successor.py").read_text()
         self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4", successor)
 
+    def test_successor_keeps_canonical_producers_and_sender_on_one_live_state_tree(self):
+        successor = (ROOT / "relay-alert-successor.py").read_text()
+        runbook = (ROOT / "relay-alert-runbook.md").read_text()
+        no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        self.assertNotIn("kayla-alerts-v4", successor)
+        self.assertNotIn("kayla-alerts-v4", runbook)
+        self.assertIn(
+            "prepare-no-egress-state %h/.local/state/kayla-alerts ", no_egress)
+        self.assertIn(
+            "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress",
+            no_egress)
+
     def test_no_egress_uses_private_state_and_production_has_no_test_scratch(self):
         no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
         checks = (ROOT / "kayla-q137-alert-checks.service").read_text()
@@ -133,7 +145,7 @@ class Amendment6Test(unittest.TestCase):
         self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4 ", no_egress)
         self.assertNotIn("q73-test", no_egress + checks)
 
-    def test_enabled_never_run_is_not_applicable_but_inactive_timer_fails(self):
+    def test_enabled_inactive_never_run_is_not_applicable_but_failure_still_alerts(self):
         projection = load("q137_projection_unstarted_a6", "relay-alert-projection.py")
         enabled = (0, {"LoadState": "loaded", "UnitFileState": "enabled",
                        "ActiveState": "active"})
@@ -144,8 +156,14 @@ class Amendment6Test(unittest.TestCase):
             (None, "NOT_APPLICABLE"))
         inactive = (0, dict(enabled[1], ActiveState="inactive"))
         self.assertEqual(
-            projection.evaluate("relay", never, inactive, None, datetime.now(timezone.utc))[1],
-            "TIMER_NOT_ACTIVE")
+            projection.evaluate("relay", never, inactive, None, datetime.now(timezone.utc))[:2],
+            (None, "NOT_APPLICABLE"))
+        failed = (0, dict(never[1], Result="failed", ExecMainStatus="1",
+                          InvocationID="failed-invocation"))
+        active, reason, _ = projection.evaluate(
+            "relay", failed, inactive, None, datetime.now(timezone.utc))
+        self.assertTrue(active)
+        self.assertIn(reason, ("TIMER_NOT_ACTIVE", "SERVICE_FAILED"))
 
     def test_workloads_are_not_silently_guarded_by_sender_maintenance(self):
         for name in ("relay-linux.service", "trl-registrar-linux.service"):
@@ -248,6 +266,47 @@ class Amendment6Test(unittest.TestCase):
             self.assertIn(f'is-active "{unit}"', text)
         self.assertNotIn("is-enabled relay-linux.timer trl-registrar-linux.timer", text)
         self.assertNotIn("is-active relay-linux.timer trl-registrar-linux.timer", text)
+
+    def test_live_promotion_is_quiesced_authority_first_and_has_failure_rollback(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        section = text.split("## Deterministic LIVE promotion", 1)[1].split("## Rollback", 1)[0]
+        stop = section.index("stop kayla-alert-agent.timer")
+        promote = section.index("sender-authority-promote")
+        publish = section.index("mv -Tf /opt/kayla-ops/config/.q137-live-new")
+        restart = section.index("start kayla-alert-agent.timer")
+        self.assertLess(stop, promote)
+        self.assertLess(promote, publish)
+        self.assertLess(publish, restart)
+        self.assertIn("trap", section)
+        self.assertIn("marker-retire", section)
+
+    def test_runbook_binds_reviewed_successor_and_installs_create_only(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        self.assertIn('test -n "$REVIEWED_SUCCESSOR"', text)
+        self.assertIn('test -d "$REVIEWED_SUCCESSOR"', text)
+        self.assertIn('"$REVIEWED_SUCCESSOR"/. "$RELEASE"/', text)
+        for target in ("$RELEASE", "$CONFIG_DRY", "$CONFIG_LIVE"):
+            self.assertIn(f'test ! -e "{target}"', text)
+        self.assertNotIn("REVIEWED_SUCCESSOR/.", text)
+
+    def test_final_snapshot_has_explicit_maximum_age_and_rejects_stale_capture(self):
+        tools = load("q137_runtime_snapshot_age_a6", "relay-alert-runtime-tools.py")
+        self.assertGreater(tools.MAX_FINAL_SNAPSHOT_AGE.total_seconds(), 0)
+        source = {
+            "schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
+            "capturedAt": "2000-01-01T00:00:00Z",
+            "macSenderAbsent": True,
+            "capturedAfterBootout": True,
+            "transportReceiptSha256": "e" * 64,
+            "macBootoutReadbackSha256": "d" * 64,
+            "agentState": tools.empty_agent_state(),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            src, dst = root / "source.json", root / "published"
+            src.write_text(json.dumps(source)); src.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, "FINAL_SNAPSHOT_STALE"):
+                tools.final_reconcile(str(src), str(dst))
 
     def test_weaker_superseded_helpers_are_removed(self):
         self.assertFalse((ROOT / "relay-alert-preflight.py").exists())
