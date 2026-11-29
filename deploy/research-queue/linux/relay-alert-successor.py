@@ -102,6 +102,40 @@ def add_q137_rules(rules):
     }
 
 
+MAC_PROJECTION_DIR = "/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6"
+LINUX_PROJECTION_DIR = "/home/kayla/.local/state/q137-mac-status/cycle-readings"
+
+
+def map_cycle_readings_input(rules):
+    """Point the cycle-readings raw input at the Linux mirror (a Linux-only path).
+
+    Only the directory value changes; the check logic and every other setting are
+    untouched.  The Mac path is refused to be anything else, so drift is loud."""
+    cfg = rules["checks"]["cycleReadingsFreshness"]
+    if cfg.get("rawProjectionDir") != MAC_PROJECTION_DIR:
+        raise ValueError("CYCLE_READINGS_INPUT_DRIFT")
+    cfg["rawProjectionDir"] = LINUX_PROJECTION_DIR
+
+
+KNOWN_DEFERRED_RULE = "five-machine-known-deferred"
+KNOWN_DEFERRED = {"key": "five-machine/mac/MAC_DOWN", "marker": "KNOWN:OWNER_DEFERRED_REMOTE_LOGIN",
+                  "recheckOn": "2026-12-07"}
+
+
+def add_known_deferred_rule(rules):
+    """P3 digest-only twin of five-machine-fault for the Owner-deferred Mac Remote Login.
+
+    Inherits dryRun/confirmRuns/system from five-machine-fault so promotion policy is
+    unchanged; only level and delivery differ.  Not part of the Q137 promote list."""
+    if KNOWN_DEFERRED_RULE in rules["rules"]:
+        raise ValueError("Q137_RULE_ALREADY_EXISTS")
+    base = rules["rules"]["five-machine-fault"]
+    rules["rules"][KNOWN_DEFERRED_RULE] = dict(
+        base, level="P3", digestOnly=True, known=dict(KNOWN_DEFERRED),
+        impact="Mac state is observed only through the Mac-to-Linux push while Remote Login is off by Owner choice.",
+        action="Visible every day in the digest. Re-check when the Owner turns Remote Login on, and on 2026-12-07 at the latest; after that date the finding is a P1 again.")
+
+
 def promote_q137_rules(rules):
     """Return the exact LIVE companion without changing pre-existing rule policy."""
     promoted = json.loads(json.dumps(rules))
@@ -138,6 +172,7 @@ def build(base_alerts, base_rules, out):
     for source, target in (
         ("relay-alert-projection.py", "alerts/q137_runtime.py"),
         ("relay-alert-records.py", "alerts/q137_records.py"),
+        ("relay-alert-known.py", "alerts/q137_known.py"),
         ("relay-alert-guard.py", "tools/q137_guard.py"),
         ("relay-alert-dispatch.py", "tools/q137_dispatch.py"),
         ("relay-alert-runtime-tools.py", "tools/q137_runtime_tools.py"),
@@ -164,7 +199,25 @@ def build(base_alerts, base_rules, out):
         raise ValueError("CHECKS_ANCHOR_DRIFT")
     text = text.replace("PHASE_LABEL =", "import q137_runtime\n\nPHASE_LABEL =", 1)
     text = text.replace(marker, marker + '    "qrp-runtime": q137_runtime.check,\n', 1)
+    five = '    "five-machine-flags": check_five_machine_flags,\n'
+    if text.count(five) != 1 or text.count("import q137_runtime\n") != 1:
+        raise ValueError("CHECKS_ANCHOR_DRIFT")
+    text = text.replace("import q137_runtime\n", "import q137_runtime\nimport q137_known\n", 1)
+    text = text.replace(five, '    "five-machine-flags": q137_known.wrap(check_five_machine_flags),\n', 1)
     checks.write_text(text)
+    agent = out / "alerts" / "agent.py"
+    agent_text = agent.read_text()
+    send_gate = ('            if not inc["confirmedAt"] or key in batch_keys:\n'
+                 '                continue\n'
+                 '            if not self.swap_allowed(inc):\n')
+    if agent_text.count(send_gate) != 1:
+        raise ValueError("AGENT_ANCHOR_DRIFT")
+    agent.write_text(agent_text.replace(send_gate, (
+        '            if not inc["confirmedAt"] or key in batch_keys:\n'
+        '                continue\n'
+        '            if self.rule(inc["rule"]).get("digestOnly"):  # q137: P3 digest-only, never sent on its own\n'
+        '                continue\n'
+        '            if not self.swap_allowed(inc):\n'), 1))
     # Keep the one canonical live namespace.  The existing checks and
     # five-machine probe write this tree and the successor sender must consume
     # those same facts.  Fault injection is isolated by the dedicated private
@@ -175,6 +228,8 @@ def build(base_alerts, base_rules, out):
         raise ValueError("AGENT_STATE_ANCHOR_DRIFT")
     rules = json.loads((out / "config" / "rules.json").read_text())
     add_q137_rules(rules)
+    add_known_deferred_rule(rules)
+    map_cycle_readings_input(rules)
     (out / "config" / "rules.json").write_text(
         json.dumps(rules, ensure_ascii=False, indent=2) + "\n")
     live_rules = promote_q137_rules(rules)
