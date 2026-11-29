@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 
 SAFE_JSON = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}[.]json")
-SHA64 = re.compile(r"[0-9a-f]{64}")
+GIT_SHA1 = re.compile(r"[0-9a-f]{40}")
 MAX_PACK_BYTES = 16 * 1024 * 1024
 NODE = "/srv/research-lane/tools/node-v23.11.0-linux-x64/bin/node"
 VAR_ROOT = "/srv/research-lane/qrp/var"
@@ -238,7 +238,7 @@ def guard_qrp_var(config, is_writable=None, expected_paths=None):
 def verify_qrp_checkout(qrp_root, pinned, run=subprocess.run, path_check=None):
     qrp_root = pathlib.Path(qrp_root)
     expected = pathlib.Path(CODE_ROOT) / pinned
-    if not SHA64.fullmatch(pinned) or qrp_root != expected or qrp_root.is_symlink():
+    if not GIT_SHA1.fullmatch(pinned) or qrp_root != expected or qrp_root.is_symlink():
         _fail("QRP_PIN_INVALID")
     if path_check is None:
         try:

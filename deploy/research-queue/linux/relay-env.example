@@ -1,7 +1,8 @@
 # Install as ~/.config/research-queue/relay-registrar.env, mode 0600.
-# Names and non-secret fixed values only.  Ops-coord fills the pinned SHA/target.
-QRP_ROOT=/srv/research-lane/qrp/code/REPLACE_WITH_64_HEX_SHA
-QRP_PINNED_SHA=REPLACE_WITH_64_HEX_SHA
+# Names and non-secret fixed values only. Ops-coord fills the full 40-hex Git
+# SHA-1 commit and matching checkout path. SHA-256 evidence remains 64 hex.
+QRP_ROOT=/srv/research-lane/qrp/code/REPLACE_WITH_40_HEX_GIT_COMMIT
+QRP_PINNED_SHA=REPLACE_WITH_40_HEX_GIT_COMMIT
 QRP_DATA_DIR=/srv/research-lane/qrp/var/ledger
 QRP_PRODUCT_MILESTONE_AUTHORITY=V8_1_COORDINATOR
 RQ_SEEN_MARK_QRP_ROOT=

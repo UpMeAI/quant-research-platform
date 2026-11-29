@@ -17,8 +17,10 @@ writable Linux var.  Named refusals are `QRP_VAR_DUAL_WRITABLE` and
 `QRP_VAR_MANIFEST_MISMATCH`.
 
 Ops-coord installs one names-only env file from `relay-env.example` mode 0600.
-The QRP checkout is exactly `/srv/research-lane/qrp/code/<pinned-sha>`; its
-actual Git HEAD must equal that pin and its tracked worktree must be clean.
+The QRP checkout is exactly `/srv/research-lane/qrp/code/<pinned-sha>` where
+`pinned-sha` is the full 40-lowercase-hex Git SHA-1 commit; its actual Git HEAD
+must equal that pin and its tracked worktree must be clean. SHA-256 evidence
+and content identities remain full 64-lowercase-hex values.
 The HK target is exactly `root@smartflow-hk`.  No secret is in the examples.
 `RQ_SEEN_MARK_QRP_ROOT` is empty and removed from the marker's environment;
 the relay alone calls `review_pack_seen.js`.
