@@ -60,7 +60,8 @@ class PersistentSelfAudit(unittest.TestCase):
             if unit.endswith(".timer"):
                 return 0, "LoadState=loaded\nActiveState=active\nUnitFileState=enabled\n", ""
             if unit in (spec["service"] for spec in q.SPECS.values()):
-                return 0, "LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nOnFailure=relay-alert@%n.service\n", ""
+                return 0, ("LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\n"
+                           f"OnFailure=relay-alert@{unit}\n"), ""
             return 0, "LoadState=loaded\n", ""
 
         healthy = q.audit(runner, rules)

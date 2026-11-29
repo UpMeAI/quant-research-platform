@@ -41,6 +41,12 @@ jobs and the trigger refuse to run unless `RUNNER_READY` is a regular,
 non-symlink file and the alert release/config links resolve to the exact
 reviewed paths in `q137-alert-release.env`. A disabled relay or TRL timer is
 `NOT_APPLICABLE`; runtime health is projected only by the canonical release.
+The candidate builder copies `relay-alert-projection.py` into that exact
+release.  Its canonical check also emits the persistent
+`infra/self/q137-alert-wiring` finding when an installed `OnFailure=` target is
+missing or an enabled #137 timer has no frozen rule. Status JSON is accepted
+only with the exact producer field set; missing, unknown, malformed, or
+future-time values fail closed.
 
 ```text
 relay-run.py --dry-run
