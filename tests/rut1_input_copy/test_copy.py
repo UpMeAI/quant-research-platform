@@ -336,6 +336,17 @@ class CopyTest(unittest.TestCase):
         self.assertEqual(79, receipt["copies"]["raw"]["dataFiles"])
         self.assertNotIn("marker", json.dumps(receipt).lower())
 
+    def test_p2_malformed_existing_copy_receipt_remains_a_conflict(self):
+        target = self.base / "data" / "rut1-s8parity-b" / "alpaca-1m"
+        target.mkdir(parents=True)
+        existing = target / "RUT1_INPUT_COPY_RECEIPT_V1.json"
+        original = b'{"schema":"BROKEN","result":"PARTIAL"}\n'
+        existing.write_bytes(original)
+        runner = FixtureRunner()
+        result = self.run_phase_case("p2", runner, P2_NOW)
+        self.assertEqual((4, "CONFLICT"), (result.code, result.reason))
+        self.assertEqual(original, existing.read_bytes())
+
     def test_gate_refusal_is_exit_three(self):
         result = self.run_phase_case("p1", FixtureRunner(rc=126), P1_NOW)
         self.assertEqual((3, "GATE_REFUSED"), (result.code, result.reason))
