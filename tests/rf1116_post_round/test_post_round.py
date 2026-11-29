@@ -614,6 +614,83 @@ class PostRoundTest(unittest.TestCase):
             self.assertEqual(engine.tick()[self.ROUND], "WAITING_AQ")
         self.assertFalse((self.tmp / "post" / self.ROUND / "verdicts.json").exists())
 
+    # ---- F1b: PROMPT_DEFECT_* disclosures travel with every derived row; corrupt -> WAITING_DISCLOSURE ----
+    def _disclosure(self, name="PROMPT_DEFECT_F1", body=None):
+        d = self.tmp / "post" / self.ROUND
+        d.mkdir(parents=True, exist_ok=True)
+        (d / (name + ".json")).write_text(body if body is not None else canon({"disclosure_id": name, "round_id": self.ROUND}) + "\n")
+
+    def _run_flow(self, review_status="HOLD", review_code="FORMULA_MISMATCH"):
+        survivors = self.survivors(1)
+        self.seed(["A001"])
+        runner = Runner(survivors, self.tmp / "ledger/research/mining_mechanisms.jsonl")
+        runner.real_list_shape = True
+        engine = post_round.PostRound(self.cfg, runner, lambda: self.NOW)
+        self.assertEqual(engine.tick()[self.ROUND], "NOTES_ENQUEUED")
+        note_request = json.loads(next((self.tmp / "inbox/requests").glob("post-round-note-*.json")).read_text())
+        note = {"candidate_id": "A001", "outcome": "NOTE", "mechanism_id": "SEL.XSEC.VALUE",
+                "economic_logic_zh": "市净率的截面差异能够反映估值锚定偏离程度与再定价摩擦",
+                "failure_mode_zh": "极端行业结构变化时关系可能失真", "fields_cited": ["pb"], "no_mechanism_code": None, "proposal": None}
+        self.write_task(note_request, "mechanism_notes", {"schema": "RF1116_MECH_NOTE_OUTPUT_V1", "round_id": self.ROUND, "batch_no": 1, "notes": [note]})
+        self.assertEqual(engine.tick()[self.ROUND], "REVIEWS_ENQUEUED")
+        review_request = json.loads(next((self.tmp / "inbox/requests").glob("post-round-review-*.json")).read_text())
+        self.write_task(review_request, "mechanism_review", {"schema": "RF1116_MECH_REVIEW_OUTPUT_V1", "round_id": self.ROUND, "batch_no": 1,
+                        "items": [{"candidate_id": "A001", "status": review_status, "code": review_code, "note_zh": "x"}]})
+        self.assertEqual(engine.tick()[self.ROUND], "DONE")
+        return note_request, review_request
+
+    def _post_file(self, pattern):
+        return [json.loads(line) for f in sorted((self.tmp / "post" / self.ROUND).glob(pattern)) for line in f.read_text().splitlines() if line.strip()]
+
+    def test_f1b_disclosure_id_is_in_registrations_packs_dispositions_disagreements(self):
+        self._disclosure()
+        note_request, review_request = self._run_flow()
+        self.assertEqual(note_request["subject"]["disclosure_ids"], ["PROMPT_DEFECT_F1"])
+        self.assertEqual(review_request["subject"]["disclosure_ids"], ["PROMPT_DEFECT_F1"])
+        regs = self._post_file("registrations.*.jsonl")
+        self.assertTrue(regs and all(r["disclosure_ids"] == ["PROMPT_DEFECT_F1"] for r in regs))
+        disp = self._post_file("dispositions.jsonl")
+        self.assertTrue(disp and all(r["disclosure_ids"] == ["PROMPT_DEFECT_F1"] for r in disp))
+        dis = self._post_file("disagreements.jsonl")
+        self.assertTrue(dis and all(r["disclosure_ids"] == ["PROMPT_DEFECT_F1"] for r in dis))
+        for f in (self.tmp / "inbox/mech-packs").glob("*.json"):  # the closed pack body (what the AI sees) is untouched
+            self.assertNotIn("disclosure", f.read_text())
+
+    def test_f1b_corrupt_or_mismatched_disclosure_blocks_the_round(self):
+        for body in ("{not json", canon({"disclosure_id": "PROMPT_DEFECT_F1", "round_id": "MR-OTHER"}), canon([1]), canon({"disclosure_id": "X", "round_id": self.ROUND})):
+            shutil.rmtree(self.tmp / "post", ignore_errors=True)
+            for d in ("inbox/requests", "inbox/mech-packs"):
+                shutil.rmtree(self.tmp / d, ignore_errors=True)
+                (self.tmp / d).mkdir(parents=True)
+            self._disclosure(body=body)
+            self.seed(["A001"])
+            runner = Runner(self.survivors(1), self.tmp / "ledger/research/mining_mechanisms.jsonl")
+            engine = post_round.PostRound(self.cfg, runner, lambda: self.NOW)
+            self.assertEqual(engine.tick()[self.ROUND], "WAITING_DISCLOSURE")
+            self.assertEqual(engine.tick()[self.ROUND], "WAITING_DISCLOSURE")  # still waiting, not terminal
+            self.assertEqual(list((self.tmp / "inbox/requests").glob("*")), [])
+            self.assertEqual(list((self.tmp / "inbox/mech-packs").glob("*")), [])
+            self.assertEqual(runner.registered, [])
+            self.assertFalse((self.tmp / "post" / self.ROUND / "dispositions.jsonl").exists())
+            states = [r["state"] for r in self._post_file("POST_ROUND_LEDGER.jsonl")]
+            self.assertNotIn("DETECTED", states)
+        # repaired file -> the round proceeds
+        self._disclosure()
+        self.assertEqual(engine.tick()[self.ROUND], "NOTES_ENQUEUED")
+
+    def test_f1b_no_disclosure_leaves_every_artifact_free_of_the_field(self):
+        self._run_flow()
+        tree = {}
+        for base in ("post", "inbox"):
+            for f in sorted((self.tmp / base).rglob("*")):
+                if f.is_file():
+                    tree[str(f.relative_to(self.tmp))] = f.read_bytes()
+                    self.assertNotIn(b"disclosure", f.read_bytes(), f.name)
+        dump = os.environ.get("F1B_TREE_DUMP")  # used once to diff against origin/main's tree byte for byte
+        if dump:
+            pathlib.Path(dump).write_text(json.dumps({k: hashlib.sha256(v.replace(str(self.tmp).encode(), b"TMP")).hexdigest() for k, v in tree.items()}, sort_keys=True, indent=1))
+        self.assertTrue(self._post_file("dispositions.jsonl"))
+
 
 if __name__ == "__main__":
     unittest.main()
