@@ -226,12 +226,13 @@ class Amendment6Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "CREDENTIAL_KEYS_INVALID"):
                 tools.credential_gate(env)
         text = (ROOT / "relay-alert-runbook.md").read_text()
+        preflight = text.split("## Phase 2 credential and transport preflight", 1)[1].split(
+            "## Serialized Phase 2 handoff", 1)[0]
+        self.assertIn("credential-gate", preflight)
+        self.assertIn("transport-health", preflight)
         phase2 = text.split("## Serialized Phase 2 handoff", 1)[1].split(
             "## Scoped no-egress chain", 1)[0]
-        first_stop = phase2.index("stop kayla-alert-agent.timer")
-        self.assertLess(phase2.index("credential-gate"), first_stop)
-        self.assertLess(phase2.index("transport-health"), first_stop)
-        self.assertGreater(phase2.rindex("transport-health"),
+        self.assertGreater(phase2.index("transport-health"),
                            phase2.index("enable --now kayla-alert-agent.timer"))
         self.assertNotIn("FEISHU_ALERT_WEBHOOK_URL=", text)
         self.assertNotIn("FEISHU_ALERT_SIGN_SECRET=", text)

@@ -102,6 +102,18 @@ systemd-analyze --user verify "$USER_UNIT_DIR"/relay-alert@.service \
   "$USER_UNIT_DIR"/trl-registrar-linux.service "$USER_UNIT_DIR"/trl-registrar-linux.timer
 ```
 
+## Phase 2 credential and transport preflight before Mac bootout
+
+Before accepting any Mac bootout instruction, validate only the credential
+file's regular-file metadata, owner, mode and exact key names, then perform the
+real HTTPS no-incident reachability probe. Neither command prints or hashes a
+credential value. A failure leaves the Mac sender untouched.
+
+```sh
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"
+```
+
 ## Serialized Phase 2 handoff and dry-run publication
 
 This block is the Phase-2 handoff, not a later Phase-3 overwrite. Begin only
@@ -114,8 +126,6 @@ failure window. Only NO_EGRESS uses a private state copy.
 
 ```sh
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
-python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
-python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"
 OLD_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
 OLD_CONFIG=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" config)
 handoff_recovery() {
