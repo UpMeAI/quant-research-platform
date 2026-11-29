@@ -379,7 +379,7 @@ const SCHEMAS = Object.freeze({
   },
   MINING_SELECTION_V1: {
     _doc: '验证折选择记录（RF1116 §3.4；P2 独立复审 2026-11-17）：一轮一行、只追加，写输出目录里 selection.json 的 sha256 与过了验证折的候选编号；写了之后本轮不再记候选；留出段只开这些候选，公式取试验台账行（services/mining-rounds recordSelection）',
-    round_id: 's', market: 's', manifest_sha256: 's', selection_sha256: 's', selected: 'a', evaluated: 'n', rule: 'o?', recorded_at: 's', record_hash: 's',
+    round_id: 's', market: 's', manifest_sha256: 's', selection_sha256: 's', selected: 'a', evaluated: 'n', rule: 'o?', rule_sha256: 's~', not_selected: 'o~', recorded_at: 's', record_hash: 's',
   },
   MINING_MECHANISM_V1: {
     _doc: '挖掘候选的机制登记（协调会话裁定 R1.5，ce254328）：过了验证折的候选在留出段开启之前写一条，只追加、每个候选一条；机制编号在钉住的机制登记表里、过 G-MECH 同机制去重（路由不是 NOT_DO_SETTLED）；G-MINE 第 9 项读它（services/mining-rounds/mechanisms.js）',
@@ -478,10 +478,11 @@ function validateRecord(rec, schemaName = rec && rec.schema) {
   const problems = [];
   for (const [field, spec] of Object.entries(def)) {
     if (field === '_doc') continue;
+    const optional = spec.endsWith('~'); // 's~'：字段可以不存在（F2 LOOP_1130：V1 的选择记录没有 rule_sha256 / not_selected，一字不改）；存在就必须是该类型、不许 null
     const nullable = spec.endsWith('?');
-    const type = nullable ? spec.slice(0, -1) : spec;
+    const type = optional || nullable ? spec.slice(0, -1) : spec;
     const v = rec[field];
-    if (v === undefined) { problems.push(`MISSING:${field}`); continue; }
+    if (v === undefined) { if (!optional) problems.push(`MISSING:${field}`); continue; }
     // '*' = 任意值,含显式 null(「无此事实」的诚实表示;缺字段才是违约)
     if (v === null) { if (!nullable && type !== '*') problems.push(`NULL_NOT_ALLOWED:${field}`); continue; }
     if (!TYPE_CHECK[type](v)) problems.push(`TYPE:${field} expected ${type}`);

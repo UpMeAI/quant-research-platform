@@ -36,6 +36,7 @@ const llmMod = require('../llm');
 const segs = require('../segments');
 const { lockdown } = require('../isolation');
 const selector = require('./selector');
+const selectionV2 = require('./selection-v2');
 const holdoutScoring = require('./holdout-scoring');
 const { LEGACY_LINEAR_RAW_V1_ROUNDS, neutralizationOf } = require('../../mining-rounds/neutralization');
 
@@ -143,6 +144,17 @@ const llmMechanisms = (config, round = null) => {
   return llmMod.mechanismsFor(register, src ? { ...config.prompt.mechanisms, ids: src.ids } : config.prompt.mechanisms);
 };
 
+/**
+ * 新开的轮的选择规则：V2（LOOP_1130 F2）。测试口子 QRP_TEST_SELECTION_RULE_V1=1（只有 tests/_env.js 设；run.sh 不传，容器里没有）让旧测试继续用 V1 的合成数据路径；
+ * 数据目录不在系统临时目录下（= 生产）时带着它开轮 → MINE_RUNNER_TEST_SEAM_OUTSIDE_TMP。
+ */
+function newRoundSelectionRule() {
+  if (process.env.QRP_TEST_SELECTION_RULE_V1 !== '1') return selectionV2.RULE_V2;
+  const dir = path.resolve(process.env.QRP_DATA_DIR || ''); const tmp = path.resolve(require('os').tmpdir());
+  need(dir === tmp || dir.startsWith(`${tmp}${path.sep}`) || dir.startsWith(`${fs.realpathSync(tmp)}${path.sep}`), 'TEST_SEAM_OUTSIDE_TMP', 'QRP_TEST_SELECTION_RULE_V1 outside a temporary data directory');
+  return selector.RULE;
+}
+
 /** 第 1 步：开轮。大模型轮的模型、知识截止日（= 发布日）和上限只来自配置；调用方给了别的 → MINE_RUNNER_LLM_MODEL_NOT_PINNED。 */
 function requestRound({ generator, cap = rounds.LIMITS.candidates_per_round, openedAt = null, coverageFloor = COVERAGE_FLOOR } = {}) {
   generators.assertGeneratorEnabled(generator);
@@ -164,7 +176,7 @@ function requestRound({ generator, cap = rounds.LIMITS.candidates_per_round, ope
       overridden: coverageFloor.min_names_per_day !== COVERAGE_FLOOR.min_names_per_day } },
     // R1.2：引裁定页；验证折选择规则作为数据冻结进清单（轮中不改）
     rulings: [{ path: frozenInputs.ruling_r1.coordinator_path, sha256: frozenInputs.ruling_r1.sha256 }],
-    selection_rule: JSON.parse(JSON.stringify(selector.RULE)),
+    selection_rule: JSON.parse(JSON.stringify(newRoundSelectionRule())), // F2：合并之后开的轮用 V2；已开的轮读自己的清单（V1）
   });
 }
 
@@ -484,30 +496,86 @@ function select({ roundId, sources, outDir, accessLog = null }) {
   need(r && ['OPEN', 'CAP_REACHED'].includes(r.status), 'ROUND_NOT_SELECTABLE', `${roundId}:${r && r.status}`);
   if (rounds.selectionOf(roundId)) throw new rounds.MiningRoundError('MINE_ROUND_SELECTION_EXISTS', roundId);
   const dir = runDir(outDir, roundId);
+  const { out, rule } = computeSelection({ roundId, round: r, sources, accessLog });
+  writeJson(path.join(dir, 'selection.json'), out);
+  // 台账里只追加一行：文件的 sha 与过了的候选编号（打分时只信这一行，不信输出目录里的文件）
+  rounds.recordSelection(roundId, { selection_sha256: sha256(fs.readFileSync(path.join(dir, 'selection.json'))), selected: out.selected, evaluated: out.candidates.length,
+    rule: JSON.parse(JSON.stringify(rule)), ...(selectionV2.isV2(rule) ? { rule_sha256: out.rule_sha256, not_selected: out.not_selected } : {}) });
+  return out;
+}
+
+function compactValidationRows(values, days) {
+  const out = new Array(values.length).fill(null);
+  for (const t of days) out[t] = Float32Array.from(values[t]);
+  return out;
+}
+
+/**
+ * 选择的计算（不写任何东西）：规则读本轮清单；V1 的轮输出与改动之前逐字节相同，V2 的轮多出扣费后的超额、去重与上限（selection-v2.js）。
+ * ruleOverride 只给 replaySelectionV2 用（只读重放，不动轮记录）。
+ */
+function computeSelection({ roundId, round: r, sources, accessLog = null, ruleOverride = null }) {
+  for (const s of sources) need(!s.holdout, 'HOLDOUT_IN_SELECTION', s.label);
   const f = loadFrozenSpace();
   const v = segs.SEGMENTS.VALIDATION;
   // R1.2：规则读本轮清单（不读常量）
-  const rule = r.selection_rule;
+  const rule = ruleOverride || r.selection_rule;
   const neutralization = neutralizationOf(r); // 修订 SIZE_V2 N2
-  need(rule && rule.schema === 'VALIDATION_SELECTION_V1', 'SELECTION_RULE_MISSING', roundId);
+  need(rule && (rule.schema === 'VALIDATION_SELECTION_V1' || selectionV2.isV2(rule)), 'SELECTION_RULE_MISSING', roundId);
   const panel = adapter.buildPanel({ sources, space: f.space, segment: 'VALIDATION', from: segs.SEGMENTS.MINING.from, to: v.to });
   logPanelRead(accessLog, panel);
   const valDays = panel.dates.map((d, t) => (d >= v.from ? t : -1)).filter((t) => t >= 0);
+  const V2 = selectionV2.isV2(rule);
+  const kept = new Map(); // V2：只留过了 V1 条件、且扣费后过线的候选的因子值（去重要用）
   const candidates = scoredAttempts(roundId).map((c) => {
     const { values, ...st } = selector.validationStats(dsl.parse(c.formula, f.dslSpace), panel, { holding_period: f.holdingPeriod, rule, neutralization });
     // R1.3：验证折上的只做多月度配对差（DSR 的样本段），与留出段同一套持仓与成本（含涨跌停）
     const book = holdoutScoring.longOnly(values, panel, f.holdingPeriod, valDays);
     const sr = require('../../trial-ledger/overfit').moments(book.monthly_d).sr;
-    return { candidate_id: c.candidate_id, formula: c.formula, mining_score: c.mining_score, ...st, selected: selector.passes(st, c.mining_score, rule),
+    const row = { candidate_id: c.candidate_id, formula: c.formula, mining_score: c.mining_score, ...st, selected: selector.passes(st, c.mining_score, rule),
       validation_book: { months: book.monthly_d.length, monthly_d: book.monthly_d, month_keys: book.months, sr: typeof sr === 'number' && Number.isFinite(sr) ? sr : null, limit_events: book.events } };
+    if (!V2) return row;
+    const v1Pass = row.selected;
+    const net = selectionV2.netExcess(values, panel, valDays, rule);
+    if (v1Pass && net.net_mean !== null && net.positive_folds >= rule.net_of_cost.positive_folds_min) kept.set(c.candidate_id, compactValidationRows(values, valDays)); // 去重要的是验证期的逐日因子值：只留这些日子、Float32（200 个候选 × 全期 Float64 会爆内存）
+    return { ...row, v1_pass: v1Pass, net_of_cost: net };
   });
-  const out = { schema: 'MINING_VALIDATION_SELECTION_V1', round_id: roundId, rule, folds: selector.folds(rule), holding_period: f.holdingPeriod,
-    candidates, selected: candidates.filter((c) => c.selected).map((c) => c.candidate_id), validation_panel: panel.manifest, created_at: now() };
-  writeJson(path.join(dir, 'selection.json'), out);
-  // 台账里只追加一行：文件的 sha 与过了的候选编号（打分时只信这一行，不信输出目录里的文件）
-  rounds.recordSelection(roundId, { selection_sha256: sha256(fs.readFileSync(path.join(dir, 'selection.json'))), selected: out.selected, evaluated: candidates.length,
-    rule: JSON.parse(JSON.stringify(rule)) });
-  return out;
+  if (!V2) {
+    const out = { schema: 'MINING_VALIDATION_SELECTION_V1', round_id: roundId, rule, folds: selector.folds(rule), holding_period: f.holdingPeriod,
+      candidates, selected: candidates.filter((c) => c.selected).map((c) => c.candidate_id), validation_panel: panel.manifest, created_at: now() };
+    return { out, rule };
+  }
+  const dec = selectionV2.select(candidates.map((c) => ({ candidate_id: c.candidate_id, v1_pass: c.v1_pass, net: c.net_of_cost, values: kept.get(c.candidate_id) })), panel, valDays, rule);
+  const rows = candidates.map((c) => ({ ...c, selected: dec.status.get(c.candidate_id) === 'SELECTED', status: dec.status.get(c.candidate_id) }));
+  const out = { schema: 'MINING_VALIDATION_SELECTION_V2', round_id: roundId, rule, rule_sha256: selectionV2.ruleSha(rule), folds: selector.folds(rule), holding_period: f.holdingPeriod,
+    candidates: rows, selected: rows.filter((c) => c.selected).map((c) => c.candidate_id), not_selected: Object.fromEntries(rows.filter((c) => !c.selected).map((c) => [c.candidate_id, c.status])),
+    counts: dec.counts, pair_rho: dec.pairs, validation_panel: panel.manifest, created_at: now() };
+  return { out, rule };
+}
+
+/** F2 只读重放：把 V2 规则套在一轮已有候选上（轮的清单、选择记录、台账一字不动；只返回报告）。数出每一条件之后还剩几个。 */
+function replaySelectionV2({ roundId, sources, accessLog = null }) {
+  const r = rounds.roundHead(roundId);
+  need(r, 'ROUND_UNKNOWN', roundId);
+  const { out } = computeSelection({ roundId, round: r, sources, accessLog, ruleOverride: JSON.parse(JSON.stringify(selectionV2.RULE_V2)) });
+  return { schema: 'MINING_SELECTION_V2_REPLAY_V1', report_only: true, round_id: roundId, round_manifest_rule_schema: r.selection_rule && r.selection_rule.schema, counts: out.counts, selected: out.selected,
+    not_selected: out.not_selected, rule_sha256: out.rule_sha256, v1_selected_in_record: (rounds.selectionOf(roundId) || { selected: null }).selected };
+}
+
+/** F2 可交易性审计（只报告）：低换手 / 低波动一族（公式里有 turnover_f 或 ts_std）在验证折上的只做多腿里，ST、停牌、封板各有多少。 */
+function tradabilityAuditFamily({ roundId, sources, formulas = null, accessLog = null }) {
+  for (const s of sources) need(!s.holdout, 'HOLDOUT_IN_SELECTION', s.label);
+  const r = rounds.roundHead(roundId); need(r, 'ROUND_UNKNOWN', roundId);
+  const f = loadFrozenSpace(); const v = segs.SEGMENTS.VALIDATION;
+  const panel = adapter.buildPanel({ sources, space: f.space, segment: 'VALIDATION', from: segs.SEGMENTS.MINING.from, to: v.to });
+  logPanelRead(accessLog, panel);
+  const valDays = panel.dates.map((d, t) => (d >= v.from ? t : -1)).filter((t) => t >= 0);
+  const family = scoredAttempts(roundId).filter((c) => (formulas ? formulas.includes(c.formula) : /turnover_f|ts_std/.test(c.formula)));
+  const items = family.map((c) => {
+    const { values } = selector.validationStats(dsl.parse(c.formula, f.dslSpace), panel, { holding_period: f.holdingPeriod, rule: r.selection_rule, neutralization: neutralizationOf(r) });
+    return { candidate_id: c.candidate_id, formula: c.formula, ...selectionV2.tradabilityAudit(values, panel, valDays) };
+  });
+  return { schema: 'MINING_TRADABILITY_AUDIT_REPORT_V1', report_only: true, gating: false, round_id: roundId, segment: 'VALIDATION_FOLDS', family_rule: formulas ? 'EXPLICIT_FORMULAS' : 'FORMULA_USES_turnover_f_OR_ts_std', candidates: items };
 }
 
 /**
@@ -1009,6 +1077,6 @@ function withGenerator(gen, cb) { const prior = generatorOverride; generatorOver
 
 module.exports = {
   MARKET, RUNNER_ID, FROZEN_INPUTS, COVERAGE_FLOOR, HOLDOUT_FLOOR, HOLDOUT_TABLES, RunnerError, CANARY, HOLDOUT_FIELD_FLOOR, start, loadFrozenSpace, checkCoverage, checkCanary, requestRound, sealHoldout, generate, select,
-  priorSegmentReady, holdoutDirCheck, verifyHoldoutDir, loadFieldExclusions, FIELD_EXCLUSIONS_SCHEMA, scoreHoldout, rescore, noteResume, close, scoredAttempts, survivors, codeSha, LEGACY_LINEAR_RAW_V1_ROUNDS, neutralizationOf,
+  priorSegmentReady, holdoutDirCheck, verifyHoldoutDir, loadFieldExclusions, FIELD_EXCLUSIONS_SCHEMA, scoreHoldout, rescore, noteResume, close, scoredAttempts, replaySelectionV2, tradabilityAuditFamily, computeSelection, survivors, codeSha, LEGACY_LINEAR_RAW_V1_ROUNDS, neutralizationOf,
   probeLlm, assertResumeGenerator, assertHoldoutRef, resolveSegment, accessLogFile, internals: { llmMechanisms, notBeforeOf, datasetLabelOf, anchorLabelOf, withGenerator, withFrozenInputs, withFault, withLlmConfig, attemptId },
 };
