@@ -785,5 +785,79 @@ class SonnetR5Test(unittest.TestCase):
             "R5-1", *(f"P2-{c}" for c in "abcde")})
 
 
+R6_REVIEW_SHA256 = "85c0d46d91e3831d2f1456114a05b1bee1dc0b233761ccc907bcef1a3522bda0"
+SWITCH_MARKER = "SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT"
+
+
+class SonnetR6Test(unittest.TestCase):
+    def test_r6_p2_1_live_promotion_requires_first_delivery_ok(self):
+        promotion = _runbook_section("## Deterministic LIVE promotion", "## Rollback")
+        self.assertIn(SWITCH_MARKER, promotion)
+        gate = promotion.index('delivery-readback "$FINAL_STATE" "$SWITCH_AT"')
+        self.assertLess(gate, promotion.index("trap promotion_rollback EXIT"))
+        self.assertLess(gate, promotion.index("sender-authority-promote"))
+        self.assertLess(gate, promotion.index("stop kayla-alert-agent.timer"))
+        self.assertIn("Q137_PROMOTION_REQUIRES_FIRST_DELIVERY_OK", promotion)
+
+    def test_r6_p2_2_switch_at_is_persisted_and_delivery_block_refuses_cleanly(self):
+        handoff = _runbook_section("## Serialized Phase 2 handoff", "## Post-switch first")
+        self.assertIn(SWITCH_MARKER, handoff)
+        write = handoff.index('>"$SWITCH_MARKER"')
+        self.assertIn("set -C", handoff[handoff.index("SWITCH_AT=$(date -u"):write])
+        self.assertLess(write, handoff.index("enable --now kayla-alert-agent.timer"))
+        retreat = _runbook_section("## Linux sender retreat and Mac restore",
+                                   "## Phase 2 credential and transport preflight")
+        self.assertIn('marker-retire "$SWITCH_MARKER"', retreat)
+        delivery = _runbook_section("## Post-switch first natural delivery readback",
+                                    "## Scoped no-egress chain")
+        self.assertIn(SWITCH_MARKER, delivery)
+        self.assertIn('SWITCH_AT=$(cat "$SWITCH_MARKER")', delivery)
+        for token in ("command -v restore_mac_recovery", "Q137_RETREAT_FUNCTION_UNDEFINED",
+                      "Q137_SWITCH_AT_MISSING", "Q137_SWITCH_AT_INVALID",
+                      "Q137_DELIVERY_READBACK_ERROR"):
+            self.assertIn(token, delivery)
+        # Both refusals precede the readback; only the exact FAILED code restores Mac.
+        readback = delivery.index('delivery-readback "$FINAL_STATE"')
+        self.assertLess(delivery.index("Q137_RETREAT_FUNCTION_UNDEFINED"), readback)
+        self.assertLess(delivery.index("Q137_SWITCH_AT_MISSING"), readback)
+        self.assertIn('"ValueError:FIRST_LIVE_DELIVERY_FAILED")', delivery)
+        rehearsal = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        self.assertNotIn("SWITCH_AT=", rehearsal)
+        self.assertNotIn(" SWITCH_AT\n", rehearsal)
+        self.assertNotIn("REHEARSAL_DELIVERY_OK SWITCH_AT", rehearsal)
+        for token in ("DELIVERY_REFUSES_WITHOUT_SWITCH_AT=PASS",
+                      "DELIVERY_REFUSES_WITHOUT_RETREAT=PASS",
+                      "PROMOTION_REFUSED_WITHOUT_FIRST_DELIVERY=PASS"):
+            self.assertIn(token, rehearsal)
+
+    def test_r6_p2_3_docs_state_sandbox_is_not_enforced_on_this_host(self):
+        for name in ("relay-README.md", "relay-alert-runbook.md"):
+            text = (ROOT / name).read_text()
+            for token in ("not enforced", "apparmor_restrict_unprivileged_userns=1",
+                          "ProtectSystem", "ProtectHome", "ReadWritePaths",
+                          "RestrictAddressFamilies=AF_UNIX", "--dry-run",
+                          "defense in depth"):
+                self.assertIn(token, text, name)
+
+    def test_r6_p2_4_restore_mac_records_exactly_one_sender(self):
+        mac = (ROOT / "relay-alert-runbook.md").read_text().split("## Restore Mac sender", 1)[1]
+        linux_before = mac.index("is-enabled kayla-alert-agent.timer")
+        bootstrap = mac.index("launchctl bootstrap")
+        self.assertLess(linux_before, bootstrap)
+        self.assertIn("is-active kayla-alert-agent.timer", mac[:bootstrap])
+        after = mac[bootstrap:]
+        self.assertIn("state = (running|waiting|not running)", after)
+        self.assertIn("launchctl list", after)
+        self.assertIn("is-enabled kayla-alert-agent.timer", after)
+        self.assertIn("macSenders=1", after)
+        self.assertIn("linuxSenders=0", after)
+        self.assertIn("Q137_SENDER_COUNT_V1", after)
+
+    def test_r6_crosswalk_binds_review_and_all_findings(self):
+        doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
+        self.assertEqual(doc["sonnetR6Sha256"], R6_REVIEW_SHA256)
+        self.assertEqual(set(doc["sonnetR6Findings"]), {f"P2-{i}" for i in range(1, 5)})
+
+
 if __name__ == "__main__":
     unittest.main()
