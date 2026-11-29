@@ -60,6 +60,9 @@ def verify_live_frozen(frozen, live, frozen_rev):
 
 
 def verify_frozen_md(live_md, frozen_md, frozen_rev):
+    # A --frozen-only publish writes the frozen bytes as they are (no markers); that state is the frozen MD itself.
+    if live_md == frozen_md:
+        return True
     begin = f"<!-- FROZEN_REV{frozen_rev}_BEGIN -->\n".encode()
     end = f"<!-- FROZEN_REV{frozen_rev}_END -->".encode()
     start = live_md.find(begin)

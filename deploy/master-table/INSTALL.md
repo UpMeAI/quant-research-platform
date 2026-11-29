@@ -24,22 +24,32 @@ The runtime prerequisites remain fail-closed: the reviewed deploy commit must
 replace every `PINS_NOT_SET`, bind the signed `JOIN_MAP_V1` SHA-256 and rev-F
 freeze bytes, and pass rev-F T01 byte identity. The authoritative config must
 still refuse before the QRP_VAR switch. A scratch-config `--check` against the
-real frozen inputs must return `NO_CHANGE`; no timer is enabled otherwise.
+real frozen inputs must exit 0 with `NEW_REV` on a fresh root (the first revision after the frozen one); `NO_CHANGE`
+holds only from the second run on, after one real service run has published that revision. No timer is enabled otherwise.
 
 1. Copy the signed config bundle into a new staging directory under
    `/srv/research-lane/master-table/config.next`. Verify it there with
    `sha256sum -c SHA256SUMS`; abort on any mismatch. Atomically rename it to the
    reviewed config directory only after all hashes pass.
+1a. Seed the row registry before any run: copy `ROW_REGISTRY_V1.jsonl` from the freeze output (the same
+   `freeze/build_freeze.py` run that produced the signed `JOIN_MAP_V1`; one `FROZEN_REV<n>` line per frozen row, empty
+   joins) to `/srv/research-lane/master-table/state/ROW_REGISTRY_V1.jsonl` (mode 0644, directory `state` 0755).
+   Check the line count equals the frozen row count (107 for rev 102) and record its SHA-256. Do not seed from the
+   proposed join map: a seed whose lines carry joins would hide records the signed map left unjoined. Without a seed
+   the runner refuses with `ROW_REGISTRY_NOT_SEEDED` (exit 3) and writes nothing.
 2. Copy `master-table.service` and `master-table.timer` to
    `~/.config/systemd/user/`, then run `systemctl --user daemon-reload`.
 3. Keep `qrp_var_authoritative` false before the 2026-11-25 12:30 CST QRP_VAR
    switch. A pre-switch invocation must refuse `QRP_VAR_NOT_AUTHORITATIVE`.
 4. From a scratch root, run `run_master_table.py --check --config <staged>`.
-   Against the real frozen inputs it must report `NO_CHANGE`; inspect the
-   proposed `run_status.json` and do not publish any file on failure.
+   Against the real frozen inputs it must exit 0 with `NEW_REV` (rev 103); inspect the
+   proposed `run_status.json` and do not publish any file on failure. The generated Markdown must
+   contain the frozen rev 102 MD (SHA-256 `7743ca3d…`) byte for byte between the `FROZEN_REV102_BEGIN` and `_END`
+   markers; the runner's `SELF_CHECK_MD` enforces this on every new revision (rev 102 byte check).
 5. After the 12:30 switch and all checks, set only
    `qrp_var_authoritative: true` in the reviewed install config, re-hash it,
-   start one service run, and verify the live/rev bytes and `run_status.json`.
+   start one service run, and verify the live/rev bytes and `run_status.json` (`NEW_REV`); a second run must report
+   `NO_CHANGE` and leave every file except `run_status.json` byte-identical.
 6. Only then run `systemctl --user enable master-table.timer` followed by
    `systemctl --user start master-table.timer`. Verify the next trigger is at
    `:17`; verify the service has no secret environment and enforces offline

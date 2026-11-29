@@ -26,6 +26,14 @@ def row_id(record):
     return "L-" + (record.get("entry_id") or record["result_id"])
 
 
+def registry_join(row_id_value, source):
+    """The registry join of a new row: row_id() is "L-" + (entry_id or result_id), so the key behind the id is the entry id
+    whenever it is not the result id. Binding it keeps every record of the entry (an earlier version, a sibling) in the row."""
+    key = row_id_value[2:]
+    return {"entry_ids": [key] if key != source["result_id"] else [],
+            "result_ids": [source["result_id"]], "study_refs": []}
+
+
 def build(record, ledger_fed):
     ledger = record["_ledger"]
     result_id = record["result_id"]

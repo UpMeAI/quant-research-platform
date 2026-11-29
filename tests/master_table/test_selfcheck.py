@@ -31,8 +31,10 @@ def candidate():
 class SelfCheckTests(unittest.TestCase):
     def test_good_candidate_and_injected_faults(self):
         doc = candidate()
-        md = b"# rev 10\nA04 10\nwarm-up 2\nQ0-R9 7\n"
-        self.assertTrue(selfcheck.check(doc, md, frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"]))
+        body = b"Frozen body.\n"
+        md = b"# rev 10\n<!-- FROZEN_REV9_BEGIN -->\n" + body + b"<!-- FROZEN_REV9_END -->\n"
+        kw = {"frozen_md": body, "frozen_rev": 9}
+        self.assertTrue(selfcheck.check(doc, md, frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"], **kw))
         cases = []
         bad = candidate(); del bad["items"][0]["id"]; cases.append(bad)
         bad = candidate(); bad["statusCounts"]["已出结论"] += 1; cases.append(bad)
@@ -40,9 +42,9 @@ class SelfCheckTests(unittest.TestCase):
         for bad in cases:
             with self.subTest(bad=bad):
                 with self.assertRaises(MtlError):
-                    selfcheck.check(bad, md, frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"])
+                    selfcheck.check(bad, md, frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"], **kw)
         with self.assertRaisesRegex(MtlError, "SELF_CHECK_MD"):
-            selfcheck.check(candidate(), b"# wrong\n", frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"])
+            selfcheck.check(candidate(), b"# wrong\n", frozen_ids=["Z01", "Z02"], registry_ids=["Z01", "Z02"], **kw)
 
 
 if __name__ == "__main__":

@@ -170,37 +170,60 @@ def _projection(spec, records, evaluated_on, row_class):
 def _registry_rows(registry):
     result = {}
     for line in registry or []:
+        row_id = line.get("row_id")
         for key in ("entry_ids", "result_ids", "study_refs"):
             for value in (line.get("join") or {}).get(key, []):
-                result[value] = line.get("row_id")
+                result[value] = row_id
+        # A LEDGER_AUTO row id is "L-" + (entry_id or result_id): that key stays bound to the row even when an older
+        # registry line recorded only the result id (the entry's other records are then still the same row).
+        if line.get("origin") == "LEDGER_AUTO" and str(row_id).startswith("L-"):
+            result.setdefault(str(row_id)[2:], row_id)
     return result
 
 
+def _supersedes(record):
+    refs = record.get("supersedes_ref", record.get("supersedes"))
+    return [refs] if isinstance(refs, str) and refs else [ref for ref in (refs or []) if isinstance(ref, str)]
+
+
+def _record_sort_key(record):
+    return (record.get("sealed_on") or record.get("locked_at") or "", record.get("result_id") or "")
+
+
 def _registered_new_rows(registry_lines, records, evaluated_on):
-    direct = _registry_rows(registry_lines)
-    result_to_row = dict(direct)
+    """One row per registered LEDGER_AUTO id, from every record that belongs to it.
+
+    A record belongs to a row by its entry_id / result_id / study_ref, by superseding a record of the row, or by being
+    superseded by one (an earlier version of the same verdict is history of the row, never a new row)."""
+    result_to_row = _registry_rows(registry_lines)
+
+    def row_for(record):
+        for name in ("entry_id", "result_id", "study_ref"):
+            if record.get(name) in result_to_row:
+                return result_to_row[record[name]]
+        for ref in _supersedes(record):
+            if ref in result_to_row:
+                return result_to_row[ref]
+        return None
+
+    changed = True
+    while changed:  # a verdict chain is claimed whole, in any file order
+        changed = False
+        for record in records:
+            row_id = row_for(record)
+            if row_id is None:
+                continue
+            for key in [record.get("result_id"), *_supersedes(record)]:
+                if key and key not in result_to_row:
+                    result_to_row[key] = row_id
+                    changed = True
     grouped = {}
     claimed = set()
     for record in records:
-        row_id = None
-        for name in ("entry_id", "result_id", "study_ref"):
-            if record.get(name) in result_to_row:
-                row_id = result_to_row[record[name]]
-                break
-        supersedes = record.get("supersedes_ref", record.get("supersedes"))
-        refs = [supersedes] if isinstance(supersedes, str) else (supersedes or [])
-        if row_id is None:
-            for ref in refs:
-                if ref in result_to_row:
-                    row_id = result_to_row[ref]
-                    break
-        if row_id is None:
-            continue
-        result_id = record.get("result_id")
-        if result_id:
-            result_to_row[result_id] = row_id
-        grouped.setdefault(row_id, []).append(record)
-        claimed.add(id(record))
+        row_id = row_for(record)
+        if row_id is not None:
+            grouped.setdefault(row_id, []).append(record)
+            claimed.add(id(record))
 
     ordered_ids = [line.get("row_id") for line in registry_lines if line.get("origin") == "LEDGER_AUTO"]
     rows = []
@@ -208,16 +231,13 @@ def _registered_new_rows(registry_lines, records, evaluated_on):
         group = grouped.get(row_id, [])
         if not group:
             continue
-        source = group[0]
+        heads = ledgers.heads(group) or group
+        source = max(heads, key=_record_sort_key)
         overlay = _projection({}, group, evaluated_on, "NEW")
         row = newrows.build(source, overlay)
         row["id"] = row_id
         rows.append(row)
     return rows, claimed
-
-
-def _record_sort_key(record):
-    return (record.get("sealed_on") or record.get("locked_at") or "", record.get("result_id") or "")
 
 
 def build(frozen_doc, join_map, records, registry, evaluated_on):
@@ -274,9 +294,23 @@ def build(frozen_doc, join_map, records, registry, evaluated_on):
         ref = record.get("supersedes_ref")
         if ref:
             superseded.add(ref)
-    new_rows = list(existing_rows)
+    # One row per row id: the records of one entry are one row, whatever their number or order. The new row enters the
+    # registry with the entry_id and the head's result_id, and is then built by the same code that rebuilds it on every
+    # later run, so a rerun cannot differ from the run that created the row.
+    heads_by_row = {}
     for record in sorted((item for item in new_candidates if item.get("result_id") not in superseded), key=_record_sort_key):
-        spec = {"freezeDate": join_map.get("freezeDate")}
-        overlay = _projection(spec, [record], evaluated_on, "NEW")
-        new_rows.append(newrows.build(record, overlay))
+        heads_by_row[newrows.row_id(record)] = record
+    stubs = []
+    for row_id, record in heads_by_row.items():
+        stubs.append({"row_id": row_id, "origin": "LEDGER_AUTO",
+                      "join": newrows.registry_join(row_id, {"result_id": record["result_id"]})})
+    stub_rows, _ = _registered_new_rows(list(registry or []) + stubs, records_in_order, evaluated_on)
+    existing_ids = {row["id"] for row in existing_rows}
+    new_rows = list(existing_rows)
+    for row in stub_rows:
+        if row["id"] in existing_ids:
+            continue
+        head = heads_by_row[row["id"]]
+        row["_registry_source"] = newrows.build(head, row["ledgerFed"])["_registry_source"]
+        new_rows.append(row)
     return projected, new_rows, unjoined

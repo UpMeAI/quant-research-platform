@@ -16,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from mtl import config, coverage, disclosure, fed, ledgers, pins, registry, render, selfcheck, writer
+from mtl import config, coverage, disclosure, fed, ledgers, newrows, pins, registry, render, selfcheck, writer
 from mtl.errors import MtlError
 
 
@@ -77,7 +77,7 @@ def _append_registry(lines, new_rows, revision, qrp_commit):
         if row["id"] in known:
             continue
         source = row["_registry_source"]
-        join = {"entry_ids": [], "result_ids": [source["result_id"]], "study_refs": []}
+        join = newrows.registry_join(row["id"], source)
         line = registry.auto_line(row["id"], len(output) + 1, revision, row["market"], source,
                                   previous, qrp_commit, join=join)
         output.append(line)
@@ -117,6 +117,8 @@ def run(args):
     joins = json.loads((frozen_dir / "JOIN_MAP_V1.json").read_text(encoding="utf-8"))
     state = _read_json(root / "state" / "last_run.json", {}) or {}
     rows = _registry(root / "state" / "ROW_REGISTRY_V1.jsonl")
+    if not rows:
+        raise MtlError("ROW_REGISTRY_NOT_SEEDED", 3)
     records, ledger_state = ledgers.read(cfg, state)
     registry.verify(rows, _ledger_lines(records), int(pins.FROZEN_REV))
     evaluated_on = args.evaluated_on or datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
@@ -149,7 +151,8 @@ def run(args):
         return 0
     selfcheck.check(candidate.document, candidate.md_bytes,
                     [row["id"] for row in frozen["items"]],
-                    [line["row_id"] for line in next_registry])
+                    [line["row_id"] for line in next_registry],
+                    frozen_md=raw_md, frozen_rev=int(pins.FROZEN_REV))
     registry_path = root / "state" / "ROW_REGISTRY_V1.jsonl"
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
