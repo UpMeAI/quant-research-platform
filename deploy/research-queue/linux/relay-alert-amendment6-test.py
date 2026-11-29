@@ -141,8 +141,8 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn(
             "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress",
             no_egress)
-        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress", no_egress)
-        self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts ", no_egress)
+        self.assertIn("StateDirectory=kayla-alerts-q137-no-egress\n", no_egress)
+        self.assertNotIn("ReadWritePaths=", no_egress)
         self.assertNotIn("q73-test", no_egress + checks)
 
     def test_no_egress_prepares_inside_the_only_writable_state_leaf(self):
@@ -153,10 +153,10 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn(
             "prepare-no-egress-state %h/.local/state/kayla-alerts "
             "%h/.local/state/kayla-alerts-q137-no-egress/state", unit)
-        self.assertIn(
-            "ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress/state", unit)
-        self.assertNotIn(
-            "ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress\n", unit)
+        # R5-1: the StateDirectory alone grants write; no redundant leaf
+        # ReadWritePaths= (a non-'-' missing path or a bind-mount point).
+        self.assertIn("StateDirectory=kayla-alerts-q137-no-egress\n", unit)
+        self.assertNotIn("ReadWritePaths=", unit)
 
     def test_enabled_inactive_never_run_is_not_applicable_but_failure_still_alerts(self):
         projection = load("q137_projection_unstarted_a6", "relay-alert-projection.py")
@@ -602,6 +602,187 @@ class Amendment6Test(unittest.TestCase):
                          "64d1b97b0b910cd64fdb90315b5a65ab808a613b88e1cc968931a477efccc9d4")
         self.assertEqual(set(doc["sonnetR4Findings"]), {
             *(f"R4-{i}" for i in range(1, 4)), *(f"P2-{c}" for c in "abcde")})
+
+
+R5_REVIEW_SHA256 = "4d8da1d287987ee209ecaa18b4a6647f7d2a3ecdea27de33b5df1fb2672a1a41"
+
+
+def _runbook_section(start, end=None):
+    text = (ROOT / "relay-alert-runbook.md").read_text()
+    section = text.split(start, 1)[1]
+    return section.split(end, 1)[0] if end else section
+
+
+class SonnetR5Test(unittest.TestCase):
+    def test_r5_1_no_egress_unit_has_no_redundant_leaf_readwritepath(self):
+        unit = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress/state", unit)
+        self.assertIn("StateDirectory=kayla-alerts-q137-no-egress\n", unit)
+        self.assertIn("RestrictAddressFamilies=AF_UNIX", unit)
+        self.assertIn("agent.py run --dry-run", unit)
+
+    def test_r5_1_prepare_never_exchanges_a_mount_point(self):
+        tools = load("q137_r5_mount", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            source = root / "live"; source.mkdir()
+            (source / "agent-state.json").write_text("{}\n")
+            dest = root / "private" / "state"; dest.mkdir(parents=True)
+            (dest / "old.json").write_text("old\n")
+            real_dest = os.path.realpath(dest)
+            with mock.patch.object(tools, "_mount_points", return_value={real_dest}), \
+                    mock.patch.object(tools, "_rename_exchange") as exchange:
+                with self.assertRaisesRegex(ValueError, "NO_EGRESS_STATE_MOUNT_POINT"):
+                    tools.prepare_no_egress_state(source, dest)
+                exchange.assert_not_called()
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), ["old.json"])
+            self.assertEqual(sorted(p.name for p in dest.parent.iterdir()), ["state"])
+            # Not a mount point: the private copy is exchanged in.
+            self.assertEqual(tools.prepare_no_egress_state(source, dest), "PREPARED")
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), ["agent-state.json"])
+
+    def test_r5_1_mountinfo_parser_unescapes_and_fails_closed(self):
+        tools = load("q137_r5_mountinfo", "relay-alert-runtime-tools.py")
+        sample = ("36 35 98:0 / / rw,noatime master:1 - ext3 /dev/root rw\n"
+                  "37 36 98:0 /mnt\\040x /home/kayla/.local/state/a\\040b rw - ext4 /dev/x rw\n")
+        self.assertEqual(tools._parse_mountinfo(sample),
+                         {"/", "/home/kayla/.local/state/a b"})
+        with self.assertRaisesRegex(ValueError, "MOUNTINFO_INVALID"):
+            tools._parse_mountinfo("garbage\n")
+
+    def test_r5_p2e_transport_errors_print_fixed_codes_without_url(self):
+        tools = load("q137_r5_transport", "relay-alert-runtime-tools.py")
+        import contextlib
+        import http.client
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            env = pathlib.Path(td) / "feishu.env"
+            # A space makes http.client raise InvalidURL (an HTTPException)
+            # inside putrequest, before any socket is opened.
+            env.write_text(
+                "FEISHU_ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/SECRET TOKEN\n"
+                "FEISHU_ALERT_SIGN_SECRET=SIGNSECRET\n")
+            env.chmod(0o600)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(tools.main(["transport-health", str(env)]), 1)
+            self.assertEqual(err.getvalue(), "ValueError:TRANSPORT_HTTP_ERROR\n")
+            env.write_text(
+                "FEISHU_ALERT_WEBHOOK_URL=https://open.feishu.cn:SECRETPORT/open-apis/bot/v2/hook/x\n"
+                "FEISHU_ALERT_SIGN_SECRET=SIGNSECRET\n")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(tools.main(["transport-health", str(env)]), 1)
+            self.assertEqual(err.getvalue(), "ValueError:TRANSPORT_URL_INVALID\n")
+            err = io.StringIO()
+            with mock.patch.object(tools, "transport_health",
+                                   side_effect=http.client.InvalidURL("bad SECRET")), \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(tools.main(["transport-health", str(env)]), 1)
+            self.assertEqual(err.getvalue(), "HTTPException:Q137_HTTP_ERROR\n")
+            self.assertNotIn("SECRET", err.getvalue())
+
+    def test_r5_p2a_first_natural_delivery_readback(self):
+        tools = load("q137_r5_delivery", "relay-alert-runtime-tools.py")
+        import contextlib
+        import io
+        since = "2026-11-29T10:00:00Z"
+
+        def row(at, mode, ok):
+            return json.dumps({"at": at, "mode": mode, "kind": "incident", "level": "P1",
+                               "keys": ["k"], "ok": ok, "transport": "direct",
+                               "error": None if ok else "FEISHU_SECRET_ECHO",
+                               "text": "TEXT_BODY"}) + "\n"
+
+        def run(state):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = tools.main(["delivery-readback", str(state), since])
+            self.assertNotIn("TEXT_BODY", out.getvalue() + err.getvalue())
+            self.assertNotIn("FEISHU_SECRET_ECHO", out.getvalue() + err.getvalue())
+            return rc, out.getvalue().strip(), err.getvalue().strip()
+
+        with tempfile.TemporaryDirectory() as td:
+            state = pathlib.Path(td)
+            self.assertEqual(run(state), (3, "NO_LIVE_DELIVERY_YET", ""))
+            log = state / "messages.jsonl"
+            log.write_text(row("2026-11-29T09:59:59+00:00", "live", False) +
+                           row("2026-11-29T10:01:00+00:00", "dry-run", False))
+            self.assertEqual(run(state), (3, "NO_LIVE_DELIVERY_YET", ""))
+            log.write_text(log.read_text() + row("2026-11-29T18:02:00+08:00", "live", True) +
+                           row("2026-11-29T10:03:00+00:00", "live", False))
+            self.assertEqual(run(state), (0, "FIRST_LIVE_DELIVERY_OK", ""))
+            log.write_text(row("2026-11-29T10:01:00+00:00", "live", False) +
+                           row("2026-11-29T10:02:00+00:00", "live", True))
+            self.assertEqual(run(state), (1, "", "ValueError:FIRST_LIVE_DELIVERY_FAILED"))
+            log.write_text("not json\n")
+            self.assertEqual(run(state)[0], 1)
+
+    def test_r5_p2a_runbook_reads_back_first_natural_delivery_and_restores_mac(self):
+        handoff = _runbook_section("## Serialized Phase 2 handoff", "## Scoped no-egress chain")
+        self.assertLess(handoff.index("SWITCH_AT=$(date -u"),
+                        handoff.index("enable --now kayla-alert-agent.timer"))
+        delivery = _runbook_section("## Post-switch first natural delivery readback",
+                                    "## Scoped no-egress chain")
+        self.assertIn('delivery-readback "$FINAL_STATE" "$SWITCH_AT"', delivery)
+        self.assertIn("restore_mac_recovery", delivery)
+        self.assertNotIn("send-test", delivery)
+        self.assertIn("no synthetic", delivery.lower())
+        transport = _runbook_section("## Phase 2 credential and transport preflight",
+                                     "## Serialized Phase 2 handoff")
+        self.assertIn("cannot distinguish", transport)
+
+    def test_r5_p2b_post_enable_gate_failure_restores_mac_sender(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        retreat = _runbook_section("## Linux sender retreat and Mac restore",
+                                   "## Phase 2 credential and transport preflight")
+        body = retreat.split("restore_mac_recovery() {", 1)[1].split("\n}\n", 1)[0]
+        disable = body.index("disable --now kayla-alert-agent.timer")
+        readback = body.index('is-enabled kayla-alert-agent.timer)" = disabled')
+        marker = body.index("Q137_RESTORE_MAC_SENDER_REQUIRED")
+        self.assertLess(disable, readback)
+        self.assertLess(readback, marker)
+        self.assertIn("marker-retire \"$AUTH\"", body)
+        self.assertIn("Q137_LINUX_SENDER_DISABLE_UNPROVEN", body)
+        handoff = _runbook_section("## Serialized Phase 2 handoff", "## Post-switch first")
+        gate = handoff.index("if ! python3 -I")
+        self.assertGreater(gate, handoff.index("enable --now kayla-alert-agent.timer"))
+        self.assertIn("restore_mac_recovery", handoff[gate:])
+        mac = text.split("## Restore Mac sender", 1)[1]
+        self.assertIn("launchctl bootstrap", mac)
+        self.assertIn("com.kaylame.coordinator.alert-agent", mac)
+
+    def test_r5_p2c_rehearsal_executes_runbook_text_and_real_recovery(self):
+        text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        self.assertIn("relay-alert-runbook.md", text)
+        self.assertNotIn("handoff_recovery() {", text)
+        self.assertNotIn("promotion_rollback() {", text)
+        self.assertNotIn("restore_mac_recovery() {", text)
+        for token in ("runbook_block", "create-env", "audit-runtime",
+                      "HANDOFF_SIGNAL_RECOVERY=PASS", "HANDOFF_GATE_FAIL_RESTORE_MAC=PASS",
+                      "DELIVERY_FAIL_RESTORE_MAC=PASS", "HANDOFF_RECOVERY=PASS",
+                      "PROMOTION_EXIT_RECOVERY=PASS", "PROMOTION_SIGNAL_RECOVERY=PASS"):
+            self.assertIn(token, text)
+
+    def test_r5_1_rehearsal_remaps_state_consistently_and_probes_enforcement(self):
+        text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        for token in ("%S/kayla-alerts", "StateDirectory=", "clean --what=state",
+                      "FS_SANDBOX_ENFORCED=", "INET_SOCKET=DENIED",
+                      "systemd-analyze security --user"):
+            self.assertIn(token, text)
+
+    def test_r5_p2d_zero_mutation_digest_covers_local_state(self):
+        text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        digest = text.split("prod_digest() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("/home/kayla/.local/state", digest)
+        self.assertIn("/home/kayla/.config/kayla-alerts", digest)
+        self.assertIn("kayla-alerts-q137-no-egress", digest)
+
+    def test_r5_crosswalk_binds_review_and_all_findings(self):
+        doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
+        self.assertEqual(doc["sonnetR5Sha256"], R5_REVIEW_SHA256)
+        self.assertEqual(set(doc["sonnetR5Findings"]), {
+            "R5-1", *(f"P2-{c}" for c in "abcde")})
 
 
 if __name__ == "__main__":
