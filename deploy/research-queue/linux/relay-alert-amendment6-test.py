@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Red-first acceptance for #137 alert amendment 6."""
+import importlib.util
+import json
+import os
+import pathlib
+import tempfile
+import unittest
+from datetime import datetime, timezone
+
+
+ROOT = pathlib.Path(__file__).resolve().parent
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Amendment6Test(unittest.TestCase):
+    def test_disabled_is_not_applicable_before_service_or_status(self):
+        projection = load("q137_projection_a6", "relay-alert-projection.py")
+        timer = (0, {"LoadState": "loaded", "UnitFileState": "disabled", "ActiveState": "inactive"})
+        broken_service = (1, {})
+        active, reason, _ = projection.evaluate(
+            "relay", broken_service, timer, None, datetime.now(timezone.utc))
+        self.assertIsNone(active)
+        self.assertEqual(reason, "NOT_APPLICABLE")
+
+    def test_three_rules_are_dry_run_and_cardinality_is_explicit(self):
+        successor = load("q137_successor_a6", "relay-alert-successor.py")
+        rules = {"sources": {}, "rules": {}}
+        successor.add_q137_rules(rules)
+        self.assertEqual(set(rules["rules"]), {
+            "qrp-relay-runtime", "qrp-trl-registrar-runtime", "qrp-alert-self-audit"})
+        self.assertTrue(all(row["dryRun"] is True for row in rules["rules"].values()))
+        self.assertTrue(rules["sources"]["qrp-runtime"]["dryRun"])
+
+    def test_guard_requires_release_ready_authority_agent_timer_and_mode(self):
+        guard = load("q137_guard_a6", "relay-alert-guard.py")
+        good = {
+            "release": {"schema": "Q137_RELEASE_READY_V1", "manifestSha256": "a" * 64,
+                        "configSha256": "b" * 64},
+            "authority": {"schema": "Q137_SENDER_AUTHORITY_V1", "macSenders": 0,
+                          "linuxSenders": 1, "agentTimerEnabled": True,
+                          "mode": "NO_EGRESS", "finalStateSha256": "c" * 64},
+        }
+        self.assertEqual(guard.validate_documents(good["release"], good["authority"]), "NO_EGRESS")
+        for field, value in (("macSenders", 1), ("linuxSenders", 0),
+                             ("agentTimerEnabled", False), ("mode", "UNKNOWN")):
+            bad = dict(good["authority"])
+            bad[field] = value
+            with self.assertRaises(ValueError):
+                guard.validate_documents(good["release"], bad)
+
+    def test_trigger_is_scoped_and_guarded(self):
+        text = (ROOT / "relay-alert@.service").read_text()
+        self.assertIn("relay-alert-guard.py", text)
+        self.assertIn("kayla-q137-alert-checks.service", text)
+        self.assertIn("kayla-alert-agent.service", text)
+        self.assertNotIn("kayla-alert-checks.service", text)
+
+    def test_ready_and_q137_release_markers_are_separate(self):
+        env = (ROOT / "relay-alert-env.example").read_text()
+        self.assertIn("Q137_ALERT_RUNNER_READY=", env)
+        self.assertIn("Q137_ALERT_RELEASE_READY=", env)
+        self.assertIn("Q137_ALERT_SENDER_AUTHORITY=", env)
+        self.assertNotEqual(
+            next(x for x in env.splitlines() if x.startswith("Q137_ALERT_RUNNER_READY=")),
+            next(x for x in env.splitlines() if x.startswith("Q137_ALERT_RELEASE_READY=")))
+
+    def test_final_reconcile_requires_quiesced_snapshot_and_fresh_destination(self):
+        tools = load("q137_runtime_a6", "relay-alert-runtime-tools.py")
+        source = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1", "macSenderAbsent": True,
+                  "capturedAfterBootout": True, "agentState": tools.empty_agent_state()}
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            src, dst = root / "source.json", root / "published" / "agent-state.json"
+            src.write_text(json.dumps(source)); src.chmod(0o600)
+            result = tools.final_reconcile(str(src), str(dst))
+            self.assertEqual(result, "CREATED")
+            with self.assertRaises(ValueError):
+                tools.final_reconcile(str(src), str(dst))
+
+    def test_bounded_records_dedupe_and_cap(self):
+        records = load("q137_records_a6", "relay-alert-records.py")
+        with tempfile.TemporaryDirectory() as td:
+            path = pathlib.Path(td) / "events.jsonl"
+            for index in range(records.MAX_RECORDS + 20):
+                records.append_bounded(path, {"observationId": str(index), "value": index})
+            before = path.read_bytes()
+            records.append_bounded(path, {"observationId": str(records.MAX_RECORDS + 19), "value": 9})
+            self.assertEqual(path.read_bytes(), before)
+            self.assertLessEqual(len(path.read_text().splitlines()), records.MAX_RECORDS)
+            self.assertLessEqual(path.stat().st_size, records.MAX_BYTES)
+
+    def test_successor_manifest_is_reproducible_and_binds_runtime(self):
+        successor = load("q137_successor_manifest_a6", "relay-alert-successor.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "alerts").mkdir(); (root / "config").mkdir(); (root / "systemd").mkdir()
+            (root / "alerts" / "a.py").write_text("x\n")
+            (root / "config" / "rules.json").write_text("{}\n")
+            (root / "systemd" / "x.service").write_text("[Service]\n")
+            first = successor.manifest_document(root)
+            second = successor.manifest_document(root)
+            self.assertEqual(first, second)
+            self.assertIn("markerSchemas", first)
+            self.assertIn("systemd/x.service", first["outputs"])
+
+    def test_runbook_uses_isolated_commands_and_has_full_phase3(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        for token in ("python3 -I", "daemon-reload", "NO_EGRESS", "final-reconcile",
+                      "SENDER_AUTHORITY", "rollback", "RUNNER_READY"):
+            self.assertIn(token, text)
+        self.assertNotIn("unlink RUNNER_READY", text)
+
+    def test_isolated_chain_harness_exists(self):
+        text = (ROOT / "relay-alert-isolated-systemd-test.sh").read_text()
+        for token in ("dbus-run-session", "systemd --user", "NO_EGRESS",
+                      "relay-alert@", "kayla-q137-alert-checks"):
+            self.assertIn(token, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
