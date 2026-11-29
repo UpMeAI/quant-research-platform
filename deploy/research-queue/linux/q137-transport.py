@@ -9,6 +9,9 @@
   shadow-reconcile SNAPSHOT DEST
                                Phase-1 rehearsal: publish the Mac agent state
                                create-only into a NEW Linux shadow directory
+  dedupe-check BEFORE_STATE RUN_DIR
+                               prove one no-egress dry-run engine pass over the
+                               reconciled state re-keys, re-opens and sends nothing
 
 A PHASE2_FINAL bundle yields FINAL_STATE_SNAPSHOT.json in the exact
 Q137_FINAL_STATE_SNAPSHOT_V1 schema consumed by relay-alert-runtime-tools.py
@@ -299,6 +302,62 @@ def shadow_reconcile(source, dest, now=None):
     return "SHADOW_CREATED incidents=%d open=%d" % (len(incidents), open_n)
 
 
+def _load_state(path):
+    parent, name = TOOLS._parent_fd(path)
+    try:
+        doc = _json(_read_member(parent, name, MAX_STATE_BYTES), "AGENT_STATE")
+    finally:
+        os.close(parent)
+    TOOLS._validate_agent_state(doc)
+    return doc
+
+
+def dedupe_check(before, run_dir):
+    """Compare Mac state BEFORE with one no-egress dry-run engine pass in RUN_DIR.
+
+    Refuses when an open Mac incident is re-keyed (a new open key with the same
+    rule and source), re-opened (firstSeenAt changed), or when the pass wrote
+    any message at all: live, a re-send of a Mac key, or any other dry-run send.
+    """
+    old = _load_state(before)["incidents"]
+    run = pathlib.Path(run_dir)
+    new = _load_state(run / "agent-state.json")["incidents"]
+    mac_open = {key: row for key, row in old.items() if row["status"] == "open"}
+    identity = {(row["rule"], row["source"]) for row in mac_open.values()}
+    for key in sorted(new):
+        row = new[key]
+        if key not in old and row["status"] == "open" and (row["rule"], row["source"]) in identity:
+            raise ValueError("DUPLICATE_INCIDENT_REKEYED:" + key)
+    for key in sorted(mac_open):
+        if key in new and new[key]["firstSeenAt"] != mac_open[key]["firstSeenAt"]:
+            raise ValueError("MAC_INCIDENT_REOPENED:" + key)
+    parent, name = TOOLS._parent_fd(run / "messages.jsonl")
+    try:
+        try:
+            raw = TOOLS._read(parent, name, maximum=MAX_STATE_BYTES, require_0600=False)
+        except FileNotFoundError:
+            raw = b""
+    finally:
+        os.close(parent)
+    rows = []
+    for line in raw.splitlines():
+        if line.strip():
+            row = _json(line, "MESSAGE")
+            if not isinstance(row, dict) or not isinstance(row.get("keys"), list):
+                raise ValueError("MESSAGE_INVALID")
+            rows.append(row)
+    for row in rows:
+        if row.get("mode") != "dry-run":
+            raise ValueError("LIVE_SEND_IN_DRY_RUN")
+    for row in rows:
+        if set(row["keys"]) & set(mac_open):
+            raise ValueError("MAC_INCIDENT_WOULD_RESEND")
+    if rows:
+        raise ValueError("DRY_RUN_WOULD_SEND:%d" % len(rows))
+    after_open = sum(1 for row in new.values() if row["status"] == "open")
+    return "NO_DUPLICATE macOpen=%d afterOpen=%d messages=0" % (len(mac_open), after_open)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -308,12 +367,16 @@ def main(argv=None):
     obs.add_argument("path"); obs.add_argument("--expect", type=int, required=True)
     shadow = sub.add_parser("shadow-reconcile")
     shadow.add_argument("source"); shadow.add_argument("dest")
+    dedupe = sub.add_parser("dedupe-check")
+    dedupe.add_argument("before"); dedupe.add_argument("run_dir")
     args = parser.parse_args(argv)
     try:
         if args.command == "receive":
             result = receive(args.entry)
         elif args.command == "verify-observation":
             result = verify_observation(args.path, args.expect)
+        elif args.command == "dedupe-check":
+            result = dedupe_check(args.before, args.run_dir)
         else:
             result = shadow_reconcile(args.source, args.dest)
     except (OSError, ValueError) as exc:

@@ -185,6 +185,17 @@ class MacScriptTest(unittest.TestCase):
         self.assertIn("OBSERVATION_NOT_ZERO_SENDERS",
                       self.fx.run("snapshot", str(self.fx.root / "f"), "final", str(obs)).stderr)
 
+    def test_final_refuses_stale_observation_on_mac(self):
+        self.fx.set_listing()
+        obs = self.fx.root / "old.json"
+        obs.write_text(json.dumps({
+            "schema": "Q137_MAC_SENDER_OBSERVATION_V1", "macSenders": 0, "stdoutSha256": "a" * 64,
+            "observedAt": iso(datetime.now(timezone.utc) - timedelta(minutes=6))}) + "\n")
+        obs.chmod(0o600)
+        result = self.fx.run("snapshot", str(self.fx.root / "f"), "final", str(obs))
+        self.assertIn("Q137_MAC_REFUSED:OBSERVATION_STALE", result.stderr)
+        self.assertFalse((self.fx.root / "f" / "bundle.json").exists())
+
     def test_push_refuses_tampered_bundle_locally(self):
         out = self.fx.root / "bundle"
         self.fx.run("snapshot", str(out), "rehearsal")
@@ -282,7 +293,7 @@ class ReceiverRefusalTest(unittest.TestCase):
         self.td.cleanup()
 
     def entry(self, phase="PHASE1_REHEARSAL", captured=None, state_raw=None, obs=None,
-              loaded=None, mtime=None, name="e"):
+              loaded=None, mtime=None, name="e", readback=None):
         entry = self.root / name
         entry.mkdir(mode=0o700)
         now = datetime.now(timezone.utc)
@@ -300,6 +311,8 @@ class ReceiverRefusalTest(unittest.TestCase):
                   "macSendersLoaded": 1 if loaded is None and phase != "PHASE2_FINAL" else (loaded or 0),
                   "macBootoutReadbackSha256": (hashlib.sha256(files["mac-sender-observation.json"]).hexdigest()
                                                if phase == "PHASE2_FINAL" else None)}
+        if readback is not None:
+            bundle["macBootoutReadbackSha256"] = readback
         files["bundle.json"] = (json.dumps(bundle) + "\n").encode()
         files["SHA256SUMS"] = "".join(hashlib.sha256(files[n]).hexdigest() + "  " + n + "\n"
                                       for n in sorted(files)).encode()
@@ -364,12 +377,129 @@ class ReceiverRefusalTest(unittest.TestCase):
         stale_obs = dict(bad_obs, macSenders=0, observedAt=iso(now - timedelta(minutes=6)))
         self.refuse(self.entry("PHASE2_FINAL", obs=stale_obs, name="e4"), "OBSERVATION_STALE")
 
+    def test_final_bundle_observation_binding_refused(self):
+        self.refuse(self.entry("PHASE2_FINAL", readback="c" * 64), "FINAL_BUNDLE_READBACK_MISMATCH")
+
     def test_rehearsal_cannot_claim_sender_absent_in_final_reconcile(self):
         entry = self.entry()
         self.transport.receive(str(entry))
         snap = json.loads((entry / "PHASE1_SHADOW_SNAPSHOT.json").read_text())
         self.assertIs(snap["macSenderAbsent"], False)
         self.assertNotIn("capturedAfterBootout", snap)
+
+
+def write_private(path, doc):
+    path.write_text(json.dumps(doc) + "\n")
+    path.chmod(0o600)
+
+
+class DedupeCheckTest(unittest.TestCase):
+    """P1-2: replaying Mac state through the engine must not re-key or re-send."""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.td.name)
+        self.transport = load("q137_transport_dedupe", "q137-transport.py")
+        self.before = self.root / "before.json"
+        write_private(self.before, agent_state(2))
+        self.run_dir = self.root / "run"
+        self.run_dir.mkdir(mode=0o700)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def check(self, after, rows=()):
+        write_private(self.run_dir / "agent-state.json", after)
+        if rows:
+            (self.run_dir / "messages.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return self.transport.dedupe_check(str(self.before), str(self.run_dir))
+
+    def test_identical_state_and_no_messages_passes(self):
+        self.assertEqual(self.check(agent_state(2)), "NO_DUPLICATE macOpen=2 afterOpen=2 messages=0")
+
+    def test_rekeyed_mac_incident_refused(self):
+        after = agent_state(2)
+        row = dict(after["incidents"]["mac/test/0"], key="mac/test/0-linux")
+        after["incidents"]["mac/test/0-linux"] = row
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_INCIDENT_REKEYED:mac/test/0-linux"):
+            self.check(after)
+
+    def test_reopened_mac_incident_refused(self):
+        after = agent_state(2)
+        after["incidents"]["mac/test/1"]["firstSeenAt"] = "later"
+        with self.assertRaisesRegex(ValueError, "MAC_INCIDENT_REOPENED:mac/test/1"):
+            self.check(after)
+
+    def test_any_would_send_message_refused(self):
+        dry = {"mode": "dry-run", "kind": "ALERT", "keys": ["mac/test/0"]}
+        with self.assertRaisesRegex(ValueError, "MAC_INCIDENT_WOULD_RESEND"):
+            self.check(agent_state(2), [dry])
+        with self.assertRaisesRegex(ValueError, "DRY_RUN_WOULD_SEND"):
+            self.check(agent_state(2), [dict(dry, keys=["linux/new"])])
+        with self.assertRaisesRegex(ValueError, "LIVE_SEND_IN_DRY_RUN"):
+            self.check(agent_state(2), [dict(dry, mode="live")])
+
+
+V13_AGENT = pathlib.Path("/opt/kayla-ops/current/alerts/agent.py")
+V13_RULES = pathlib.Path("/opt/kayla-ops/config/current/rules.json")
+
+
+@unittest.skipUnless(IS_LINUX and V13_AGENT.is_file() and os.path.exists("/usr/bin/systemd-run"),
+                     "installed V13 engine and user systemd required")
+class RealEngineDedupeTest(unittest.TestCase):
+    """Runs the installed V13 Engine in --dry-run inside a transient user unit
+    with RestrictAddressFamilies=AF_UNIX (no egress), on private temp state."""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.td.name)
+        self.transport = load("q137_transport_engine", "q137-transport.py")
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def engine(self, state_dir):
+        env = ["-E", "ALERTS_HOME=%s" % V13_AGENT.parent, "-E", "ALERTS_RULES_FILE=%s" % V13_RULES,
+               "-E", "ALERTS_STATE=%s" % state_dir]
+        result = subprocess.run(
+            ["/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--pipe", "--collect",
+             "-p", "RestrictAddressFamilies=AF_UNIX", *env,
+             "/usr/bin/python3", "-I", str(V13_AGENT), "run", "--dry-run"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def fresh(self, name, state):
+        path = self.root / name
+        path.mkdir(mode=0o700)
+        write_private(path / "agent-state.json", state)
+        return path
+
+    def test_engine_replay_of_reconciled_state_has_no_duplicate(self):
+        seed = self.root / "seed"
+        seed.mkdir(mode=0o700)
+        self.engine(seed)  # first run opens incidents (stale sources) and dry-sends
+        state = json.loads((seed / "agent-state.json").read_text())
+        self.assertTrue(any(i["status"] == "open" for i in state["incidents"].values()))
+        before = self.root / "before.json"
+        write_private(before, state)
+        replay = self.fresh("replay", state)
+        self.engine(replay)
+        self.assertTrue(self.transport.dedupe_check(str(before), str(replay)).startswith("NO_DUPLICATE"))
+
+    def test_engine_detects_rekeyed_incident(self):
+        seed = self.root / "seed"
+        seed.mkdir(mode=0o700)
+        self.engine(seed)
+        state = json.loads((seed / "agent-state.json").read_text())
+        key = sorted(k for k, i in state["incidents"].items() if i["status"] == "open")[0]
+        aliased = dict(state["incidents"].pop(key), key=key + "-mac-alias")
+        state["incidents"][key + "-mac-alias"] = aliased
+        before = self.root / "before.json"
+        write_private(before, state)
+        replay = self.fresh("replay", state)
+        self.engine(replay)
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_INCIDENT_REKEYED|DRY_RUN_WOULD_SEND"):
+            self.transport.dedupe_check(str(before), str(replay))
 
 
 if __name__ == "__main__":
