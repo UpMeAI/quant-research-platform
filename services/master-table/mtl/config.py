@@ -21,4 +21,13 @@ def load(path):
     for key in ("ledger_dir", "root", "frozen_dir"):
         if key in value:
             value[key] = str(safe_path(value[key], roots))
+    if "post_round_root" in value:
+        value["post_round_root"] = str(safe_path(value["post_round_root"], roots))
+    review = value.get("review_coverage")
+    if review is not None:
+        if not isinstance(review, dict):
+            raise MtlError("CONFIG_INVALID:review_coverage", 4)
+        for key in ("week_file", "map_file"):
+            if key in review:
+                review[key] = str(safe_path(review[key], roots))
     return value

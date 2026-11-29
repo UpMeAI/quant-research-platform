@@ -47,3 +47,14 @@ real frozen inputs must return `NO_CHANGE`; no timer is enabled otherwise.
 
 Rollback disables and stops the timer, restores the prior immutable config
 directory, and leaves already-written 0444 revisions untouched for audit.
+
+## F11: round disclosures and the review coverage join (opt-in, install after the master-table install)
+
+- `post_round_root` (default `/srv/research-lane/rf1116-mining/post-round`, also in `allowed_roots`): a row whose ledger record
+  carries `round_id` shows `<root>/<round_id>/PROMPT_DEFECT_*.json` in `ledgerOverlay.disclosures` and in the Markdown section N.
+  An unreadable file shows `WAITING_DISCLOSURE`; the root absent shows `MISSING`. Read-only, no new unit.
+- `review_coverage` `{ "week_file": <REVIEW_LOOP_WEEK_<week>.json on Linux>, "map_file": <REVIEW_COVERAGE_MAP_V1 json> }` (both under
+  `allowed_roots`): `ledgerOverlay.reviewCoverage` and Markdown section O list, per loss-cause finding (F04 F05 F06 F07 F13 F22),
+  the covering rows or `NO_COVER`. No map file = `UNKNOWN: COVERAGE_MAP_ABSENT`. The map is a declaration:
+  `{"schema":"REVIEW_COVERAGE_MAP_V1","rows":{"<row id>":{"ledgerIds":[strategy_ref...],"triggerIds":["F22",...]}}}`.
+  Neither key set and no `round_id` in the ledgers: output is byte-identical to before.

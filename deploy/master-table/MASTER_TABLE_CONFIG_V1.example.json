@@ -3,8 +3,10 @@
   "qrp_var_authoritative": false,
   "allowed_roots": [
     "/srv/research-lane/qrp/var",
-    "/srv/research-lane/master-table"
+    "/srv/research-lane/master-table",
+    "/srv/research-lane/rf1116-mining/post-round"
   ],
+  "post_round_root": "/srv/research-lane/rf1116-mining/post-round",
   "ledger_dir": "/srv/research-lane/qrp/var/ledger/research",
   "root": "/srv/research-lane/master-table",
   "frozen_dir": "/srv/research-lane/master-table/config",

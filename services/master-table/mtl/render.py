@@ -122,11 +122,47 @@ def _render_md(document, frozen_md, pin_values):
             _display(row.get("id")), _display(fed.get("rowClass")), cell("verdict"),
             cell("status"), cell("nextCheck"),
         )) + " |")
+    overlay = document.get("ledgerOverlay") or {}
+    suffix_lines += _disclosure_lines(overlay.get("disclosures"))
+    suffix_lines += _coverage_lines(overlay.get("reviewCoverage"))
     return prefix + frozen_md + ("\n" if not frozen_md.endswith(b"\n") else "").encode() + ("\n".join(suffix_lines) + "\n").encode("utf-8")
 
 
+def _disclosure_lines(disclosures):
+    if not disclosures:
+        return []
+    lines = ["", "## N. 轮次披露（随行传递，程序生成）", "",
+             "| id | state | round | disclosure | defect | sha256 |", "|---|---|---|---|---|---|"]
+    for row_id, block in disclosures.items():
+        for item in block["rounds"]:
+            shown = [(d.get("disclosure_id"), d.get("defect"), d.get("sha256")) for d in item["disclosures"]]
+            shown += [(u["file"], u["reason"], None) for u in item["unreadable"]]
+            for disclosure_id, defect, digest in shown or [(None, item["reason"], None)]:
+                lines.append("| " + " | ".join((
+                    _display(row_id), _display(item["state"]), _display(item["round_id"]),
+                    _display(disclosure_id), _display(defect), _display(digest),
+                )) + " |")
+    return lines
+
+
+def _coverage_lines(coverage):
+    if coverage is None:
+        return []
+    source = coverage.get("source") or {}
+    lines = ["", "## O. 复盘亏损发现覆盖（程序生成）", "",
+             f"周 {_display(source.get('weekId'))}；状态 {_display(coverage.get('state'))}；原因 {_display(coverage.get('reason'))}。", "",
+             "| finding | trigger | ledger | state | rows |", "|---|---|---|---|---|"]
+    for item in coverage.get("findings", []):
+        lines.append("| " + " | ".join((
+            _display(item["findingId"]), _display(item["triggerId"]), _display(item["ledgerId"]),
+            _display(item["state"] if item["state"] != "UNKNOWN" else f"UNKNOWN:{item['reason']}"),
+            _display(",".join(item["rows"]) or "NO_COVER" if item["state"] != "UNKNOWN" else "-"),
+        )) + " |")
+    return lines
+
+
 def build(frozen, frozen_md, projections, new_rows, unjoined, ledgers, pin_values,
-          evaluated_on, revision, registry_lines=None, as_of=None):
+          evaluated_on, revision, registry_lines=None, as_of=None, disclosures=None, review_coverage=None):
     frozen_rows = []
     for row in frozen.get("items", []):
         current = dict(row)
@@ -140,6 +176,11 @@ def build(frozen, frozen_md, projections, new_rows, unjoined, ledgers, pin_value
         "newRows": public_new,
         "unjoined": unjoined,
     }
+    # F11: only present when there is something to show, so a table without them keeps its digest and its bytes.
+    if disclosures:
+        digest_payload["disclosures"] = disclosures
+    if review_coverage is not None:
+        digest_payload["reviewCoverage"] = review_coverage
     overlay = {
         "frozenRev": int(pin_values["frozen_rev"]),
         "frozenJsonSha256": pin_values["frozen_json_sha256"],
@@ -151,6 +192,10 @@ def build(frozen, frozen_md, projections, new_rows, unjoined, ledgers, pin_value
         "evaluatedOn": evaluated_on,
         "digest": _sha(_canonical(digest_payload)),
     }
+    if disclosures:
+        overlay["disclosures"] = disclosures
+    if review_coverage is not None:
+        overlay["reviewCoverage"] = review_coverage
     overlay["failureCandidates"] = [
         {"id": row["id"], "state": "UNANNOTATED"}
         for row in public_new
