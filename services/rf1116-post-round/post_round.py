@@ -64,6 +64,28 @@ class SpaceAuthorityError(RuntimeError):
         self.code = code
 
 
+class DisclosureError(RuntimeError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def load_disclosures(directory: pathlib.Path, round_id: str) -> list[str]:
+    """Ids of every <directory>/PROMPT_DEFECT_*.json, sorted.  A file that is unreadable, not a JSON object, or whose
+    disclosure_id / round_id do not match its name / round raises DisclosureError: a round is never processed without
+    its disclosure.  No file -> []."""
+    ids = []
+    for path in sorted(pathlib.Path(directory).glob("PROMPT_DEFECT_*.json")):
+        try:
+            doc = json.loads(path.read_text())
+        except (OSError, ValueError):
+            raise DisclosureError("DISCLOSURE_UNREADABLE:%s" % path.name)
+        if (not isinstance(doc, dict) or doc.get("disclosure_id") != path.stem or doc.get("round_id") != round_id):
+            raise DisclosureError("DISCLOSURE_INVALID:%s" % path.name)
+        ids.append(doc["disclosure_id"])
+    return ids
+
+
 def canonical(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -526,8 +548,14 @@ class PostRound:
         batch = int(pack["batch_no"])
         pack_path = self.cfg.inbox / "mech-packs" / ("%s-%s-%02d-%s.json" % (prefix, pack["round_id"], batch, psha[:12]))
         immutable_write(pack_path, raw)
+        # The pack body is closed (agent validators check its exact keys, and the AI must not see it): the disclosure ids ride on the
+        # request's subject.  No disclosure -> subject unchanged, so requests/idempotency keys stay byte-identical.
+        subject = {"round_id": pack["round_id"], "batch_no": batch, "pack_sha256": psha}
+        ids = load_disclosures(self.cfg.post_root / pack["round_id"], pack["round_id"])
+        if ids:
+            subject["disclosure_ids"] = ids
         request = {"template_id": template_id, "template_sha256": template_sha256, "market": "CN_A", "kind": kind,
-                   "subject": {"round_id": pack["round_id"], "batch_no": batch, "pack_sha256": psha}, "params": {},
+                   "subject": subject, "params": {},
                    "inputs": [{"path": str(pack_path), "sha256": psha}], "depends_on": [], "priority": 50}
         request_path = self.cfg.inbox / "requests" / ("post-round-%s-%s-%02d-%s.json" % (prefix, pack["round_id"], batch, psha[:12]))
         immutable_write(request_path, canonical(request) + "\n")
@@ -657,6 +685,8 @@ class PostRound:
                 review_by_candidate[item["candidate_id"]] = item
                 review_task_by_candidate[item["candidate_id"]] = entry["task"]["task_id"]
         duplicates = rank_equivalent_duplicates(json.loads((self.cfg.lane_out / "rounds" / round_id / "selection.json").read_text()))
+        disclosure_ids = load_disclosures(self.cfg.post_root / round_id, round_id)
+        carry = {"disclosure_ids": disclosure_ids} if disclosure_ids else {}
         dispositions, disagreements, verdicts = [], [], []
         for cid in selection.get("selected") or []:
             note = note_by_candidate.get(cid) or {}
@@ -669,11 +699,11 @@ class PostRound:
             dispositions.append({"candidate_id": cid, "registered": facts["registered"], "d_checks": {},
                                  "ai_note_outcome": facts["ai_note_outcome"],
                                  "ai_review": {"status": facts["review_status"], "code": facts["review_code"]} if review else None,
-                                 "verdict": verdict, "note": reason, "research_state": research_state})
+                                 "verdict": verdict, "note": reason, "research_state": research_state, **carry})
             verdicts.append({"candidate_id": cid, "verdict": verdict, "note": reason})
             if facts["review_status"] == "HOLD":
                 disagreements.append({"candidate_id": cid, "note_task_id": note_task_by_candidate.get(cid),
-                                      "review_task_id": review_task_by_candidate.get(cid), "code": facts["review_code"]})
+                                      "review_task_id": review_task_by_candidate.get(cid), "code": facts["review_code"], **carry})
         directory = self.cfg.post_root / round_id
         immutable_write(directory / "dispositions.jsonl", "".join(canonical(row) + "\n" for row in dispositions))
         immutable_write(directory / "disagreements.jsonl", "".join(canonical(row) + "\n" for row in disagreements))
@@ -745,6 +775,12 @@ class PostRound:
                 self._alert(round_id, "STOPPED_SELECTION_FILE_MISMATCH", now)
                 continue
             directory.mkdir(parents=True, exist_ok=True)
+            try:
+                disclosure_ids = load_disclosures(directory, round_id)
+            except DisclosureError as exc:
+                out[round_id] = self._append(ledger, round_id, "WAITING_DISCLOSURE", now, disclosure_error=exc.code)
+                self._alert(round_id, "WAITING_DISCLOSURE", now)
+                continue
             if not last:
                 self._append(ledger, round_id, "DETECTED", now, selection_sha256=selection["selection_sha256"])
             ledger_states = {item.get("state") for item in read_jsonl(ledger.path)}
@@ -809,7 +845,8 @@ class PostRound:
                 allowed = {mechanism["mechanism_id"] for mechanism in entry["pack"]["mechanisms"]}
                 evaluated = evaluate_notes(entry["output"].get("notes") or [], formulas, allowed,
                                            entry["result"]["at"], now)
-                registration_rows.extend(evaluated["registrations"])
+                registration_rows.extend({**row, "disclosure_ids": disclosure_ids} if disclosure_ids else row
+                                         for row in evaluated["registrations"])
                 note_failures.update({item["candidate_id"]: item["note"] for item in evaluated["dispositions"]})
             try:
                 register_remaining(self.runner, round_id, directory, registration_rows)
