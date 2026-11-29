@@ -360,6 +360,11 @@ const SCHEMAS = Object.freeze({
     _doc: '研究框架修订 2026-11-16 §3.2（RF1116，签字 fd22876f / 39f8c17c）—— 每轮开跑前冻结的挖掘搜索空间：已登记的读数（各写 PIT 可得时刻）、白名单算子的子集（每个都要有 role FEATURE、三项 PASS 的因果证据）、常数网格、回看窗口（≤ 250）、持有期、记号 ≤ 20、嵌套 ≤ 5；冻结页写出清单 sha256，台账行与轮次清单引用它（services/mining-sandbox/space.js）',
     space_ref: 's', market: 's', readings: 'a', operators: 'a', constants: 'a', lookbacks: 'a', holding_periods: 'a', max_tokens: 'n', max_depth: 'n', operator_evidence: 'o',
   },
+  MINING_MECHANISM_REQUEST_V1: {
+    _doc: 'RULING_LOOP_1130 F3（plan-coord，sha256 3b1d44af）：desk 周档（schemaVersion 2）里 MECHANISM_REQUEST_V1 行的 QRP 一侧导入结果，只追加。ACCEPTED = 路由到挖掘空间、经机制登记表与可表达文件复核的 SELECT 行（下一轮的机制 id 来自它）；IGNORED = desk 路由到 F4 的行（记原因，不进挖掘空间）；NO_ROWS = 这份周档没有行。整周在任何 id 不在登记表时被拒（不写行）。只有事实：id、证据引用、读数名；没有方向，没有预测。',
+    week_id: 's', week_revision: 'n?', week_sha256: 's', week_hash: 's?', register_sha256: 's', expressibility_sha256: 's', imported_by: 's', imported_at: 's',
+    outcome: 's', code: 's', finding_id: 's?', ledger_id: 's?', mechanism_ids: 'a', readings_available: 'a', evidence_refs: 'a', record_hash: 's',
+  },
   MINING_ROUND_V1: {
     _doc: '研究框架修订 2026-11-16 §3.3、§3.4（RF1116，签字 fd22876f / 39f8c17c）；协调会话裁定 R1（ce254328）：rulings 引裁定页、selection_rule 是冻结的验证折选择规则、holdout_opens 是留出段开启次数 —— 一轮挖掘的冻结清单（= 预登记）与状态：搜索空间 sha 与冻结页、持有期与族、生成方式（模型与知识截止日 / GP 种子）、上限 ≤ 200、留出段（第一轮冻结，以后不挪）；状态 OPEN → CAP_REACHED → SCORING（留出段已开）→ CLOSED（G-MINE 过了几个由逐候选记录数出来，gmine_basis 记依据，给暂停规则用）；或失败终态 FAILED_RESCORE（R1.8）/ FAILED_PARTIAL（R1.12，修订 4 705e2e6a）：0 个通过、已写记录标 VOID；台账 research/mining_rounds.jsonl（services/mining-rounds）',
     round_id: 's', market: 's', month: 's', space: 'o', holding_periods: 'a', family_ids: 'a', generator: 'o', holdout: 'o', cap: 'n', resumed_after_pause: 'a',

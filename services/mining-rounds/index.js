@@ -140,7 +140,10 @@ function pauseState(market) {
 const LLM_BLOCK_KEYS = Object.freeze(['config_path', 'config_sha256', 'provider', 'served_version', 'release_date', 'tokens_per_round', 'calls_per_round', 'formulas_per_call', 'max_tokens']);
 function checkLlmBlock(b) {
   if (b === undefined) return;
-  need(isObj(b) && LLM_BLOCK_KEYS.every((k) => Object.prototype.hasOwnProperty.call(b, k)) && Object.keys(b).length === LLM_BLOCK_KEYS.length, 'MINE_ROUND_GENERATOR_INVALID', 'llm block keys');
+  // F3: one optional tenth key, mechanism_source (the ids the round's prompt names and where they came from); rounds opened before it have exactly the nine keys and stay valid
+  const withSource = isObj(b) && Object.prototype.hasOwnProperty.call(b, 'mechanism_source');
+  need(isObj(b) && LLM_BLOCK_KEYS.every((k) => Object.prototype.hasOwnProperty.call(b, k)) && Object.keys(b).length === LLM_BLOCK_KEYS.length + (withSource ? 1 : 0), 'MINE_ROUND_GENERATOR_INVALID', 'llm block keys');
+  if (withSource) require('./mechanism-requests').checkSource(b.mechanism_source);
   need(isText(b.config_path) && SHA64.test(b.config_sha256 || '') && isText(b.provider) && isText(b.served_version) && DATE.test(b.release_date || ''), 'MINE_ROUND_GENERATOR_INVALID', 'llm block');
   for (const k of ['tokens_per_round', 'calls_per_round', 'formulas_per_call', 'max_tokens']) need(Number.isInteger(b[k]) && b[k] >= 1, 'MINE_ROUND_GENERATOR_INVALID', `llm.${k}`);
 }

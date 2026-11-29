@@ -84,7 +84,10 @@ test('B1 开轮：模型与上限从配置写进清单；调用方不能换模�
   assert.deepEqual([g.mode, g.model, g.model_knowledge_cutoff, g.gp_seed], ['AI_MINED_LLM', 'deepseek-v4-pro', '2026-08-13', null]);
   assert.deepEqual(g.llm, { config_path: 'config/mining_llm_generator.v1.json', config_sha256: sha256, provider: 'DEEPSEEK', served_version: 'DeepSeek-V4-Pro-0813',
     release_date: '2026-08-13', tokens_per_round: config.limits.tokens_per_round, calls_per_round: config.limits.calls_per_round,
-    formulas_per_call: config.batch.formulas_per_call, max_tokens: config.request.max_tokens });
+    formulas_per_call: config.batch.formulas_per_call, max_tokens: config.request.max_tokens,
+    // F3: a new round records where its mechanism ids came from; with no imported MECHANISM_REQUEST_V1 row that is the explicit fallback to the config's five ids
+    mechanism_source: { kind: 'FALLBACK_CONFIG_PROMPT_IDS', reason: 'NO_IMPORTED_REQUESTS', ids: config.prompt.mechanisms.ids, request_hashes: [],
+      register_sha256: sha(fs.readFileSync(path.join(ROOT, 'config/research_mechanism_register.v1.json'))), expressibility_sha256: sha(fs.readFileSync(path.join(ROOT, 'config/mining_mechanism_expressibility.v1.json'))) } });
   assert.equal(r.cap, 200);
   assert.ok(r.holdout.from > g.model_knowledge_cutoff);
   for (const m of [{ model: 'deepseek-flash', model_knowledge_cutoff: '2026-10-17' }, { model: 'deepseek-v4-pro', model_knowledge_cutoff: '2026-09-30' },
@@ -250,6 +253,39 @@ test('B4 上限：发之前「已用 + 这次的上界」超过本轮 token 上�
     try { g = gen(out2, r.round_id); } finally { await s.stop(); }
     assert.deepEqual([g.llm.state, g.total, s.calls().length, g.llm.generation_closed], ['STOPPED_CALL_CAP', 10, 1, true]);
   });
+});
+
+test('F3 the prompt names the mechanism ids the round froze: imported register ids reach the formula request; with none imported all five (the fallback) do; an old round (no mechanism_source) reads the config', async () => {
+  const MR = require('../services/mining-rounds/mechanism-requests');
+  const FX = path.join(__dirname, 'fixtures', 'mechanism-requests');
+  const names = ['SEL.XSEC.VALUE_YIELD', 'SEL.XSEC.LOW_TURNOVER', 'SEL.XSEC.REVERSAL', 'SEL.XSEC.LOW_VOLATILITY', 'SEL.XSEC.PRICE_VOLUME_CORR'];
+  const promptOf = async (out, r) => { const s = startStep(out, [{ content: C2 }]); try { gen(out, r.round_id); } finally { await s.stop(); } return promptText(s.calls()[0].body); };
+  // imported: the desk's CN SELECT row narrowed to two ids
+  const out = freshData();
+  const w = JSON.parse(fs.readFileSync(path.join(FX, 'week-W47-cn-select.skeleton.json'), 'utf8'));
+  const row = w.mechanismRequests.find((x) => x.findingId === 'RLF-2026W47-14');
+  Object.assign(row, { registeredMechanismIds: ['SEL.XSEC.VALUE_YIELD', 'SEL.XSEC.REVERSAL'], readingsAvailable: ['close_hfq', 'ret_1d', 'pe_ttm', 'pb', 'ps_ttm', 'dv_ttm'] });
+  MR.recordWeek(Buffer.from(JSON.stringify(w)), { importedBy: AUTH });
+  const r = openLlm({ cap: 10 });
+  assert.equal(r.generator.llm.mechanism_source.kind, 'IMPORTED_REQUESTS');
+  const t = await promptOf(out, r);
+  assert.ok(t.includes('SEL.XSEC.VALUE_YIELD') && t.includes('SEL.XSEC.REVERSAL'));
+  for (const n of names.filter((x) => !['SEL.XSEC.VALUE_YIELD', 'SEL.XSEC.REVERSAL'].includes(x))) assert.ok(!t.includes(n), `${n} was not requested`);
+  // nothing imported (a round after the requests were used): the explicit fallback, all five
+  const out2 = freshData();
+  const r2 = openLlm({ cap: 10 });
+  assert.equal(r2.generator.llm.mechanism_source.kind, 'FALLBACK_CONFIG_PROMPT_IDS');
+  const t2 = await promptOf(out2, r2);
+  for (const n of names) assert.ok(t2.includes(n), n);
+  // an old round: manifest without mechanism_source (the nine-key block), generated through the same path
+  const out3 = freshData();
+  const r3 = openLlm({ cap: 10 });
+  const rec = JSON.parse(fs.readFileSync(path.join(process.env.QRP_DATA_DIR, 'research', 'mining_rounds.jsonl'), 'utf8').split('\n').filter(Boolean).pop());
+  delete rec.generator.llm.mechanism_source; delete rec.record_hash; rec.record_hash = trials.recordHash(rec);
+  fs.writeFileSync(path.join(process.env.QRP_DATA_DIR, 'research', 'mining_rounds.jsonl'), `${JSON.stringify(rec)}\n`);
+  assert.equal('mechanism_source' in rounds.roundHead(r3.round_id).generator.llm, false);
+  const t3 = await promptOf(out3, { round_id: rec.round_id });
+  for (const n of names) assert.ok(t3.includes(n), `old round: ${n}`);
 });
 
 test('B6 命令行：开新轮之前先探活；网络那一步不答或没有密钥 → 退出码 75、一轮都不开；探活过了才开轮、生成到上限、选择；续跑的生成方式要和轮次一致', async () => {

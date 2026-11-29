@@ -38,6 +38,7 @@ const OPTIONS = Object.freeze({
   'llm-init': ['out'],
   score: ['out', 'round', 'lane', 'lane-adapter', 'tail', 'prior-live', 'holdout', 'scored-at', 'closed-at', 'min-names-per-day', 'factor-series', 'field-exclusions', 'field-exclusions-sha256', 'require-arrival-chain'],
   mechanisms: ['out', 'round', 'register'],
+  'mechanism-requests': ['out', 'week'],
   review: ['out', 'round', 'file'],
   rescore: ['out', 'round', 'lane', 'lane-adapter', 'tail', 'prior-live', 'holdout', 'scored-at', 'closed-at', 'min-names-per-day', 'factor-series', 'reason', 'crash-log', 'field-exclusions', 'field-exclusions-sha256', 'require-arrival-chain'],
   'fail-evaluation': ['out', 'round', 'reason', 'evidence-sha256', 'failed-at'],
@@ -76,6 +77,14 @@ function main(argv) {
     const exchange = llmMod.ensureExchangeDir(require('path').join(outDir, 'llm-exchange'));
     // 网络那一步容器起来之前：上一次运行留下的、没人答的请求全部撤回（不然新起的那一步会悄悄答掉，花了钱没有记账）
     return { command: 'llm-init', exchange, withdrawn: llmMod.withdrawUnanswered(exchange) };
+  }
+  if (cmd === 'mechanism-requests') {
+    // F3: import one desk week file (REVIEW_LOOP_WEEK_V1 schemaVersion 2) into the lane ledger. Refuses the whole week on an unknown register id; nothing else is written.
+    required(o, ['out', 'week']);
+    runner.start({ outDir: o.out });
+    const r = require('../../mining-rounds/mechanism-requests').recordWeek(require('fs').readFileSync(o.week), { importedBy: registeredBy });
+    return { command: 'mechanism-requests', week_id: r.week_id, state: r.state, accepted: r.accepted.map((a) => ({ finding_id: a.finding_id, mechanism_ids: a.mechanism_ids })),
+      ignored: r.ignored, written: r.written, duplicate: r.duplicate };
   }
   if (cmd === 'generate') {
     const generator = { mode: o.generator || 'AI_MINED_GP', gp_seed: o.seed === undefined ? undefined : Number(o.seed) };
