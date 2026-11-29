@@ -16,6 +16,7 @@ image performs arrival, completeness checking, score and rescore.
    RF1116_SCORE_TIMER_STATE_DIR=/srv/research-lane/rf1116-mining/score-timer
    RQ_BLACKOUTS_FILE=/srv/research-lane/rf1116-mining/code/config/rq-blackouts.v1.json
    RF1116_DISK_FLOOR_GIB=150
+   RF1116_POST_ROOT=/srv/research-lane/rf1116-mining/post-round
    ```
 
    `QRP_VAR_ROOT` is the migrated-copy authority; ledger front doors receive
@@ -36,3 +37,14 @@ The append-only supervisor ledger is hash-chained. A corrupt line stops the
 tick and writes `LEDGER_TAMPER` to `alert_status.json`. Other alerts are one per
 round and code in the same status file for the external alert-checks reader.
 The supervisor never passes field exclusions and never kills a score container.
+
+## Prompt-defect disclosures
+
+Each tick looks up `<RF1116_POST_ROOT>/<round_id>/PROMPT_DEFECT_*.json` (default
+`$RF1116_LANE/post-round`) with the reader owned by `post_round.py` (QRP #197),
+loaded from `services/rf1116-post-round/` in the same checkout. Both services must
+therefore run from the same code tree. Valid ids are written as `disclosure_ids`
+on every ledger row, per-attempt evidence JSON and alert of that round. A file
+that is unreadable or invalid puts the round in `WAITING_DISCLOSURE` with the
+alert of the same name: nothing is scored, the next tick retries. A round without a
+disclosure produces byte-identical outputs. Arrival (segment level) is unchanged.

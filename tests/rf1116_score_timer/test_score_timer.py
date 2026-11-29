@@ -15,6 +15,7 @@ timer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(timer)
 
 CST = timezone(timedelta(hours=8))
+GOLDEN_NO_DISCLOSURE_STATE_SHA256 = "0ef0436b89014f31bad0b6abe4f343736075396a342e2589239f8528d2cc34b2"
 
 
 def canonical(value):
@@ -52,6 +53,7 @@ class World:
         self.research = self.data / "research"
         self.state = self.root / "score-timer"
         self.lane = self.root / "lane"
+        self.post = self.root / "post-round"
         self.run_sh = self.lane / "code" / "deploy" / "research-lane" / "round-runner" / "run.sh"
         self.run_sh.parent.mkdir(parents=True)
         self.run_sh.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -329,6 +331,124 @@ class ScoreTimerTests(unittest.TestCase):
         self.assertNotIn("User=", service)
         self.assertIn("OnCalendar=*:0/30", unit_timer)
         self.assertIn("Persistent=true", unit_timer)
+
+
+def disclosure_doc(round_id, **over):
+    doc = {"disclosure_id": "PROMPT_DEFECT_F1", "round_id": round_id, "disclosed_at": "2026-11-29T23:25:22+08:00"}
+    doc.update(over)
+    return doc
+
+
+def tree_digest(root):
+    h = hashlib.sha256()
+    for p in sorted(x for x in Path(root).rglob("*") if x.is_file() and x.name != "tick.lock"):
+        h.update(str(p.relative_to(root)).encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def happy_handler(world):
+    def handle(argv, env):
+        if argv[1] == "arrive-check":
+            return timer.CommandResult(0, canonical({"status": "COMPLETE", "missing": []}), "")
+        if argv[1] == "score":
+            world.close_round()
+            return timer.CommandResult(0, canonical({"status": "CLOSED"}), "")
+        raise AssertionError(argv)
+    return handle
+
+
+class DisclosureTests(unittest.TestCase):
+    def put(self, w, name="PROMPT_DEFECT_F1.json", text=None):
+        d = w.post / w.round_id
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text if text is not None else canonical(disclosure_doc(w.round_id)))
+
+    def test_no_disclosure_outputs_are_byte_identical_to_pre_change_golden(self):
+        w = World()
+        runner = FakeRunner(happy_handler(w))
+        self.assertEqual(timer.Supervisor(w.config(), runner, now=lambda: w.now).tick()["rounds"][w.round_id], "DONE")
+        text = (w.state / "ledger.jsonl").read_text() + "".join(p.read_text() for p in sorted((w.state / "rounds").rglob("*.json")))
+        self.assertNotIn("disclosure", text)
+        self.assertEqual(tree_digest(w.state), GOLDEN_NO_DISCLOSURE_STATE_SHA256)
+
+    def test_valid_disclosure_ids_ride_on_every_ledger_row_evidence_and_alert(self):
+        w = World()
+        self.put(w)
+        self.put(w, "PROMPT_DEFECT_F2.json", canonical(disclosure_doc(w.round_id, disclosure_id="PROMPT_DEFECT_F2")))
+        runner = FakeRunner(happy_handler(w))
+        self.assertEqual(timer.Supervisor(w.config(post_root=w.post), runner, now=lambda: w.now).tick()["rounds"][w.round_id], "DONE")
+        rows = [r for r in timer.read_jsonl(w.state / "ledger.jsonl") if r["round_id"] == w.round_id]
+        self.assertTrue(rows)
+        for row in rows:
+            self.assertEqual(row["disclosure_ids"], ["PROMPT_DEFECT_F1", "PROMPT_DEFECT_F2"], row["state"])
+        evidence = sorted((w.state / "rounds").rglob("*.json"))
+        self.assertEqual(len(evidence), 2)
+        for path in evidence:
+            self.assertEqual(json.loads(path.read_text())["disclosure_ids"], ["PROMPT_DEFECT_F1", "PROMPT_DEFECT_F2"])
+        # the ledger hash chain still verifies
+        timer.Supervisor(w.config(post_root=w.post), runner, now=lambda: w.now)._state_rows()
+
+    def test_disclosure_on_failed_score_alert_carries_ids(self):
+        w = World()
+        self.put(w)
+        def handle(argv, env):
+            if argv[1] == "arrive-check":
+                return timer.CommandResult(0, canonical({"status": "COMPLETE", "missing": []}), "")
+            return timer.CommandResult(2, "", canonical({"error": "MINE_RUNNER_SELECTION_FILE_MISMATCH"}))
+        timer.Supervisor(w.config(post_root=w.post), FakeRunner(handle), now=lambda: w.now).tick()
+        alert = json.loads((w.state / "alert_status.json").read_text())["active"][0]
+        self.assertEqual(alert["detail"]["disclosure_ids"], ["PROMPT_DEFECT_F1"])
+
+    def test_bad_disclosure_waits_alerts_scores_nothing_then_resumes_when_repaired(self):
+        cases = {
+            "unreadable": ("PROMPT_DEFECT_F1.json", "{not json", "DISCLOSURE_UNREADABLE:PROMPT_DEFECT_F1.json"),
+            "not_object": ("PROMPT_DEFECT_F1.json", "[1]", "DISCLOSURE_INVALID:PROMPT_DEFECT_F1.json"),
+            "id_mismatch": ("PROMPT_DEFECT_F1.json", canonical(disclosure_doc("ROUND-R1", disclosure_id="OTHER")), "DISCLOSURE_INVALID:PROMPT_DEFECT_F1.json"),
+            "round_mismatch": ("PROMPT_DEFECT_F1.json", canonical(disclosure_doc("OTHER-ROUND")), "DISCLOSURE_INVALID:PROMPT_DEFECT_F1.json"),
+        }
+        for name, (fname, text, code) in cases.items():
+            with self.subTest(name):
+                w = World()
+                self.put(w, fname, text)
+                runner = FakeRunner(happy_handler(w))
+                sup = timer.Supervisor(w.config(post_root=w.post), runner, now=lambda: w.now)
+                for _ in range(3):
+                    self.assertEqual(sup.tick()["rounds"][w.round_id], "WAITING_DISCLOSURE")
+                self.assertEqual(runner.calls, [])  # no arrive-check, no score, no rescore
+                last = timer.read_jsonl(w.state / "ledger.jsonl")[-1]
+                self.assertEqual((last["state"], last["detail"]["disclosure_error"]), ("WAITING_DISCLOSURE", code))
+                alerts = json.loads((w.state / "alert_status.json").read_text())["active"]
+                self.assertEqual([a["code"] for a in alerts], ["WAITING_DISCLOSURE"])
+                self.assertEqual(alerts[0]["round_id"], w.round_id)
+                self.assertEqual(alerts[0]["detail"]["disclosure_error"], code)
+                self.assertEqual(w.round["status"], "CAP_REACHED")
+                self.assertFalse((w.research / "holdout_vault.jsonl").exists())
+                # repaired: next tick scores, with the ids carried
+                self.put(w, fname, canonical(disclosure_doc(w.round_id)))
+                self.assertEqual(sup.tick()["rounds"][w.round_id], "DONE")
+                self.assertEqual([c[0][1] for c in runner.calls if c[0][1] != "arrive"], ["arrive-check", "score"])
+                self.assertEqual(timer.read_jsonl(w.state / "ledger.jsonl")[-1]["disclosure_ids"], ["PROMPT_DEFECT_F1"])
+
+    def test_disclosure_check_reuses_post_round_reader(self):
+        w = World()
+        self.assertIs(timer.load_disclosures.__module__, "rf1116_post_round_reader")
+        self.assertEqual(timer.Config(**{**dict(data_dir=w.data, var_root=w.var_root, state_dir=w.state, lane_dir=w.lane, run_sh=w.run_sh, image="x")}).post_root, w.lane / "post-round")
+
+    def test_production_config_reads_post_round_default_and_env(self):
+        w = World()
+        (w.lane / "code" / ".QRP_COMMIT").write_text("397538ca54b00cc58663d52f6c9c81f033c7acc3\n")
+        original = os.environ.copy()
+        try:
+            os.environ.clear()
+            os.environ["RF1116_LANE"] = str(w.lane)
+            default = timer.config_from_env().post_root
+            os.environ["RF1116_POST_ROOT"] = str(w.post)
+            override = timer.config_from_env().post_root
+        finally:
+            os.environ.clear()
+            os.environ.update(original)
+        self.assertEqual(default, w.lane / "post-round")
+        self.assertEqual(override, w.post)
 
 
 if __name__ == "__main__":
