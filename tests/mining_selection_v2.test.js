@@ -9,6 +9,7 @@
  *   - 记录带规则的 sha；重放只读；可交易性审计只报告。
  */
 const { dataRoot } = require('./_env');
+delete process.env.QRP_TEST_SELECTION_RULE_V1; // 这个文件练的是生产默认：新开的轮是 V2
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -26,7 +27,8 @@ const selector = require('../services/mining-sandbox/round-runner/selector');
 const segs = require('../services/mining-sandbox/segments');
 const V2 = require('../services/mining-sandbox/round-runner/selection-v2');
 const rounds = require('../services/mining-rounds');
-const { read } = require('../packages/ledger');
+const { spawnSync } = require('child_process');
+const cleanEnv = require('./_clean_env');
 
 const fx = makeMiningDataFixture(fs.mkdtempSync(path.join(os.tmpdir(), 'qrp-f2-fx-')));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -205,6 +207,34 @@ test('重放（只读）：V1 轮的候选套 V2，数出每条件后剩几个�
   assert.ok(aud.candidates.length >= 1 && aud.candidates.every((c) => c.gating === false && c.legs.rebalance_days > 0));
   assert.ok(aud.candidates.every((c) => c.legs.st === 0 && c.legs.no_open === 0), 'universe excludes ST and suspended names at the decision day');
   assert.deepEqual(fs.readdirSync(out).sort(), trialsBefore, 'the audit writes nothing either');
+});
+
+test('测试口子：QRP_TEST_SELECTION_RULE_V1 只在系统临时目录下的数据目录里有效；生产（目录在别处）带着它开轮被拒；不带它就是 V2', () => {
+  freshData();
+  process.env.QRP_TEST_SELECTION_RULE_V1 = '1';
+  try {
+    const r = runner.requestRound({ generator: GP, cap: KNOWN.length, openedAt: '2026-11-20T02:00:00Z' });
+    assert.equal(r.selection_rule.schema, 'VALIDATION_SELECTION_V1');
+    const prior = process.env.QRP_DATA_DIR; process.env.QRP_DATA_DIR = '/srv/not-a-temp-dir/qrp-data';
+    try { assert.throws(() => runner.requestRound({ generator: GP, cap: KNOWN.length, openedAt: '2026-11-20T02:00:00Z' }), code(/MINE_RUNNER_TEST_SEAM_OUTSIDE_TMP/)); } finally { process.env.QRP_DATA_DIR = prior; }
+  } finally { delete process.env.QRP_TEST_SELECTION_RULE_V1; }
+  freshData();
+  assert.equal(runner.requestRound({ generator: GP, cap: KNOWN.length, openedAt: '2026-11-20T02:00:00Z' }).selection_rule.schema, 'MINING_VALIDATION_SELECTION_V2');
+});
+
+test('命令行 selection-v2-replay / tradability-audit：只读、只报告，报告写进 <out>/reports，台账不动', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'qrp-f2-cli-')); const data = path.join(out, 'qrp-data'); process.env.QRP_DATA_DIR = data;
+  const { r } = toSelection(out); // requestRound: RANK_GAUSS_V2 + V2 (the child process refuses the legacy LINEAR_RAW_V1 seam rounds)
+  const ledger = () => fs.readdirSync(path.join(data, 'research')).sort().map((n) => `${n}:${sha(fs.readFileSync(path.join(data, 'research', n)))}`);
+  const before = ledger();
+  const CLI = path.join(__dirname, '..', 'services/mining-sandbox/round-runner/cli.js');
+  const run = (cmd) => spawnSync(process.execPath, [CLI, cmd, '--out', out, '--round', r.round_id, '--lane', fx.dirs.lane, '--tail', fx.dirs.tail], { env: { ...cleanEnv(), QRP_DATA_DIR: data, QRP_PRODUCT_MILESTONE_AUTHORITY: AUTH }, encoding: 'utf8' });
+  const a = run('selection-v2-replay'); assert.equal(a.status, 0, a.stderr);
+  assert.deepEqual(JSON.parse(a.stdout).counts.evaluated, 6);
+  const b = run('tradability-audit'); assert.equal(b.status, 0, b.stderr);
+  assert.ok(JSON.parse(b.stdout).candidates >= 1);
+  assert.ok(fs.existsSync(path.join(out, 'reports', `selection-v2-replay.${r.round_id}.json`)));
+  assert.deepEqual(ledger(), before, 'the ledger is untouched');
 });
 
 const V1_GOLDEN_SHA256 = '10a3a84de77815e36ad967e37212a9a85e594757c6ca9edae9dd542e699d501c';

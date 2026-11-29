@@ -144,6 +144,17 @@ const llmMechanisms = (config, round = null) => {
   return llmMod.mechanismsFor(register, src ? { ...config.prompt.mechanisms, ids: src.ids } : config.prompt.mechanisms);
 };
 
+/**
+ * 新开的轮的选择规则：V2（LOOP_1130 F2）。测试口子 QRP_TEST_SELECTION_RULE_V1=1（只有 tests/_env.js 设；run.sh 不传，容器里没有）让旧测试继续用 V1 的合成数据路径；
+ * 数据目录不在系统临时目录下（= 生产）时带着它开轮 → MINE_RUNNER_TEST_SEAM_OUTSIDE_TMP。
+ */
+function newRoundSelectionRule() {
+  if (process.env.QRP_TEST_SELECTION_RULE_V1 !== '1') return selectionV2.RULE_V2;
+  const dir = path.resolve(process.env.QRP_DATA_DIR || ''); const tmp = path.resolve(require('os').tmpdir());
+  need(dir === tmp || dir.startsWith(`${tmp}${path.sep}`) || dir.startsWith(`${fs.realpathSync(tmp)}${path.sep}`), 'TEST_SEAM_OUTSIDE_TMP', 'QRP_TEST_SELECTION_RULE_V1 outside a temporary data directory');
+  return selector.RULE;
+}
+
 /** 第 1 步：开轮。大模型轮的模型、知识截止日（= 发布日）和上限只来自配置；调用方给了别的 → MINE_RUNNER_LLM_MODEL_NOT_PINNED。 */
 function requestRound({ generator, cap = rounds.LIMITS.candidates_per_round, openedAt = null, coverageFloor = COVERAGE_FLOOR } = {}) {
   generators.assertGeneratorEnabled(generator);
@@ -165,7 +176,7 @@ function requestRound({ generator, cap = rounds.LIMITS.candidates_per_round, ope
       overridden: coverageFloor.min_names_per_day !== COVERAGE_FLOOR.min_names_per_day } },
     // R1.2：引裁定页；验证折选择规则作为数据冻结进清单（轮中不改）
     rulings: [{ path: frozenInputs.ruling_r1.coordinator_path, sha256: frozenInputs.ruling_r1.sha256 }],
-    selection_rule: JSON.parse(JSON.stringify(selectionV2.RULE_V2)), // F2：合并之后开的轮用 V2；已开的轮读自己的清单（V1）
+    selection_rule: JSON.parse(JSON.stringify(newRoundSelectionRule())), // F2：合并之后开的轮用 V2；已开的轮读自己的清单（V1）
   });
 }
 
@@ -493,6 +504,12 @@ function select({ roundId, sources, outDir, accessLog = null }) {
   return out;
 }
 
+function compactValidationRows(values, days) {
+  const out = new Array(values.length).fill(null);
+  for (const t of days) out[t] = Float32Array.from(values[t]);
+  return out;
+}
+
 /**
  * 选择的计算（不写任何东西）：规则读本轮清单；V1 的轮输出与改动之前逐字节相同，V2 的轮多出扣费多空差、去重与上限（selection-v2.js）。
  * ruleOverride 只给 replaySelectionV2 用（只读重放，不动轮记录）。
@@ -520,7 +537,7 @@ function computeSelection({ roundId, round: r, sources, accessLog = null, ruleOv
     if (!V2) return row;
     const v1Pass = row.selected;
     const net = selectionV2.netLongShort(values, panel, valDays, rule);
-    if (v1Pass && net.net_mean !== null && net.positive_folds >= rule.net_of_cost.positive_folds_min) kept.set(c.candidate_id, values);
+    if (v1Pass && net.net_mean !== null && net.positive_folds >= rule.net_of_cost.positive_folds_min) kept.set(c.candidate_id, compactValidationRows(values, valDays)); // 去重要的是验证期的逐日因子值：只留这些日子、Float32（200 个候选 × 全期 Float64 会爆内存）
     return { ...row, v1_pass: v1Pass, net_of_cost: net };
   });
   if (!V2) {

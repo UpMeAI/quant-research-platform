@@ -379,7 +379,7 @@ test('唯一生产者（§4 第 6 条）：留出段结果只经执行器（hold
   for (const d of ['services', 'apps', 'packages', 'adapters', 'tools']) if (fs.existsSync(path.join(ROOT, d))) walk(path.join(ROOT, d));
   assert.deepEqual(hits.record.sort(), ['services/mining-rounds/gate-records.js', 'services/mining-sandbox/round-runner/index.js']);
   assert.deepEqual(hits.neutralize.sort(), ['services/mining-sandbox/evaluator/index.js', 'services/mining-sandbox/scoring/index.js']);
-  assert.deepEqual(hits.scorer, ['services/mining-sandbox/round-runner/index.js']);
+  assert.deepEqual(hits.scorer.sort(), ['services/mining-sandbox/round-runner/index.js', 'services/mining-sandbox/round-runner/selection-v2.js'], 'selection-v2 reuses holdout-scoring.longOnly as its single cost basis (F2); it never scores a holdout');
   assert.deepEqual(hits.open, ['services/mining-sandbox/round-runner/index.js']);
   const val = adapter.buildPanel({ sources: sources(), space: SPACE, segment: 'VALIDATION', from: '2026-01-05', to: '2026-10-16' });
   const parsed = require('../services/mining-sandbox/dsl').parse('rank(pb)', require('../services/mining-sandbox/space').dslSpaceOf(SPACE));
@@ -409,7 +409,7 @@ test('隔离（§4 第 7 条）：执行器启动即 lockdown，写输出目录�
   assert.deepEqual(fs.readdirSync(outside), []);
   const src = fs.readFileSync(CLI, 'utf8');
   const main = src.slice(src.indexOf('function main'));
-  assert.equal(main.split('runner.start(').length - 1, 9, 'holdout-anchor (#157 review), llm-init (RF1116 LLM_GEN), generate, mechanisms, mechanism-requests (F3), review (R1.5), fail-evaluation (★RF1116_ROUND1_STATE), resolve-segment (RF1116 R2) and score all lock down first');
+  assert.equal(main.split('runner.start(').length - 1, 10, 'selection-v2-replay / tradability-audit (F2, one shared branch), holdout-anchor (#157 review), llm-init (RF1116 LLM_GEN), generate, mechanisms, mechanism-requests (F3), review (R1.5), fail-evaluation (★RF1116_ROUND1_STATE), resolve-segment (RF1116 R2) and score all lock down first');
   assert.ok(main.indexOf('runner.start(') < main.indexOf('runner.generate(') && main.lastIndexOf('runner.start(') < main.indexOf('runner.scoreHoldout('));
   assert.ok(main.lastIndexOf('runner.start(') > main.indexOf('runner.select('), 'the score branch has its own start');
 });
