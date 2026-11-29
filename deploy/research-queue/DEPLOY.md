@@ -24,6 +24,8 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
    - Checks (AQ-17H/18/33/34): gateway starts keyed and keyless and can write `/var/lib/rq-gw/gateway.sqlite`; as `rq-agent`, the queue database and state dir are not readable; `research-queue` and `portfolio-desk` cannot read the key file or `/proc/<gw>/environ`; `rq-agent` can connect to the gateway socket while `research-queue` and `portfolio-desk` cannot; an external TCP connect from `rq-agent` fails.
    - As `research-queue`, run `node /opt/research-queue/current/services/research-queue-agent/cli.js stage` and `validate` against a scratch fixture. Both must resolve the full archived dependency tree before any timer is enabled.
    - Pause: the root `rq-pause` tick freezes `rq-consumer.service` and `rq-agent.service` (an inactive oneshot cannot be frozen, which is fine) and writes `/var/lib/rq-spool/in/.pause`, which stops a drain that starts later.
+   - Pause identity (runbook review 11-30 P0-1): `rq-pause.service` stays root, because it freezes system units (no polkit, no sudoers). `pause-tick` on HK checks the research-queue install manifest's code, schema, python and executable as usual but requires user `root`, home `/root`; every other command keeps the manifest identity (exit 78 otherwise).
+   - pm2 brake (P1-1, ruling `HK_AQ_PM2_BRAKE_RULING_20261129` + ops-coord 11-29): queue code never runs `pm2`. `install -m 0644 research-queue-ai/hk/rq-pm2-snap@.service research-queue-ai/hk/rq-pm2-snap@.timer /etc/systemd/system/`, `install -d -m 0755 /etc/systemd/system/rq-pm2-snap@admin.service.d`, `install -m 0644 research-queue-ai/hk/rq-pm2-snap@admin.service.d/10-root-owned-daemon.conf` into it, `daemon-reload`, `systemctl enable --now rq-pm2-snap@root.timer rq-pm2-snap@admin.timer`. Each instance writes `/run/rq-pm2-<owner>/pm2-state.json` (`RQ_PM2_SNAPSHOT_V1`, a projection without any pm2 env); the `PM2_RESTART` brake reads both and is UNKNOWN (claims closed) when either is missing, older than 180 s, or not `state: OK`. Both pm2 daemons on HK are root-owned (the `admin` drop-in records the probe), so both instances run as root with no capabilities and the homes read-only; the `admin` instance adds only `SupplementaryGroups=admin` to search `/home/admin`. The template also sets `ProtectKernelTunables`, `ProtectControlGroups` and `PrivateDevices`.
 5. Cap proof (AQ-17H, 14:00-16:00 CST): `deploy/research-queue/cap-proof.sh HK`. Limits are the ops-coord plan (1 CPU, 512 MB, nice 19) and are confirmed here.
 
 ## Mac relay
@@ -57,5 +59,9 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `../research-queue-ai/hk/rq-agent.timer` | c490d7708d8b0fcb5d58a49363d266018cceaf3047be49fb5a2b5aac13b77443 |
 | `../research-queue-ai/hk/rq-deepseek-gateway.service` | a9995019ca3e5b7a817aa5b85323cbc22b389e6c71cce055b5bf5cefa5de8de6 |
 | `../research-queue-ai/hk/spool-client.sh` | 0cf15bd66edbc64d2caa6053140244f269394c2693d0c291d8f87506e4f31d81 |
+| `../research-queue-ai/hk/rq-pm2-snap.py` | d47de089bd18feb59f1815af23bc540434938d92e63d594a156457f9c38393af |
+| `../research-queue-ai/hk/rq-pm2-snap@.service` | 65bd43ac9b937d42218dc38db126b7cfe66254f26bb0e3dd9e54508d60b08273 |
+| `../research-queue-ai/hk/rq-pm2-snap@.timer` | 197e13116eab78016d43162700394cefed19a1ac7ae11d01eccaffc8e478522f |
+| `../research-queue-ai/hk/rq-pm2-snap@admin.service.d/10-root-owned-daemon.conf` | 1305dc2e80b2e38cb0421a7bc28e24ba957d04e99ad2c3c93085ae8ef0f66a9a |
 | `cap-proof.sh` | 14b2dffb5ed16dd38bd9fd7606c327e52bf63bd66194267d7ed712bc34823701 |
 | `mac/com.upmeai.research-queue-relay.plist.template` | 3f420fa09d546c784c8c403f976876c1d72dcda8259a052feb9baa5d105a304b |

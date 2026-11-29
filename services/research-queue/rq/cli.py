@@ -46,7 +46,7 @@ def main(argv=None):
         print(json.dumps(config.build_manifest(cfg), indent=1, sort_keys=True))
         return 0
     if cfg.install_manifest and args.cmd in ("consumer-run", "producer-tick", "pause-tick", "heavy-run"):
-        errs = config.verify_environment(json.load(open(cfg.install_manifest)), cfg)
+        errs = config.verify_environment(json.load(open(cfg.install_manifest)), cfg, command=args.cmd)
         if errs:
             sys.stderr.write("ENV_MISMATCH " + "; ".join(errs) + "\n")
             return EXIT_ENV_MISMATCH

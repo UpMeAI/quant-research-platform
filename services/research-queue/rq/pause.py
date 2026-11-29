@@ -83,6 +83,78 @@ def blackout_at(blackouts, host, now):
 
 
 # ---------------------------------------------------------------- brakes
+# HK pm2 brake input (ruling HK_AQ_PM2_BRAKE_RULING_20261129 + ops-coord 11-29 refinements): rq-pm2-snap@<owner>.service writes
+# one RQ_PM2_SNAPSHOT_V1 file per pm2 daemon. Queue code (research-queue, root pause) reads only these files and never runs pm2.
+PM2_SNAPSHOT_SCHEMA = "RQ_PM2_SNAPSHOT_V1"
+PM2_SNAPSHOT_PATHS = ("/run/rq-pm2-root/pm2-state.json", "/run/rq-pm2-admin/pm2-state.json")
+PM2_SNAPSHOT_MAX_AGE = dt.timedelta(seconds=180)
+PM2_SNAPSHOT_MAX_SKEW = dt.timedelta(seconds=60)
+PM2_TRIP_STATUSES = ("errored", "launching", "stopping", "waiting restart")  # documented; any status other than online/stopped trips
+
+
+def _int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def pm2_brake(paths, seen, now):
+    """(verdict, reasons): verdict True = TRIPPED, False = CLEAR, None = UNKNOWN. `seen` is the previous snapshot shape
+    {owner/pm_id/name: {restart_time, autorestart, cron}}; it is replaced by the current one after a readable read.
+
+    UNKNOWN: any file missing, unreadable, not RQ_PM2_SNAPSHOT_V1, state != OK, takenAt older than 180 s (or > 60 s ahead).
+    TRIPPED (any process): status missing/empty/not a string (jobs too); autorestart true->false or cron false->true on a former daemon;
+    a job whose name was a daemon of the same owner under another pm_id in the previous snapshot (RESHAPED_TO_JOB).
+    A scheduled job (cron is True and autorestart is False) is otherwise ignored. A daemon TRIPS on status other than online/stopped,
+    on online with pm_uptime < 10 min (or unreadable), and on restart_time above the previous snapshot (no previous: rule not applied)."""
+    docs = []
+    for p in paths:
+        try:
+            d = json.loads(pathlib.Path(p).read_text())
+            if not isinstance(d, dict) or d.get("schema") != PM2_SNAPSHOT_SCHEMA or d.get("state") != "OK" or not isinstance(d.get("processes"), list):
+                return None, ["SNAPSHOT_NOT_OK:%s" % p]
+            age = now - core.parse_iso(d["takenAt"])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return None, ["SNAPSHOT_UNREADABLE:%s" % p]
+        if age > PM2_SNAPSHOT_MAX_AGE or age < -PM2_SNAPSHOT_MAX_SKEW:
+            return None, ["SNAPSHOT_STALE:%s" % p]
+        docs.append((str(d.get("owner") or p), d["processes"]))
+    now_ms, hold_ms, reasons, cur = now.timestamp() * 1000, BRAKE_HOLD.total_seconds() * 1000, [], {}
+    for owner, procs in docs:
+        for pr in procs:
+            if not isinstance(pr, dict):
+                reasons.append("%s:?:RECORD_UNPARSEABLE" % owner)
+                continue
+            name, st, up, rt = pr.get("name"), pr.get("status"), pr.get("pm_uptime"), pr.get("restart_time")
+            ar, cr = pr.get("autorestart"), pr.get("cron")
+            key = "%s/%s/%s" % (owner, pr.get("pm_id"), name)
+            label = "%s:%s" % (owner, name)
+            prev = seen.get(key) if isinstance(seen.get(key), dict) else None
+            cur[key] = {"restart_time": rt if _int(rt) else None, "autorestart": ar, "cron": cr}
+            if prev is None and cr is True and ar is False and any(  # same name, new pm_id (pm2 delete + start --cron --no-autorestart)
+                    isinstance(v, dict) and k.split("/", 2)[0] == owner and k.split("/", 2)[2:] == [str(name)]
+                    and not (v.get("cron") is True and v.get("autorestart") is False) for k, v in seen.items()):
+                reasons.append(label + ":RESHAPED_TO_JOB")
+            if not isinstance(st, str) or not st:
+                reasons.append(label + ":STATUS_UNPARSEABLE")
+                continue
+            if prev is not None:
+                was_daemon = not (prev.get("cron") is True and prev.get("autorestart") is False)
+                if prev.get("autorestart") is True and ar is not True:
+                    reasons.append(label + ":AUTORESTART_FLIPPED_OFF")
+                if was_daemon and prev.get("cron") is not True and cr is True:
+                    reasons.append(label + ":CRON_FLIPPED_ON")
+            if cr is True and ar is False:
+                continue  # scheduled job: its normal idle state is stopped and it starts on its cron
+            if st not in ("online", "stopped"):
+                reasons.append(label + ":STATUS_" + st.upper().replace(" ", "_"))
+            elif st == "online" and (not _int(up) or now_ms - up < hold_ms):
+                reasons.append(label + ":UPTIME_UNDER_10MIN")
+            if prev is not None and _int(prev.get("restart_time")) and (not _int(rt) or rt > prev["restart_time"]):
+                reasons.append(label + ":RESTART_TIME_ROSE")
+    seen.clear()
+    seen.update(cur)
+    return bool(reasons), reasons
+
+
 class ProcSensors:
     """Real sensors from /proc and statvfs. Any that cannot be read returns None (UNKNOWN, never CLEAR)."""
     def __init__(self, cfg):
@@ -114,14 +186,11 @@ class ProcSensors:
     def disk_free_gib(self):
         return self._free("/")
 
-    def pm2_recent_restart(self):
-        try:
-            r = subprocess.run(["pm2", "jlist"], capture_output=True, text=True, timeout=10)
-            procs = json.loads(r.stdout[r.stdout.index("["):])
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return None
-        now_ms = core.now_cst().timestamp() * 1000
-        return any(now_ms - p.get("pm2_env", {}).get("pm_uptime", 0) < BRAKE_HOLD.total_seconds() * 1000 for p in procs)
+    def pm2_recent_restart(self, seen=None):
+        """HK PM2_RESTART brake from the root-written snapshot files only; never runs pm2 (P1-1). See pm2_brake."""
+        paths = getattr(self.cfg, "pm2_snapshot_paths", None) or PM2_SNAPSHOT_PATHS
+        verdict, self.pm2_reasons = pm2_brake(paths, seen if seen is not None else {}, core.now_cst())
+        return verdict
 
     def nvme_read_await_ms_20min(self):
         """Mean read latency over the last 20 minutes from /proc/diskstats samples kept in the pause state file."""
@@ -160,7 +229,9 @@ def evaluate_brakes(host, sensors, state, now):
                 "MEM": judge(sensors.mem_available_gib(), lambda v: v < 24.0),
                 "LANE1_FREE": judge(sensors.lane1_free_gib(), lambda v: v < 200.0)}
     b = {"LOAD5": judge(sensors.load5(), lambda v: v > 3.0), "MEM": judge(sensors.mem_available_gib(), lambda v: v < 1.5),
-         "PM2_RESTART": judge(sensors.pm2_recent_restart(), lambda v: v is True), "DISK": judge(sensors.disk_free_gib(), lambda v: v < 20.0)}
+         "PM2_RESTART": judge(sensors.pm2_recent_restart(state.setdefault("pm2_seen", {})), lambda v: v is True), "DISK": judge(sensors.disk_free_gib(), lambda v: v < 20.0)}
+    if getattr(sensors, "pm2_reasons", None) is not None:
+        state["pm2_reasons"] = list(sensors.pm2_reasons)[:20]
     if "TRIPPED" in b.values():
         state["last_trip"] = core.iso(now)
     elif state.get("last_trip") and now - core.parse_iso(state["last_trip"]) < BRAKE_HOLD:
