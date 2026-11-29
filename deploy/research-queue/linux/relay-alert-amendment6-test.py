@@ -145,6 +145,19 @@ class Amendment6Test(unittest.TestCase):
         self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts ", no_egress)
         self.assertNotIn("q73-test", no_egress + checks)
 
+    def test_no_egress_prepares_inside_the_only_writable_state_leaf(self):
+        unit = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        self.assertIn(
+            "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress/state",
+            unit)
+        self.assertIn(
+            "prepare-no-egress-state %h/.local/state/kayla-alerts "
+            "%h/.local/state/kayla-alerts-q137-no-egress/state", unit)
+        self.assertIn(
+            "ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress/state", unit)
+        self.assertNotIn(
+            "ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress\n", unit)
+
     def test_enabled_inactive_never_run_is_not_applicable_but_failure_still_alerts(self):
         projection = load("q137_projection_unstarted_a6", "relay-alert-projection.py")
         enabled = (0, {"LoadState": "loaded", "UnitFileState": "enabled",
@@ -199,6 +212,29 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("sender-authority-promote", runbook)
         self.assertIn("pointer-state-create", runbook)
         self.assertIn("pointer-target", runbook)
+
+    def test_phase2_gates_credentials_and_real_no_incident_transport(self):
+        tools = load("q137_transport_gate_a6", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            env = pathlib.Path(td) / "feishu.env"
+            env.write_text(
+                "FEISHU_ALERT_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/redacted\n"
+                "FEISHU_ALERT_SIGN_SECRET=redacted\n")
+            env.chmod(0o600)
+            self.assertEqual(tools.credential_gate(env), "CREDENTIALS_PRESENT")
+            env.write_text("FEISHU_ALERT_WEBHOOK_URL=x\n")
+            with self.assertRaisesRegex(ValueError, "CREDENTIAL_KEYS_INVALID"):
+                tools.credential_gate(env)
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        phase2 = text.split("## Serialized Phase 2 handoff", 1)[1].split(
+            "## Scoped no-egress chain", 1)[0]
+        first_stop = phase2.index("stop kayla-alert-agent.timer")
+        self.assertLess(phase2.index("credential-gate"), first_stop)
+        self.assertLess(phase2.index("transport-health"), first_stop)
+        self.assertGreater(phase2.rindex("transport-health"),
+                           phase2.index("enable --now kayla-alert-agent.timer"))
+        self.assertNotIn("FEISHU_ALERT_WEBHOOK_URL=", text)
+        self.assertNotIn("FEISHU_ALERT_SIGN_SECRET=", text)
 
     def test_runner_ready_has_one_create_only_producer_and_runner_env_keys_are_frozen(self):
         tools = load("q137_runner_ready_a6", "relay-alert-runtime-tools.py")
@@ -454,6 +490,17 @@ class Amendment6Test(unittest.TestCase):
             self.assertIn(token, text)
         self.assertIn("enable --runtime --now", text)
 
+    def test_r4_rehearsal_loads_production_units_and_all_recovery_branches(self):
+        text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        self.assertNotIn("ExecStart=/bin/true", text)
+        self.assertNotIn("85cbe113", text)
+        for token in (
+                "FragmentPath", "FORWARD_NO_EGRESS=PASS", "FORWARD_LIVE=PASS",
+                "HANDOFF_RECOVERY=PASS", "PROMOTION_EXIT_RECOVERY=PASS",
+                "PROMOTION_SIGNAL_RECOVERY=PASS", "ROLLBACK=PASS",
+                "ROLLBACK_AGENT_DISABLED=PASS"):
+            self.assertIn(token, text)
+
     def test_integration_uses_shipped_final_reconcile(self):
         text = (ROOT / "relay-alert-integration-test.py").read_text()
         self.assertNotIn("Q137_RUNTIME_TOOLS", text)
@@ -474,6 +521,24 @@ class Amendment6Test(unittest.TestCase):
         self.assertLess(reconcile, enable)
         self.assertIn("start kayla-alert-agent.timer", section[:reconcile])
         self.assertIn("trap - EXIT HUP INT TERM", section)
+
+    def test_recovery_restores_observers_and_rollback_disables_linux_sender(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        handoff = text.split("## Serialized Phase 2 handoff", 1)[1].split(
+            "## Scoped no-egress chain", 1)[0]
+        self.assertIn(
+            "start kayla-alert-checks.timer kayla-five-machine-probe.timer", handoff)
+        promotion = text.split("## Deterministic LIVE promotion", 1)[1].split(
+            "## Rollback", 1)[0]
+        self.assertIn("trap promotion_rollback EXIT HUP INT TERM", promotion)
+        rollback = text.split("## Rollback", 1)[1]
+        self.assertIn("disable --now kayla-alert-agent.timer", rollback)
+        self.assertIn(
+            'test "$(systemctl --user is-enabled "kayla-alert-agent.timer")" = disabled',
+            rollback)
+        self.assertIn(
+            'test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive',
+            rollback)
 
     def test_runbook_uses_effective_user_unit_directory_and_sources_guard_env(self):
         text = (ROOT / "relay-alert-runbook.md").read_text()
