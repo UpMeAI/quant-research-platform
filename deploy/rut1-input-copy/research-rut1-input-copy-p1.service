@@ -6,7 +6,7 @@ Type=oneshot
 WorkingDirectory=/srv/research-lane/research-queue/code/@QRP_REVIEWED_SHA@
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONPATH=/srv/research-lane/research-queue/code/@QRP_REVIEWED_SHA@/services/rut1-input-copy
-ExecStart=/usr/bin/python3 -B -m rut1copy --phase p1
+ExecStart=/usr/bin/python3 -B -m rut1copy --phase p1 --config /home/kayla/.config/rut1-input-copy/p1.json
 TimeoutStartSec=9000
 Nice=19
 IOSchedulingClass=idle
