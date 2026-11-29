@@ -16,7 +16,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from mtl import config, fed, ledgers, pins, registry, render, selfcheck, writer
+from mtl import config, coverage, disclosure, fed, ledgers, pins, registry, render, selfcheck, writer
 from mtl.errors import MtlError
 
 
@@ -124,10 +124,18 @@ def run(args):
     last_rev = int(state.get("rev") or pins.FROZEN_REV)
     candidate_rev = last_rev + 1
     next_registry = _append_registry(rows, new_rows, candidate_rev, cfg.get("qrp_commit", "UNKNOWN"))
+    disclosures = disclosure.for_rows(projections, new_rows, records,
+                                      cfg.get("post_round_root") or disclosure.DEFAULT_ROOT)
+    review_coverage = None
+    review = cfg.get("review_coverage")
+    if review:
+        row_ids = [row["id"] for row in frozen["items"]] + [row["id"] for row in new_rows]
+        review_coverage = coverage.build(review["week_file"], review["map_file"], row_ids)
     candidate = render.build(frozen, raw_md, projections, new_rows, unjoined,
                              _ledger_facts(ledger_state), pin_values, evaluated_on,
                              candidate_rev, next_registry,
-                             as_of=_latest_record_date(records, frozen.get("asOf")))
+                             as_of=_latest_record_date(records, frozen.get("asOf")),
+                             disclosures=disclosures, review_coverage=review_coverage)
     previous_digest = state.get("digest")
     digest = candidate.document["ledgerOverlay"]["digest"]
     result = "NO_CHANGE" if previous_digest == digest else "NEW_REV"
