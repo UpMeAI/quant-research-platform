@@ -199,7 +199,7 @@ class Guard:
     def snapshot(self):
         res = subprocess.run(self.cmd, capture_output=True, text=True)
         if res.returncode != 0:
-            raise Refusal(RC_GUARD_TABLE_MISSING, 'GUARD_STATS_CMD_FAILED', rc=res.returncode, stderr=res.stderr[-400:])
+            raise Refusal(RC_GUARD_TABLE_MISSING, 'GUARD_STATS_CMD_FAILED', exitCode=res.returncode, stderr=res.stderr[-400:])
         rows = {}
         for line in res.stdout.splitlines():
             parts = line.strip().split('|')
@@ -311,7 +311,7 @@ def sessions_of(spec):
 def check_db(a):
     check = subprocess.run(json.loads(a.db_check_cmd), capture_output=True, text=True)
     if check.returncode != 0 or check.stdout.strip() != 'on':
-        raise Refusal(RC_DB_NOT_READ_ONLY, 'DB_NOT_READ_ONLY', defaultTransactionReadOnly=check.stdout.strip(), rc=check.returncode)
+        raise Refusal(RC_DB_NOT_READ_ONLY, 'DB_NOT_READ_ONLY', defaultTransactionReadOnly=check.stdout.strip(), exitCode=check.returncode)
 
 
 def check_locks(a, shas):
