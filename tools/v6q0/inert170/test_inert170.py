@@ -14,7 +14,8 @@ import inert170  # noqa: E402
 FAKE_REPLAY = r'''
 import json, os, sys, datetime
 role, session, code, rev, out = sys.argv[1:6]
-marks = json.load(open(os.path.join(code, 'src/research/mark.json')))
+with open(os.path.join(code, 'src/research/mark.json')) as fh:
+    marks = json.load(fh)
 value = marks.get(session, 'base')
 flaky = os.environ.get('FAKE_FLAKY_DIR')
 if flaky and role == 'i':
@@ -26,8 +27,19 @@ os.makedirs(out, exist_ok=True)
 doc = {'session': session, 'value': value, 'buildRevision': rev,
        'replayedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(),
        'derivedIds': {'pairs': [['rec', 'id-' + value]]}}
-json.dump(doc, open(os.path.join(out, 'A0_%s.json' % session), 'w'))
+with open(os.path.join(out, 'A0_%s.json' % session), 'w') as fh:
+    json.dump(doc, fh)
 '''
+
+def load_json(p):
+    with open(p) as fh:
+        return json.load(fh)
+
+
+def dump_json(doc, p):
+    with open(p, "w") as fh:
+        json.dump(doc, fh)
+
 
 SESSIONS = ['2026-10-08', '2026-10-09']
 
@@ -53,11 +65,13 @@ class Fixture:
         self.write('config/c.json', '{}\n')
         self.engine = self.commit('engine')
         self.fake = os.path.join(root, 'fake_replay.py')
-        open(self.fake, 'w').write(FAKE_REPLAY)
+        with open(self.fake, 'w') as fh:
+            fh.write(FAKE_REPLAY)
         self.db_on = os.path.join(root, 'db_on.sh')
         self.db_off = os.path.join(root, 'db_off.sh')
         for p, v in ((self.db_on, 'on'), (self.db_off, 'off')):
-            open(p, 'w').write('#!/bin/sh\necho %s\n' % v)
+            with open(p, 'w') as fh:
+                fh.write('#!/bin/sh\necho %s\n' % v)
             os.chmod(p, 0o755)
         self.out = os.path.join(root, 'out')
         self.lock = inert170.sha256_bytes(b'{"lock":1}\n')
@@ -65,7 +79,8 @@ class Fixture:
     def write(self, rel, text):
         p = os.path.join(self.repo, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        open(p, 'w').write(text)
+        with open(p, 'w') as fh:
+            fh.write(text)
 
     def commit(self, msg):
         sh(self.repo, 'git', 'add', '-A')
@@ -95,7 +110,7 @@ class InertLinuxTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def gate(self, arm):
-        return json.load(open(os.path.join(self.f.out, 'INERTNESS_t_%s.LINUX.json' % arm[:12])))
+        return load_json(os.path.join(self.f.out, 'INERTNESS_t_%s.LINUX.json' % arm[:12]))
 
     def inert_arm(self):
         self.f.branch_from_engine('arm-inert')
@@ -118,7 +133,7 @@ class InertLinuxTests(unittest.TestCase):
         self.assertEqual(g['codeShas'], {'engine': self.f.engine, 'branch': arm})
         mode = stat.S_IMODE(os.stat(os.path.join(self.f.out, 'INERTNESS_t_%s.LINUX.json' % arm[:12])).st_mode)
         self.assertEqual(mode, 0o444)
-        rb = json.load(open(os.path.join(self.f.out, 'RELEASE_BOUNDARY_t_%s.LINUX.json' % arm[:12])))
+        rb = load_json(os.path.join(self.f.out, 'RELEASE_BOUNDARY_t_%s.LINUX.json' % arm[:12]))
         self.assertEqual((rb['before'], rb['during'], rb['dbOriginSha256']), (0, 0, 'f' * 64))
 
     def test_differing_session_fails(self):
@@ -137,7 +152,8 @@ class InertLinuxTests(unittest.TestCase):
         arm = self.inert_arm()
         flaky = os.path.join(self.tmp.name, 'flaky')
         os.makedirs(flaky)
-        open(os.path.join(flaky, '2026-10-09'), 'w').close()
+        with open(os.path.join(flaky, '2026-10-09'), 'w'):
+            pass
         os.environ['FAKE_FLAKY_DIR'] = flaky
         rc = inert170.main(self.f.argv(arm))
         self.assertEqual(rc, 0)
@@ -151,9 +167,9 @@ class InertLinuxTests(unittest.TestCase):
 
     def test_replayedAt_only_is_normalised(self):
         a = os.path.join(self.tmp.name, 'a.json'); b = os.path.join(self.tmp.name, 'b.json')
-        json.dump({'x': 1, 'replayedAt': 'A'}, open(a, 'w')); json.dump({'x': 1, 'replayedAt': 'B'}, open(b, 'w'))
+        dump_json({'x': 1, 'replayedAt': 'A'}, a); dump_json({'x': 1, 'replayedAt': 'B'}, b)
         self.assertEqual(inert170.normalised_sha(a), inert170.normalised_sha(b))
-        json.dump({'x': 1, 'replayedAt': 'B', 'recordedAt': 'C'}, open(b, 'w'))
+        dump_json({'x': 1, 'replayedAt': 'B', 'recordedAt': 'C'}, b)
         self.assertNotEqual(inert170.normalised_sha(a), inert170.normalised_sha(b))
 
     def test_refuses_writable_db(self):
