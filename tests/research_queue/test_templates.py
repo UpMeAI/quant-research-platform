@@ -3,6 +3,14 @@ import json, re, unittest
 from helpers import *  # noqa
 
 SRC = ROOT / "services" / "research-queue" / "rq"
+AQ25_SHA256_LITERAL = re.compile(r"\b[0-9a-fA-F]{64}\b")
+
+
+def aq25_scan_text(s):
+    """Text the AQ-25 static guard scans: whole-word 64-hex sha256 literals are
+    blanked (to a space, never joining neighbours) so a digest that happens to
+    contain e.g. "5432" is not a DB port; every other byte is scanned as-is."""
+    return AQ25_SHA256_LITERAL.sub(" ", s)
 
 
 class Guards(Base):
@@ -77,12 +85,23 @@ class Guards(Base):
         for p in list(SRC.glob("*.py")) + list((ROOT / "deploy/research-queue").rglob("*")):
             if not p.is_file() or p.name in ("pause.py",):
                 continue
-            s = p.read_text()
+            s = aq25_scan_text(p.read_text())
             for bad in ("psycopg", "pg8000", "asyncpg", "pymysql", "mysql.connector", "5432", "ashare-v6", "Ashare-V6", ".env.local", "docker exec", "docker restart", "docker prune"):
                 self.assertNotIn(bad, s, "%s in %s" % (bad, p))
-        s = (SRC / "pause.py").read_text()  # pause.py may name V6 only in its refuse list
+        s = aq25_scan_text((SRC / "pause.py").read_text())  # pause.py may name V6 only in its refuse list
         for bad in ("psycopg", "pymysql", "5432", "docker exec", "docker restart", "docker prune"):
             self.assertNotIn(bad, s)
+
+    def test_aq25_sha256_literal_is_not_a_port_but_real_ports_still_flag(self):
+        digest = "46ba8b95e3293fc4a792690cf7854168bb9f87125ada07c922543244fc52319c"
+        self.assertIn("5432", digest)  # the pre-fix raw scan flagged this digest
+        self.assertNotIn("5432", aq25_scan_text('"x.timer": "%s",' % digest))
+        for real in ("host:5432", "port=5432", "PGPORT=5432", "-p 5432",
+                     "postgres://u@h:5432/db", "x" * 64 + "5432"):
+            self.assertIn("5432", aq25_scan_text(real), real)
+        self.assertIn("5432", aq25_scan_text("%s:5432" % digest))
+        # 65 hex chars is not a whole-word sha256 literal, so it is still scanned.
+        self.assertIn("5432", aq25_scan_text(digest + "0"))
 
 
 class HKScope(Base):
