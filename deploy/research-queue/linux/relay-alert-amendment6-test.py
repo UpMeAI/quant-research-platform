@@ -163,13 +163,15 @@ class Amendment6Test(unittest.TestCase):
 
     def test_isolated_chain_harness_exists(self):
         text = (ROOT / "relay-alert-isolated-systemd-test.sh").read_text()
-        for token in ("systemd-run --user", "OnFailure", "NO_EGRESS",
+        for token in ("systemd/user", "daemon-reload", "OnFailure", "NO_EGRESS",
                       "relay-alert@", "q137-a6-checks-"):
             self.assertIn(token, text)
+        self.assertNotIn("systemd-run --user", text)
+        self.assertNotIn('ExecStartPre=/usr/bin/test -f $gate', text)
         self.assertNotIn("handler.sh", text)
         self.assertIn("q137_dispatch.py", text)
         self.assertIn("Q137_ALERT_NO_EGRESS_SERVICE", text)
-        self.assertIn("agent.py\" run --dry-run", text)
+        self.assertIn("agent.py run --dry-run", text)
 
     def test_integration_uses_shipped_final_reconcile(self):
         text = (ROOT / "relay-alert-integration-test.py").read_text()
