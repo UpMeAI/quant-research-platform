@@ -860,5 +860,142 @@ class SonnetR6Test(unittest.TestCase):
         self.assertEqual(set(doc["sonnetR6Findings"]), {f"P2-{i}" for i in range(1, 5)})
 
 
+R7_REVIEW_SHA256 = "1512723203c063976c28211de32db0c659fe5017e85e59d97e7bfac8448cd5e0"
+
+
+def _restore_mac_block():
+    text = (ROOT / "relay-alert-runbook.md").read_text()
+    section = text.split("## Restore Mac sender", 1)[1]
+    return section.split("```sh\n", 1)[1].split("\n```", 1)[0] + "\n"
+
+
+SSH_STUB = """#!/bin/sh
+for last; do :; done
+case "$*" in
+  *is-enabled*) cat "$STUB/linux-enabled" ;;
+  *is-active*) cat "$STUB/linux-active" ;;
+  *) exit 9 ;;
+esac
+"""
+LAUNCHCTL_STUB = """#!/bin/sh
+case "$1" in
+  list) printf 'PID\\tStatus\\tLabel\\n'
+        i=0; n=$(cat "$STUB/mac-jobs")
+        while [ "$i" -lt "$n" ]; do printf -- '-\\t0\\tcom.kaylame.coordinator.alert-agent\\n'; i=$((i+1)); done
+        printf -- '-\\t0\\tcom.kaylame.coordinator.alert-checks\\n' ;;
+  bootstrap) echo "$*" >>"$STUB/bootstrapped"
+             if [ ! -e "$STUB/bootstrap-noop" ]; then echo $(( $(cat "$STUB/mac-jobs") + 1 )) >"$STUB/mac-jobs"; fi
+             if [ -e "$STUB/linux-flips-active" ]; then echo active >"$STUB/linux-active"; fi ;;
+  print) printf '\\tstate = %s\\n' "$(cat "$STUB/mac-state")" ;;
+  *) exit 9 ;;
+esac
+"""
+
+
+class SonnetR7Test(unittest.TestCase):
+    def test_r7_1_restore_mac_block_is_one_fail_closed_subshell(self):
+        block = _restore_mac_block()
+        self.assertTrue(block.startswith("/bin/bash -euo pipefail -s -- \"$RESTORE_RECORD\" <<'Q137_RESTORE_MAC'\n"))
+        self.assertTrue(block.rstrip("\n").endswith("Q137_RESTORE_MAC"))
+        body = block.split("\n", 1)[1]
+        self.assertLess(body.index("is-enabled kayla-alert-agent.timer"), body.index("launchctl bootstrap"))
+        self.assertLess(body.index("launchctl bootstrap"), body.index("Q137_SENDER_COUNT_V1"))
+        self.assertLess(body.rindex("is-active kayla-alert-agent.timer"), body.index("Q137_SENDER_COUNT_V1"))
+        self.assertTrue(body.rstrip().splitlines()[-2].strip().startswith("echo Q137_RESTORE_MAC_EXACTLY_ONE_SENDER"))
+
+    def _run_restore(self, linux_enabled="disabled", linux_active="inactive", mac_jobs=0,
+                     mac_state="not running", noop=False, flips=False):
+        import subprocess
+        td = tempfile.mkdtemp()
+        stub = pathlib.Path(td) / "stub"; stub.mkdir()
+        bindir = pathlib.Path(td) / "bin"; bindir.mkdir()
+        for name, body in (("ssh", SSH_STUB), ("launchctl", LAUNCHCTL_STUB)):
+            (bindir / name).write_text(body); (bindir / name).chmod(0o755)
+        for name, value in (("linux-enabled", linux_enabled), ("linux-active", linux_active),
+                            ("mac-jobs", str(mac_jobs)), ("mac-state", mac_state)):
+            (stub / name).write_text(value + "\n")
+        if noop:
+            (stub / "bootstrap-noop").write_text("")
+        if flips:
+            (stub / "linux-flips-active").write_text("")
+        record = pathlib.Path(td) / "record"
+        env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": td, "STUB": str(stub),
+               "RESTORE_RECORD": str(record)}
+        result = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+                                capture_output=True, text=True, timeout=60)
+        return result, (stub / "bootstrapped").exists(), record
+
+    def test_r7_1_restore_mac_success_records_exactly_one_sender(self):
+        result, bootstrapped, record = self._run_restore()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(bootstrapped)
+        doc = record.read_text()
+        self.assertIn("schema=Q137_SENDER_COUNT_V1\n", doc)
+        self.assertIn("macSenders=1\nlinuxSenders=0\n", doc)
+        self.assertEqual(oct(record.stat().st_mode & 0o777), "0o600")
+        self.assertIn("Q137_RESTORE_MAC_EXACTLY_ONE_SENDER", result.stdout)
+
+    def test_r7_1_failed_pre_checks_prevent_bootstrap_and_record(self):
+        for kwargs in ({"linux_enabled": "enabled"}, {"linux_active": "active"},
+                       {"linux_enabled": ""}, {"mac_jobs": 1}):
+            result, bootstrapped, record = self._run_restore(**kwargs)
+            self.assertNotEqual(result.returncode, 0, kwargs)
+            self.assertFalse(bootstrapped, kwargs)
+            self.assertFalse(record.exists(), kwargs)
+            self.assertNotIn("Q137_RESTORE_MAC_EXACTLY_ONE_SENDER", result.stdout)
+
+    def test_r7_1_failed_post_checks_prevent_record(self):
+        for kwargs in ({"noop": True}, {"mac_state": "bogus"}, {"flips": True}):
+            result, bootstrapped, record = self._run_restore(**kwargs)
+            self.assertNotEqual(result.returncode, 0, kwargs)
+            self.assertTrue(bootstrapped, kwargs)
+            self.assertFalse(record.exists(), kwargs)
+
+    def test_r7_1_existing_record_or_missing_name_refuses_before_bootstrap(self):
+        import subprocess
+        result, bootstrapped, record = self._run_restore()
+        self.assertTrue(record.exists())
+        # Second run: record exists -> refuse before any bootstrap.
+        stub_dir = pathlib.Path(record.parent) / "stub"
+        (stub_dir / "mac-jobs").write_text("0\n"); (stub_dir / "bootstrapped").unlink()
+        env = {"PATH": f"{record.parent / 'bin'}:/usr/bin:/bin", "HOME": str(record.parent),
+               "STUB": str(stub_dir), "RESTORE_RECORD": str(record)}
+        again = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+                               capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(again.returncode, 0)
+        self.assertFalse((stub_dir / "bootstrapped").exists())
+        env["RESTORE_RECORD"] = ""
+        empty = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+                               capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(empty.returncode, 0)
+        self.assertFalse((stub_dir / "bootstrapped").exists())
+
+    def test_r7_2_switch_marker_retired_by_handoff_recovery_and_rollback(self):
+        handoff = _runbook_section("## Serialized Phase 2 handoff", "## Post-switch first")
+        self.assertLess(handoff.index(SWITCH_MARKER), handoff.index("handoff_recovery() {"))
+        body = handoff.split("handoff_recovery() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('if test -e "$SWITCH_MARKER"; then', body)
+        self.assertIn('marker-retire "$SWITCH_MARKER"', body)
+        rollback = _runbook_section("## Rollback", "## Restore Mac sender")
+        self.assertIn(SWITCH_MARKER, rollback)
+        self.assertIn('marker-retire "$SWITCH_MARKER"', rollback)
+        delivery = _runbook_section("## Post-switch first natural delivery readback",
+                                    "## Scoped no-egress chain")
+        self.assertLess(delivery.index("Q137_SWITCH_AT_STALE"),
+                        delivery.index('delivery-readback "$FINAL_STATE"'))
+        promotion = _runbook_section("## Deterministic LIVE promotion", "## Rollback")
+        self.assertLess(promotion.index("Q137_SWITCH_AT_STALE"),
+                        promotion.index('delivery-readback "$FINAL_STATE"'))
+        rehearsal = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        for token in ("HANDOFF_EXIT_AFTER_MARKER_RETIRES_MARKER=PASS",
+                      "ROLLBACK_RETIRES_SWITCH_MARKER=PASS"):
+            self.assertIn(token, rehearsal)
+
+    def test_r7_crosswalk_binds_review_and_findings(self):
+        doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
+        self.assertEqual(doc["sonnetR7Sha256"], R7_REVIEW_SHA256)
+        self.assertEqual(set(doc["sonnetR7Findings"]), {"R7-1", "R7-2"})
+
+
 if __name__ == "__main__":
     unittest.main()
