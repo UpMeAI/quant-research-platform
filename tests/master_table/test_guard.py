@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -28,9 +29,12 @@ class GuardTests(unittest.TestCase):
                 self.assertEqual(4, caught.exception.exit_code)
 
     def test_placeholder_pins_refuse_runner(self):
-        with self.assertRaisesRegex(MtlError, "PINS_NOT_SET") as caught:
-            pins.require_set()
-        self.assertEqual(3, caught.exception.exit_code)
+        # the checked-in pins are set by the deploy-pins commit; any placeholder still refuses
+        for name in ("FROZEN_REV", "FROZEN_JSON_SHA256", "FROZEN_MD_SHA256", "JOIN_MAP_SHA256", "TSTART_REGISTRY_SHA256"):
+            with self.subTest(pin=name), mock.patch.object(pins, name, "PINS_NOT_SET"):
+                with self.assertRaisesRegex(MtlError, "PINS_NOT_SET") as caught:
+                    pins.require_set()
+                self.assertEqual(3, caught.exception.exit_code)
 
     def test_stdlib_and_no_network_or_subprocess(self):
         forbidden = ("urllib.request", "http.client", "socket", "subprocess", "openai", "anthropic")

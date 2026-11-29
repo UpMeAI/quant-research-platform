@@ -1,0 +1,55 @@
+{
+ "artifacts": {
+  "FORWARD_SHADOW_TSTART_REGISTRY_20261114.json": {
+   "bytes": 51495,
+   "pin": "services/master-table/mtl/pins.py:TSTART_REGISTRY_SHA256",
+   "role": "T_start registry named by the #159 BRIEF",
+   "sha256": "6deeae3ff3f6bcb57595b7095563a0d1c47982496ceceeaff569a594c2228ad2"
+  },
+  "FREEZE_MANIFEST_V1.json": {
+   "bytes": 5082,
+   "role": "freeze manifest (ledger prefixes bound by the config template)",
+   "sha256": "7217b0980688ec22fd377fa26776d7fc625d793e20fec79d7239502c42f3146f"
+  },
+  "FROZEN_REV102.json": {
+   "bytes": 720927,
+   "pin": "services/master-table/mtl/pins.py:FROZEN_JSON_SHA256",
+   "role": "frozen table JSON (rev 102)",
+   "sha256": "3a132b09fa4571e1a69e3e6a932311cc1e2ab434c255a342f5ee1f541db911b1"
+  },
+  "FROZEN_REV102.md": {
+   "bytes": 926550,
+   "pin": "services/master-table/mtl/pins.py:FROZEN_MD_SHA256",
+   "role": "frozen table MD (rev 102)",
+   "sha256": "7743ca3d5731591f2391e14692f8283492cf53785af42be96c42ea3151937aab"
+  },
+  "JOIN_MAP_V1.json": {
+   "bytes": 59673,
+   "pin": "services/master-table/mtl/pins.py:JOIN_MAP_SHA256",
+   "role": "signed JOIN_MAP, byte copy of JOIN_MAP_V1.signed.json (plan-coord note 112626bf, 11-29 22:12)",
+   "sha256": "5b5f38b54999737bce650f02ece8935a4a24498da0b793d4c5c234a66e949fb7"
+  },
+  "MASTER_TABLE_CONFIG_V1.json.template": {
+   "bytes": 6002,
+   "role": "config template; ops sets qrp_commit to the release commit, qrp_var_authoritative stays false until the switch",
+   "sha256": "c6294d1aedb784f053f5bd5713b9b46230daa20b7e7d2dd51a4120673091c2f9"
+  },
+  "ROW_REGISTRY_V1.seed.jsonl": {
+   "bytes": 51044,
+   "role": "registry seed = build_freeze output ROW_REGISTRY_V1.jsonl; install as state/ROW_REGISTRY_V1.jsonl",
+   "sha256": "ec27c0a3f147f8485261292a3f21483c79cf4ec83a6a35556bda2b3e0f15d78c"
+  }
+ },
+ "frozenRev": 102,
+ "installTime": [
+  "qrp_commit in MASTER_TABLE_CONFIG_V1.json = the release commit that contains this directory",
+  "rendered master-table.service sha256 (sed s/@QRP_REVIEWED_SHA@/<commit>/g), recorded by ops"
+ ],
+ "provenance": {
+  "bytesSource": "artifacts/coordinator/ops/owner-codex-queue/159-master-table-by-script and monday-chain-1130/staging/master-table",
+  "freezeTool": "services/master-table/freeze/build_freeze.py at QRP a3a885f910119cd894a646a71362400327a3e9f7",
+  "joinMapProposal": "9c7479362532ae4d2a83ed0d6d3e4e455f2eda073bee2a87743c13cb2f8caf96 (not signed as is)",
+  "joinMapSigned": "5b5f38b54999737bce650f02ece8935a4a24498da0b793d4c5c234a66e949fb7"
+ },
+ "schema": "MASTER_TABLE_PINS_V1"
+}

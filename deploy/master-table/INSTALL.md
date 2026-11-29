@@ -27,14 +27,18 @@ still refuse before the QRP_VAR switch. A scratch-config `--check` against the
 real frozen inputs must exit 0 with `NEW_REV` on a fresh root (the first revision after the frozen one); `NO_CHANGE`
 holds only from the second run on, after one real service run has published that revision. No timer is enabled otherwise.
 
-1. Copy the signed config bundle into a new staging directory under
-   `/srv/research-lane/master-table/config.next`. Verify it there with
-   `sha256sum -c SHA256SUMS`; abort on any mismatch. Atomically rename it to the
-   reviewed config directory only after all hashes pass.
-1a. Seed the row registry before any run: copy `ROW_REGISTRY_V1.jsonl` from the freeze output (the same
-   `freeze/build_freeze.py` run that produced the signed `JOIN_MAP_V1`; one `FROZEN_REV<n>` line per frozen row, empty
-   joins) to `/srv/research-lane/master-table/state/ROW_REGISTRY_V1.jsonl` (mode 0644, directory `state` 0755).
-   Check the line count equals the frozen row count (107 for rev 102) and record its SHA-256. Do not seed from the
+1. Copy the signed config bundle, `config/master-table/*` of the reviewed release tree (the deploy-pins commit), into a
+   new staging directory under `/srv/research-lane/master-table/config.next`. The bundle is pinned twice: `pins.py` binds
+   the frozen rev 102 JSON (`3a132b09…`), MD (`7743ca3d…`), the signed `JOIN_MAP_V1.json` (`5b5f38b5…`) and the T_start
+   registry (`6deeae3f…`); `PINS_V1.json` lists every file's sha256 and role, and `SHA256SUMS` covers the rest (freeze
+   manifest `7217b098…`, registry seed `ec27c0a3…`, config template). Verify it there with
+   `sha256sum -c SHA256SUMS`; abort on any mismatch. Create `MASTER_TABLE_CONFIG_V1.json` from
+   `MASTER_TABLE_CONFIG_V1.json.template` (set only `qrp_commit` to the release commit; keep `qrp_var_authoritative`
+   false) and atomically rename the directory to the reviewed config directory only after all hashes pass.
+1a. Seed the row registry before any run: copy `config/master-table/ROW_REGISTRY_V1.seed.jsonl` (sha256 `ec27c0a3…`, the
+   `freeze/build_freeze.py` output `ROW_REGISTRY_V1.jsonl`; one `FROZEN_REV102` line per frozen row, empty joins) to
+   `/srv/research-lane/master-table/state/ROW_REGISTRY_V1.jsonl` (mode 0644, directory `state` 0755).
+   Check the line count equals the frozen row count (107 for rev 102) and the sha256. Do not seed from the
    proposed join map: a seed whose lines carry joins would hide records the signed map left unjoined. Without a seed
    the runner refuses with `ROW_REGISTRY_NOT_SEEDED` (exit 3) and writes nothing.
 2. Copy `master-table.service` and `master-table.timer` to
