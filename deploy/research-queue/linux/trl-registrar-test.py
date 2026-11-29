@@ -166,6 +166,32 @@ class RegistrarAcceptance(unittest.TestCase):
         self.assertIn("Persistent=true", timer)
         self.assertIn("QRP_DATA_DIR=/srv/research-lane/qrp/var/ledger", env)
         self.assertIn("QRP_PRODUCT_MILESTONE_AUTHORITY=V8_1_COORDINATOR", env)
+        self.assertIn("REPLACE_WITH_40_HEX_GIT_COMMIT", env)
+        self.assertNotIn("REPLACE_WITH_64_HEX_SHA", env)
+
+    def test_config_uses_shared_full_git_sha1_checkout_guard(self):
+        pin = "a" * 40
+        root = f"/srv/research-lane/qrp/code/{pin}"
+        calls = []
+        env = {
+            "QRP_DATA_DIR": "/srv/research-lane/qrp/var/ledger",
+            "QRP_PRODUCT_MILESTONE_AUTHORITY": "V8_1_COORDINATOR",
+            "RQ_NODE": "/srv/research-lane/tools/node-v23.11.0-linux-x64/bin/node",
+            "QRP_ROOT": root,
+            "QRP_PINNED_SHA": pin,
+            "RQ_RUN_ROOT": "/srv/research-lane/research-queue/runs",
+            "RQ_REGISTRAR_STATUS": "/srv/research-lane/ops-logs/trl-registrar/status.json",
+            "QRP_AUTHORITY_MARKER": "/srv/research-lane/qrp/AUTHORITATIVE",
+            "QRP_VAR_LINUX_MANIFEST": "/srv/research-lane/qrp/migration/linux-var.sha256",
+            "QRP_VAR_MAC_MANIFEST": "/srv/research-lane/qrp/migration/mac-var.sha256",
+            "QRP_MAC_VAR_MODE_PROOF": "/srv/research-lane/qrp/migration/mac-var-mode.json",
+        }
+
+        config = registrar._config_from_env(env, pin_check=lambda actual_root, actual_pin: calls.append((actual_root, actual_pin)))
+        self.assertEqual(calls, [(root, pin)])
+        self.assertEqual(config["qrp_root"], root)
+        self.assertEqual(registrar._guard.GIT_SHA1.pattern, r"[0-9a-f]{40}")
+        self.assertIs(registrar._config_from_env.__defaults__[0], registrar._guard.verify_qrp_checkout)
 
 
 if __name__ == "__main__":
