@@ -1,0 +1,24 @@
+# Non-secret, manifest-bound values. The installer substitutes exact identities.
+Q137_ALERT_CURRENT=/opt/kayla-ops/current
+Q137_ALERT_CONFIG_CURRENT=/opt/kayla-ops/config/current
+Q137_ALERT_EXPECTED_RELEASE=/opt/kayla-ops/releases/REVIEWED_SUCCESSOR_ID
+Q137_ALERT_EXPECTED_DRY_CONFIG=/opt/kayla-ops/config/releases/REVIEWED_DRY_CONFIG_ID
+Q137_ALERT_EXPECTED_LIVE_CONFIG=/opt/kayla-ops/config/releases/REVIEWED_LIVE_CONFIG_ID
+Q137_ALERT_RUNNER_READY=/home/kayla/.config/kayla-alerts/RUNNER_READY
+Q137_ALERT_RELEASE_READY=/home/kayla/.config/kayla-alerts/Q137_RELEASE_READY
+Q137_ALERT_SENDER_AUTHORITY=/home/kayla/.config/kayla-alerts/SENDER_AUTHORITY
+Q137_ALERT_EXPECTED_MANIFEST_SHA256=REVIEWED_MANIFEST_SHA256
+Q137_ALERT_EXPECTED_DRY_CONFIG_SHA256=REVIEWED_DRY_CONFIG_SHA256
+Q137_ALERT_EXPECTED_LIVE_CONFIG_SHA256=REVIEWED_LIVE_CONFIG_SHA256
+Q137_ALERT_ENV_FILE=/home/kayla/.config/kayla-alerts/q137-alert-release.env
+Q137_ALERT_AGENT_TIMER_UNIT=kayla-alert-agent.timer
+Q137_ALERT_MANIFEST_FILE=/opt/kayla-ops/current/MANIFEST.json
+Q137_ALERT_CONFIG_FILE=/opt/kayla-ops/config/current/rules.json
+Q137_ALERT_QRP_ROOT=/opt/quant-research-platform
+Q137_ALERT_EXPECTED_QRP_HEAD=REVIEWED_QRP_HEAD
+Q137_ALERT_CHECK_SERVICE=kayla-q137-alert-checks.service
+Q137_ALERT_NO_EGRESS_SERVICE=kayla-q137-alert-agent-no-egress.service
+Q137_ALERT_LIVE_SERVICE=kayla-alert-agent.service
+ALERTS_HOME=/opt/kayla-ops/current/alerts
+ALERTS_RULES_FILE=/opt/kayla-ops/config/current/rules.json
+ALERTS_STATE=/home/kayla/.local/state/kayla-alerts

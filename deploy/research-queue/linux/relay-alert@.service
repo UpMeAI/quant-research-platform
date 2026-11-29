@@ -1,0 +1,16 @@
+[Unit]
+Description=QRP failure trigger into canonical Kayla alert checks and agent (%i)
+ConditionPathExists=%E/kayla-alerts/RUNNER_READY
+After=kayla-alert-agent.timer
+
+[Service]
+Type=oneshot
+# Canonical successor source: relay-alert-guard.py -> tools/q137_guard.py
+EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_dispatch.py
+TimeoutStartSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
