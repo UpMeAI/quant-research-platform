@@ -1,0 +1,987 @@
+{
+ "schema": "FORWARD_SHADOW_TSTART_REGISTRY_V1",
+ "version": 5,
+ "generatedAt": "2026-11-14T23:56:51+08:00",
+ "requestedBy": "v6-q0-exec 11-14 23:5x CST 来信（代协调会话；FREEZE_1 §4 写明「T_start 清单：下一版加一行 RESERVED，T_start 2026-09-29，精度 DATE」）：加 A-V6-R1-C3-FWD 一行，V4 不改，notCovered 去掉本题一条",
+ "previousVersion": {
+  "file": "artifacts/coordinator/FORWARD_SHADOW_TSTART_REGISTRY_20261113.json",
+  "sha256": "a846bef923b8cc8532d03d23505cd2f76ace4ee2cd960c3b6182241d7e17e11c",
+  "shaOf": "FILE",
+  "what": "V4（11-13 16:14，26 行；不改、不覆盖）"
+ },
+ "statusValues": [
+  "STARTED",
+  "NOT_STARTED",
+  "RESERVED"
+ ],
+ "method": [
+  "T_start 只取冻结页、签字验收、部署配置或影子账本自己的 START / ARMED / F_START 行；不取文件修改时间",
+  "HK 账本每天追加，整份文件的 sha 会变；HK 行的 sha256 是那一行（不含换行）的字节，shaOf = LINE",
+  "配置只给日期的写 T_start_precision = DATE，不补时刻",
+  "没有实际开始的行 T_start = NOT_STARTED",
+  "HK 只读：pm2 jlist、git log -1、head / grep；没有改任何东西",
+  "V2（11-11）新增状态 RESERVED：已预登记、起点日期已保留，但记录还没开跑；T_start 是保留的起点，不是实际开始",
+  "shaOf = ROWS：台账里属于本记录的各行（文件顺序，不含换行）以 \\n 连接后的字节；台账整份文件会继续追加",
+  "V2 只加 A28 一行；其余 24 行照 V1 原样带过来，只按研究总表 rev 65 改 A22 的 masterTableStatus（其余 23 行 rev 59 与 rev 65 状态相同），并在 A22、ABL-1/Q6 两行加注；这 24 行的 T_start 与来源没有重核（例如 A24 在 V1 生成时还没到 T_F1 当日 21:15 的第一次运行，总表 rev 65 仍记「前向未启动」）",
+  "V3（11-11）只改 A28 一行：T_start_basis 改按冻结裁定 1、to 填 FORWARD_RESERVED 段的止日 2028-06-30、来源补冻结页 / 草稿副本 / 段标记 / NO_PEEK 附注、注更新；其余 24 行与 V2 逐字节相同",
+  "V4（11-13）只加 SECTOR_ETF_LEFT_1_FWD_V1 一行（RESERVED 2026-09-29，masterTableRow = 总表 rev 71 新增的 SECTOR-ETF-LEFT-1）；其余 25 行与 V3 逐字节相同，它们的 masterTableStatus 与总表 rev 71 逐行核对一致；这 25 行的 T_start 与来源没有重核",
+  "V5（11-14）只加 A-V6-R1-C3-FWD 一行（RESERVED 2026-09-29），并从 notCovered 去掉本题那一条（已冻结、已登记）；其余 26 行与 V4 逐字节相同",
+  "V5 的总表读的是现行 JSON 的只读副本（revision 78）；与它相比，V4 带过来的两行 masterTableStatus 已过时：U11 记「缺输入」、总表现为「前向未启动」，A24 记「前向未启动」、总表现为「前向中」；来信要 V4 不改，本版照原样带过来，没有改"
+ ],
+ "masterTable": {
+  "file": "artifacts/coordinator/RESEARCH_MASTER_TABLE_20261110.json.29f19ce5",
+  "sha256": "29f19ce5eaeb8bba630abee87e427755f2e640b22ae23e6c3733c3712bd62eb5",
+  "shaOf": "FILE",
+  "what": "研究总表 revision 78 的 JSON 只读副本（V4 读的是 rev 71；rev 72–78 由别的会话直接改 JSON，MD 仍是 rev 71）"
+ },
+ "rows": [
+  {
+   "family_id": "C02",
+   "masterTableRow": "C02",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "QS V3 M2 R1 只做空候选：quick_shot_v3_trades 纸面账本 T_start 起的 SHORT 行（HK 库表）",
+   "status": "STARTED",
+   "T_start": "2026-10-27T16:45:06+08:00",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "冻结页：冻结时刻 2026-10-27T16:45:06+08:00 就是 QS K2 §6 的 T_start；此前的纸面行不进窗口",
+   "to": "2027-04-30",
+   "toRule": "D3 (a)：2027-04-30 与平仓满 60 笔取后到者，一次查看；纸面账本停止则提前",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/CRYPTO_M2_R1_K2_FREEZE_1.md",
+     "sha256": "28a3f559b7f41ba093a34ae263e7ae3f8b1cdf425fb5d552bece1b0b6dab0d08",
+     "shaOf": "FILE",
+     "what": "Q1：T_start 与 D3"
+    }
+   ],
+   "notes": [
+    "HK 只读计数 11-03（overseas-research 笔记 04，raw/hk-fc.json qs_v3.T_start_ms 1793090706000）与冻结时刻一致"
+   ]
+  },
+  {
+   "family_id": "C04",
+   "masterTableRow": "C04",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "C17_V2 M2 R1 组合候选影子（CAND-S 只做主流 + CAND-D 上涨阶段不开空）：reports/c17-v2-candidate-shadow/chain.jsonl",
+   "status": "STARTED",
+   "T_start": "2026-10-27T09:27:03.038Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "冻结 4 F2 第 1 条：T_start = 部署后影子账本的第一条记录；HK 链 seq 1 START 行 at / tStart = 2026-10-27T09:27:03.038Z（= 17:27:03 CST）",
+   "to": "2027-04-30",
+   "toRule": "冻结 4 F2 第 8 条：2027-04-30 与影子账本平仓满 60 笔取后到者，一次查看（START 行 look.notBefore 2027-04-30T00:00:00.000Z、minClosed 60）",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/CRYPTO_QRP_ONBOARDING_FREEZE_4.md",
+     "sha256": "8cc4cb980252b7e7fe34640287554052ba8ba11c8fbce849a676644483e11261",
+     "shaOf": "FILE",
+     "what": "F2 第 1、8 条"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/c17-v2-candidate-shadow/chain.jsonl",
+     "sha256": "1f7e92286e6c9c2449cd4bbdc432c6cc6a44aa876df54ed4d8103f0c5226f183",
+     "shaOf": "LINE",
+     "what": "seq 1 START 行"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "C05",
+   "masterTableRow": "C05",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "C17_V2 执行成本记录器 EXEC-1 + CAL（QS 作第二账本只报）：reports/c17-v2-execution-cost/{main-app,strategy-worker}.chain.jsonl",
+   "status": "STARTED",
+   "T_start": "2026-10-29T08:01:27.203Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "两条链各自的 seq 1 START 行：main-app（QS）2026-10-29T08:01:27.203Z，strategy-worker（C17_V2，判据只对 BTC/ETH）2026-10-29T20:13:53.745Z；本行取较早的一条",
+   "to": "2027-04-30",
+   "toRule": "K2 §6.3：一次查看，2027-04-30 与完整主流入场决定满 60 个取后到者，与 Q1 同一天",
+   "sources": [
+    {
+     "file": "smartflow origin/main:trading-system-v2/docs/C17_V2_M2_R1_EXECUTION_COST_K2_DRAFT_V1.md",
+     "sha256": "551cff82cd3f98f15486153a34c2454d66502b8f9b1181c16518daaf219652d3",
+     "shaOf": "FILE",
+     "what": "§6.3 查看"
+    },
+    {
+     "file": "artifacts/coordinator/CRYPTO_M2_R1_K2_FREEZE_1.md",
+     "sha256": "28a3f559b7f41ba093a34ae263e7ae3f8b1cdf425fb5d552bece1b0b6dab0d08",
+     "shaOf": "FILE",
+     "what": "Q2：冻结 K2 551cff82，记录器另起实施 PR 由协调会话部署"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/c17-v2-execution-cost/main-app.chain.jsonl",
+     "sha256": "d76ac8c22d0fc4cbc7053ef45d067f463a792cb1c1ad6fc9c1bab19665cef063",
+     "shaOf": "LINE",
+     "what": "main-app seq 1 START 行"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/c17-v2-execution-cost/strategy-worker.chain.jsonl",
+     "sha256": "feec2189df981231288611c761252536ebad25059bf0471d07e7776c3c654d8b",
+     "shaOf": "LINE",
+     "what": "strategy-worker seq 1 START 行"
+    }
+   ],
+   "notes": [
+    "perProcess：main-app 2026-10-29T08:01:27.203Z；strategy-worker 2026-10-29T20:13:53.745Z",
+    "不一致：overseas-research 笔记 04 写「记录器 10-28 13:05 起」；两条链的 START 行都是 10-29，本表照 START 行"
+   ]
+  },
+  {
+   "family_id": "C06",
+   "masterTableRow": "C06",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "C17_V2 非主流发现 U1–U4 前向影子（另有 F5-75k/150k/200k/off 四臂）：reports/c17-universe-shadow/<arm>/<instant>.json",
+   "status": "STARTED",
+   "T_start": "2026-10-07T04:05:00.000Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "验收 §8：每个刷新时点（每 4 小时 HH:05 UTC）写一份记录，链式带上一份的 sha；U1 第一份记录 instant 2026-10-07T04:05:00.000Z、previousFile null（链头）；各臂相同",
+   "to": null,
+   "toRule": "验收 §8：每季度末查看，首次 2026-12-31；没有写结束日",
+   "sources": [
+    {
+     "file": "smartflow origin/main:trading-system-v2/docs/C17_V2_NON_MAJOR_DISCOVERY_RESEARCH_ACCEPTANCE_V1.md",
+     "sha256": "57c1cc12f6d780568c19ed5db8c0cb46150247678b43eaa397289ad0829d5ae1",
+     "shaOf": "FILE",
+     "what": "§8 前向影子（Owner 2026-10-05T16:51:53+08:00 签）"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/c17-universe-shadow/U1/2026-10-07T04-05-00.000Z.json",
+     "sha256": "d37b92c2471654b50c76ef34cfd473ea99bf773ce59039e002084a3b625bda51",
+     "shaOf": "FILE",
+     "what": "U1 链头记录（整份文件）"
+    }
+   ],
+   "notes": [
+    "overseas-research 笔记 04：查看工具拒绝 AMENDMENT_18（10-07）之后的窗口，12-31 前需要裁定"
+   ]
+  },
+  {
+   "family_id": "C09",
+   "masterTableRow": "C09",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "Carry V2 (b) 纸面影子账本：reports/carry-v2-shadow/ledger/<day>.jsonl（CARRY_V2_SHADOW_10000USDT）",
+   "status": "STARTED",
+   "T_start": "2026-10-04T16:00:00.002Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "实施验收 §4：F-start(b) = WORKER_LIVE 之后第一笔已过账的结算，只写一次、重启不重定；F_START 行 fundingTime / valueAt 1791129600002（2026-10-04T16:00:00.002Z = 10-05 00:00 CST），postedAt 2026-10-04T16:01:00Z；WORKER_LIVE 2026-10-04T13:39:53.310Z",
+   "to": "2030-09-30",
+   "toRule": "实施验收：查看跟 (a) 的查看走，2027-12-31 … 2030-09-30，最多 12 次；末次查看即计划终点",
+   "sources": [
+    {
+     "file": "smartflow origin/main:trading-system-v2/docs/CRYPTO_FUNDING_BASIS_CARRY_V2_PAPER_SHADOW_IMPLEMENTATION_ACCEPTANCE_V1.md",
+     "sha256": "ef2c5bd86eb8149f9b248f2e0fadaf0d701d5d2bfd52811d2a83dda35310835c",
+     "shaOf": "FILE",
+     "what": "§4 F-start(b)、查看时点（Owner 2026-10-04T19:47+08:00 签）"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/carry-v2-shadow/ledger/2026-10-04.jsonl",
+     "sha256": "e499e413f629dc0e1bd020573fe41ff1356834ddb8ed3bdd22ae2beec23ef74b",
+     "shaOf": "LINE",
+     "what": "F_START 行（seq 51，行内 hash 8164619b…）"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/carry-v2-shadow/ledger/2026-10-04.jsonl",
+     "sha256": "3afbf32ab8b5e7d6b9679cba36defb71edb0e17ef4f186b481b27eae545f2216",
+     "shaOf": "LINE",
+     "what": "WORKER_LIVE 行（seq 1）"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "C09",
+   "masterTableRow": "C09",
+   "market": "加密",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "Carry V2 (a) 研究前向重放（v2-forward）",
+   "status": "STARTED",
+   "T_start": "2026-10-02",
+   "T_start_precision": "DATE",
+   "T_start_basis": "实施验收 §4：「(a)'s F-start stays 2026-10-02's」；冻结文本只给日期，没有给时刻",
+   "to": "2030-09-30",
+   "toRule": "(a) 的查看 2027-12-31 … 2030-09-30，最多 12 次",
+   "sources": [
+    {
+     "file": "smartflow origin/main:trading-system-v2/docs/CRYPTO_FUNDING_BASIS_CARRY_V2_PAPER_SHADOW_IMPLEMENTATION_ACCEPTANCE_V1.md",
+     "sha256": "ef2c5bd86eb8149f9b248f2e0fadaf0d701d5d2bfd52811d2a83dda35310835c",
+     "shaOf": "FILE",
+     "what": "§4（(a) 的 F-start）"
+    }
+   ],
+   "notes": [
+    "(a) 的 2026-10-02 F-start 来自 Round 2 验收（Part B），本表只读到实施验收里的引用，没有读 Round 2 原文"
+   ]
+  },
+  {
+   "family_id": "C13",
+   "masterTableRow": "C13",
+   "market": "加密",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "C17 N4 maker 成交前向影子（R-N4-2）：reports/c17-n4-maker-fill-shadow/C17_V2/n4-maker-fill-shadow.jsonl，开关 C17_N4_MAKER_FILL_SHADOW",
+   "status": "STARTED",
+   "T_start": "2026-11-04T06:02:00.171Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "影子账本第一行是 ARMED（开关打开、部署），armedAt 2026-11-04T06:02:00.171Z（= 14:02 CST）；账本没有 START 行；第一条 EVENT 是 2026-11-05T00:03:00Z 的入场",
+   "to": null,
+   "toRule": "ARMED 行与冻结页都没有写查看日或终点",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/C17_N4_FEE_SLIPPAGE_K2_FREEZE_1.md",
+     "sha256": "ecca50d0a65d7ea24069d5ef38e4ddc769286b09e3094ac60060e1d93a823b99",
+     "shaOf": "FILE",
+     "what": "R-N4-2 前向影子成交规则"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/c17-n4-maker-fill-shadow/C17_V2/n4-maker-fill-shadow.jsonl",
+     "sha256": "5c53edf4873fbc68aa4f12469d309786c399e0bbdd829a762de5c7cea94cd176",
+     "shaOf": "LINE",
+     "what": "ARMED 行"
+    },
+    {
+     "file": "smartflow PR #91（merged 2026-11-04T06:00:48Z）、#92 pm2 清单（merged 06:01:29Z）",
+     "sha256": null,
+     "shaOf": "FILE",
+     "what": "实现与清单"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "U07",
+   "masterTableRow": "U07",
+   "market": "美股",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "US_V5 生产账本前向笔数（不是影子）：US_V5_ETF_3000USD 纸面账本",
+   "status": "STARTED",
+   "T_start": "2026-10-08T13:30:00.000Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "HK pm2 环境 us-v5-worker US_V5_BOOK_START_AT=2026-10-08T13:30:00.000Z（11-10 18:0x CST 只读）；M-1 影子 START 行 book.bookStartAt 同值",
+   "to": null,
+   "toRule": "没有冻结的终点；判出结论约需 962 笔（框架 V1.1 §6）",
+   "sources": [
+    {
+     "file": "HK pm2 jlist：us-v5-worker env US_V5_BOOK_START_AT",
+     "sha256": null,
+     "shaOf": "NONE",
+     "what": "部署环境（11-10 18:0x CST 只读）"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/us-v5-m1-shadow/US_V5_ETF_3000USD/m1-shadow.jsonl",
+     "sha256": "a8c587a3344312cc174aac978b77f875317f1777989280607757d59ba55e9c78",
+     "shaOf": "LINE",
+     "what": "START 行 book.bookStartAt"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "U09",
+   "masterTableRow": "U09",
+   "market": "美股",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "US_CORE 摩擦带 BAND_075 前向影子：reports/us-core-whipsaw-shadow/US_CORE_9000USD_3X_GATEOBS/band075-shadow.jsonl",
+   "status": "STARTED",
+   "T_start": "2026-10-08T21:20:00.326Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "影子账本 START 行 createdAt 2026-10-08T21:20:00.326Z，session 2026-10-08，docSha256 2e365ff5…（US_CORE_WHIPSAW_BAND075_SHADOW_FORWARD_V1）",
+   "to": null,
+   "toRule": "每季度末查看，首次 2027-03-31（overseas-research 笔记 03；本表没有对照规格原文）",
+   "sources": [
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/us-core-whipsaw-shadow/US_CORE_9000USD_3X_GATEOBS/band075-shadow.jsonl",
+     "sha256": "77d5a18224f30b0ef418660ca1a0c4fc44fbdda66475b6bfe6add00ef526bad6",
+     "shaOf": "LINE",
+     "what": "START 行"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "U10",
+   "masterTableRow": "U10",
+   "market": "美股",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "US_CORE C1 1x 前向影子：reports/us-core-c1-shadow/US_CORE_9000USD_3X_GATEOBS/c1-shadow.jsonl",
+   "status": "STARTED",
+   "T_start": "2026-11-04T07:50:27.660Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "规格 US_CORE_C1_SHADOW_FORWARD_V1（3d21f48e…）：前向时钟从 HK 部署那天起算；START 行 createdAt 2026-11-04T07:50:27.660Z（= 15:50:27 CST），行内 session 2026-11-03（部署时最近一个已收盘的会话）",
+   "to": null,
+   "toRule": "K2 只写每周计分；首次查看日与门槛由协调会话补定，尚未补",
+   "sources": [
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/us-core-c1-shadow/US_CORE_9000USD_3X_GATEOBS/c1-shadow.jsonl",
+     "sha256": "f73095cb3151a6368742e0c03dbb07165f7f966028611a43f9ade683761c658b",
+     "shaOf": "LINE",
+     "what": "START 行"
+    },
+    {
+     "file": "smartflow PR #74（merged ad8abda6，2026-11-04T07:49:10Z）、#93 pm2 清单（312faa96，07:49:41Z）",
+     "sha256": null,
+     "shaOf": "FILE",
+     "what": "实现与清单"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "U11",
+   "masterTableRow": "U11",
+   "market": "美股",
+   "masterTableStatus": "缺输入",
+   "shadow_ref": "美股 ETF 估值闸 (A) 与单股杠杆 ETF 底层过滤 (B) 前向影子",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "冻结为「做 = 前向影子，满 30 笔被拦交易后判」，影子没有实现；HK reports 下没有对应账本",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/RESEARCH_DRAFTS_20261027_FREEZE_1.md",
+     "sha256": "6143eb609b643068c9b7365cb84a96bda8e2fd970bb9520bfcc8158e43c23652",
+     "shaOf": "FILE",
+     "what": "F3 + 补充 1"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "U20",
+   "masterTableRow": "U20",
+   "market": "美股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "US_V5 M-1 闲置现金停 SPY 前向影子：reports/us-v5-m1-shadow/US_V5_ETF_3000USD/m1-shadow.jsonl，开关 US_V5_M1_SHADOW",
+   "status": "STARTED",
+   "T_start": "2026-11-04T15:04:14.929Z",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "K2 §7：起点 = 开关第一次打开（ARMED 2026-11-03T23:07:46.443Z）之后的第一个扫描时点；START 行 startAt 2026-11-04T15:04:14.929Z（= 23:04 CST），session 2026-11-04",
+   "to": null,
+   "toRule": "START 行 firstLookF3 2027-05-05；没有写终点",
+   "sources": [
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/us-v5-m1-shadow/US_V5_ETF_3000USD/m1-shadow.jsonl",
+     "sha256": "d67c1d1d6b5e32a10df4787eb820f0080575ce3488d03f706eefebf385727edc",
+     "shaOf": "LINE",
+     "what": "ARMED 行"
+    },
+    {
+     "file": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/us-v5-m1-shadow/US_V5_ETF_3000USD/m1-shadow.jsonl",
+     "sha256": "a8c587a3344312cc174aac978b77f875317f1777989280607757d59ba55e9c78",
+     "shaOf": "LINE",
+     "what": "START 行（K2 US_V5_M2_R2_STEP2_COMBINED_K2_DRAFT_V1.md 1fc9c18b…）"
+    },
+    {
+     "file": "smartflow PR #82、#84（merged 2026-11-03T23:09:38Z）、#90（R-Q6F-4）",
+     "sha256": null,
+     "shaOf": "FILE",
+     "what": "实现与清单"
+    }
+   ],
+   "notes": [
+    "来信写的「Q6 M-1 idle-cash SPY」就是本行；总表里 M-1 记在 U20"
+   ]
+  },
+  {
+   "family_id": "ABL-1/Q6",
+   "masterTableRow": "ABL-1",
+   "market": "美股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "US_V5_U23_OFF_SHADOW（消融 Q6：U2(b) + U3 一起去掉），smartflow PR #130",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "PR #130 2026-11-10T05:32:41Z 合并（5ad95ed7），HK 应用检出仍是 8bbd2e42（11-09 的 #125 合并），pm2 环境没有这个开关，HK reports 下没有账本；来信说今晚 21:03 部署",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "gh pr view 130 -R wendy926/smartflow",
+     "sha256": null,
+     "shaOf": "NONE",
+     "what": "MERGED 2026-11-10T05:32:41Z"
+    },
+    {
+     "file": "HK git log -1：8bbd2e42 2026-11-09 14:49:08 -0800",
+     "sha256": null,
+     "shaOf": "NONE",
+     "what": "HK 部署提交（11-10 18:0x CST 只读）"
+    }
+   ],
+   "notes": [
+    "裁定页 fecbbdb4…裁定 2：从 T_US（11-16 美股开盘）起读数标「前提在 S8 节奏下未成立，待复核」；R-Q6-S8 封存不做则当天停",
+    "V2（11-11）：T_start_basis 里「HK 应用检出仍是 8bbd2e42」已过时：11-10 23:4x HK 只读，检出 79774105 已含 #130，但没有 pm2 应用设 US_V5_U23_OFF_SHADOW、没有账本，开关从未打开；R-Q6-S8 11-10 23:39 封存不做，#130 影子停（总表 rev 61）。NOT_STARTED 不变；本版没有重读 HK"
+   ]
+  },
+  {
+   "family_id": "D5",
+   "masterTableRow": "D5",
+   "market": "美股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "D5 V2：US_V5 风险关闭只调 k 的前向影子",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "V2 判做（证据不足），只开前向影子；smartflow PR 标题里没有找到它的实现，HK reports 下没有对应账本",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/D5_US_V5_RISK_OFF_K_ONLY_K2_V2_FREEZE_1.md",
+     "sha256": "f607cd4b6bcf943a766594f8b363bedeafcc07e294094e65ab13be7431c87342",
+     "shaOf": "FILE",
+     "what": "V2 冻结"
+    }
+   ],
+   "notes": [
+    "来信把 D5 V2 列在跨市场；总表里 D5 的市场是美股"
+   ]
+  },
+  {
+   "family_id": "X03a",
+   "masterTableRow": "X03a",
+   "market": "跨市场",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "L1 总风险预算影子期（smartflow 执行端，美股与加密）",
+   "status": "STARTED",
+   "T_start": "2026-10-28",
+   "T_start_precision": "DATE",
+   "T_start_basis": "HK pm2 环境：4 个 l1-risk-budget-* 定时应用 L1_RISK_BUDGET_SHADOW_START=2026-10-28；部署日志 sf-hk-deploy-684329ec.log 第 25 行「CRYPTO L1 start 2026-10-28」。配置只给日期",
+   "to": null,
+   "toRule": "签字规则：10 个交易日影子后自动生效；部署日志 11-01 时 enforceFrom null",
+   "sources": [
+    {
+     "file": "HK pm2 jlist：l1-risk-budget-{daily,render}-{us,crypto} env L1_RISK_BUDGET_SHADOW_START",
+     "sha256": null,
+     "shaOf": "NONE",
+     "what": "部署环境（11-10 18:0x CST 只读）"
+    },
+    {
+     "file": "/Users/kaylame/Library/Application Support/Claude/side-session-notes/local_76d93105-b8c9-4dc1-ac93-716abde87de3/sf-hk-deploy-684329ec.log",
+     "sha256": "94af2b6a0663053d98255beb411073d11135539c3e0cd61ed2d9b2867ba54644",
+     "shaOf": "FILE",
+     "what": "部署日志"
+    }
+   ],
+   "notes": [
+    "只覆盖 smartflow 一侧；V6（A 股）一侧的影子起点本表没有读"
+   ]
+  },
+  {
+   "family_id": "X03b",
+   "masterTableRow": "X03b",
+   "market": "跨市场",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "总账户线影子期（smartflow 8 个应用）",
+   "status": "STARTED",
+   "T_start": "2026-11-02",
+   "T_start_precision": "DATE",
+   "T_start_basis": "HK pm2 环境：main-app、strategy-worker、us-v5-worker、us-core 与 4 个 l1-risk-budget-* 应用 L1_TOTAL_ACCOUNT_SHADOW_START=2026-11-02；KG 一侧链头读数 11ec3f4e…（seq 1，run-20261101T123000Z）。配置只给日期",
+   "to": null,
+   "toRule": "没有冻结的终点",
+   "sources": [
+    {
+     "file": "HK pm2 jlist：8 个应用 env L1_TOTAL_ACCOUNT_SHADOW_START",
+     "sha256": null,
+     "shaOf": "NONE",
+     "what": "部署环境（11-10 18:0x CST 只读）"
+    },
+    {
+     "file": "/Users/kaylame/Library/Application Support/Claude/side-session-notes/local_76d93105-b8c9-4dc1-ac93-716abde87de3/sf-hk-deploy-684329ec.log",
+     "sha256": "94af2b6a0663053d98255beb411073d11135539c3e0cd61ed2d9b2867ba54644",
+     "shaOf": "FILE",
+     "what": "部署日志（TA seq 1，crypto 11-01 = BEFORE_SHADOW_START）"
+    }
+   ],
+   "notes": [
+    "V6 一侧本表没有读"
+   ]
+  },
+  {
+   "family_id": "R6",
+   "masterTableRow": "R6",
+   "market": "跨市场",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "—（封存不做，没有影子）",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "R6 封存：US_V5 不做、C17 不做、EMA200 不修，没有开前向影子",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/R6_DIRECTION_SCORE_SYMMETRY_K2_V1_FREEZE_1.md",
+     "sha256": "e36e63fca2de3ede82f39ca9bf2f42d57b1dd75024ffef0081104c7584f717cf",
+     "shaOf": "FILE",
+     "what": "冻结页"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "X04",
+   "masterTableRow": "X04",
+   "market": "跨市场",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "R8：US_V5 K 线否决的前向影子（K2 §7 第 6 条）",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "US_V5 判做（证据不足），按 K2 §7 第 6 条开影子；smartflow PR 标题里没有找到实现，HK reports 下没有对应账本；C17 不做",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/R8_X04_KLINE_VETOES_US_CRYPTO_K2_V1_FREEZE_1.md",
+     "sha256": "bbedf45ae483e99df97798118420e2fc95e6289cbfbc876faa80cff8d05e924b",
+     "shaOf": "FILE",
+     "what": "冻结页"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "A16",
+   "masterTableRow": "A16",
+   "market": "A股",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "PVS-1 A_PVS1_SPRING 弹簧前向记录：Ashare-V6 artifacts/operations/pvs1-spring-forward/forward-record.jsonl",
+   "status": "STARTED",
+   "T_start": "2026-11-09T23:17:51+08:00",
+   "T_start_precision": "INSTANT",
+   "T_start_basis": "建造计划：前向时钟从上线起算，10-29 → 上线日另记 RECONSTRUCTED_PIT、永不计入；runs.jsonl 第一行 at 2026-11-09T23:17:51+08:00 写入第一条 FORWARD 记录（sessionDate 2026-11-09）",
+   "to": null,
+   "toRule": "没有冻结的终点",
+   "sources": [
+    {
+     "file": "/Users/kaylame/KaylaProject/Ashare-V6/artifacts/operations/pvs1-spring-forward/runs.jsonl",
+     "sha256": "4abba64de67fb3550beeaaa5fffbe4f2eba934e3b9d71838edcc23914afd1185",
+     "shaOf": "LINE",
+     "what": "第一行（第一次运行）"
+    },
+    {
+     "file": "/Users/kaylame/KaylaProject/Ashare-V6/artifacts/operations/pvs1-spring-forward/forward-record.jsonl",
+     "sha256": "abc155df78b52d42b980feb33c1b4b2ccb3a324fe445a67f6593af8fde55328d",
+     "shaOf": "LINE",
+     "what": "第一条 FORWARD 记录（sessionDate 2026-11-09）"
+    },
+    {
+     "file": "/Users/kaylame/Library/Application Support/Claude/side-session-notes/local_7bfe14da-0d4c-49eb-8b35-6ffcedbb94bd/a16-a19-a24-forward-builders-20261109.md",
+     "sha256": "56e2f436182527dfa6103b64c0c7fa080d25aa1aec107b878b9efd14a1d4a0c2",
+     "shaOf": "FILE",
+     "what": "建造计划（R-1109-NR-1 / NR-2）"
+    }
+   ],
+   "notes": []
+  },
+  {
+   "family_id": "A19",
+   "masterTableRow": "A19",
+   "market": "A股",
+   "masterTableStatus": "前向中",
+   "shadow_ref": "PVS-2「放量滞涨」前向诊断：Ashare-V6 artifacts/operations/pvs2-stall-forward/reports/",
+   "status": "STARTED",
+   "T_start": "2026-10-29",
+   "T_start_precision": "DATE",
+   "T_start_basis": "研究计划 V1 PVS-2：「放量滞涨」10-29 起生效，研究侧只读 V6 决定记录，这是 PVS-2 的前向样本；记录器 2026-11-09T23:21:33+08:00 上线，第一份报告覆盖 10-29 → 11-09",
+   "to": null,
+   "toRule": "没有冻结的终点",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/PRICE_VOLUME_STRUCTURE_RESEARCH_PROGRAM_V1.md",
+     "sha256": "0afde63e7c6694c921de904b2c4a3acf83cd5b2c9bfdd92e74bfed403a147162",
+     "shaOf": "FILE",
+     "what": "PVS-2 前向诊断（第 103 行）"
+    },
+    {
+     "file": "/Users/kaylame/KaylaProject/Ashare-V6/artifacts/operations/pvs2-stall-forward/runs.jsonl",
+     "sha256": "8bbc31ec528f184745ebf55fae394d0d7c589d396175d76ac7364438ccafdc1e",
+     "shaOf": "LINE",
+     "what": "第一行（记录器上线，报告 1074d062…）"
+    }
+   ],
+   "notes": [
+    "与 A16 不同：A19 的样本从 10-29 起算（读的是当时已写下的决定记录），记录器上线时刻只是第一次出报告"
+   ]
+  },
+  {
+   "family_id": "A24",
+   "masterTableRow": "A24",
+   "market": "A股",
+   "masterTableStatus": "前向未启动",
+   "shadow_ref": "SEL-1 主线一级行业分散 Part F 前向记录（修订 1 重启段）",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "修订 1 A1-3：T_F1 = 2026-11-10，重启后的样本从 sessionDate ≥ T_F1 起，由 T_F1 当日 21:15 的记录器运行写第一条；到本文件生成时还没到 21:15",
+   "to": null,
+   "toRule": "A1-5：首看日 2027-01-08，此后每 3 个月一次",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/ASHARE_V6_MAINLINE_L1_DIVERSITY_RESEARCH_ACCEPTANCE_V1_AMENDMENT_1_FROZEN.md",
+     "sha256": "a7d9e4c3cbe2d9e2617b8691cd1fe6bce406fa0cc9711f5aae83dc2a9671c131",
+     "shaOf": "FILE",
+     "what": "A1-3 T_F1、A1-5"
+    },
+    {
+     "file": "/Users/kaylame/KaylaProject/Ashare-V6/artifacts/research/sel1-mainline-l1-diversity/forward-record.jsonl",
+     "sha256": "433a908fd37d32aaa9ae21307755de9f8cce4de74138b3bc1e0429750dea1196",
+     "shaOf": "LINE",
+     "what": "旧段第一条记录（sessionDate 2026-10-08）"
+    }
+   ],
+   "notes": [
+    "plannedT_start：2026-11-10（日期，21:15 CST 第一次运行）",
+    "旧段 10-08 → T_F1 之前的记录保持原样，不进新样本；5 个有效 v3 交易日另结一份（forward-record-closed-5-sessions.jsonl 62a338a8…）"
+   ]
+  },
+  {
+   "family_id": "A22",
+   "masterTableRow": "A22",
+   "market": "A股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "PVS-5 A_PVS5_LOCATED",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "总表「未跑」（等 Q0 第 2 阶段）；K2 没有前向影子",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/PVS_4_5_K2_FREEZE_1.md",
+     "sha256": "2370748b9d5ec472340312a6625dc6545c6021cd935dfbdb13b005ff373a2884",
+     "shaOf": "FILE",
+     "what": "R5-1..R5-7"
+    }
+   ],
+   "notes": [
+    "V2（11-11）：总表 rev 63 起「已出结论」（PVS-5 第 1 阶段 INSUFFICIENT，做 = 前向记录，经 A16 / A19 / A24 信号层，不另建账本，2027-09-28 惰性复核）；本行仍 NOT_STARTED，T_start_basis 没有改写"
+   ]
+  },
+  {
+   "family_id": "A23-control",
+   "masterTableRow": "A23",
+   "market": "A股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "因子面板对照臂 REF_INFORCE（现行主线排序分）",
+   "status": "NOT_STARTED",
+   "T_start": "NOT_STARTED",
+   "T_start_precision": null,
+   "T_start_basis": "A23 是描述性评估（K-1、K-2），对照臂只在历史窗口上读，K2 没有前向影子；HK 与 V6 都没有对应的前向记录",
+   "to": null,
+   "toRule": null,
+   "sources": [
+    {
+     "file": "artifacts/coordinator/ASHARE_V6_FACTOR_PANEL_FIRST_BATCH_K2_V1.md",
+     "sha256": "ba9bd10624ca1b06d4a514016c33193736f16a4f08ea1c468b8320fc52528ad2",
+     "shaOf": "FILE",
+     "what": "冻结 K2"
+    }
+   ],
+   "notes": [
+    "来信写「A23 control」；如果指的是另一个对照影子，请给出它的记录，本表照改"
+   ]
+  },
+  {
+   "family_id": "INDEX_BOOK_VG",
+   "masterTableRow": "A27",
+   "market": "A股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "INDEX_ETF_VG_SHADOW v2（指数簿 ETF 波动率间距网格前向影子，三个账户）",
+   "status": "STARTED",
+   "T_start": "2026-11-09",
+   "T_start_precision": "DATE",
+   "T_start_basis": "冻结页 S1：门 G0–G5 全过后日链处理的第一个 SSE 收盘为 T_start，写进影子配置；V6 配置 v2 effectiveFrom 2026-11-09（提交 827004cc「VG shadow T_start = 2026-11-09 (S1)」）。配置只给日期，SSE 收盘是 15:00 CST",
+   "to": null,
+   "toRule": "配置 effectiveTo null；每 120 个已记账会话查看一次，第 4 次起按停止规则",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/ASHARE_V6_INDEX_ETF_VG_FORWARD_SHADOW_ACCEPTANCE_V1_FREEZE_1.md",
+     "sha256": "b6c1c635a50618bd3724e605e385bd096fddbb6c568ea26ad081b531dd6b0212",
+     "shaOf": "FILE",
+     "what": "S1 起点"
+    },
+    {
+     "file": "Ashare-V6 origin/main:config/v6/research/index_etf_vg_shadow_v2.json",
+     "sha256": "99d6d0d7e41ee6a19fec945cf754a4296aeba5a13a089bc485dec1fc4be9f429",
+     "shaOf": "FILE",
+     "what": "v2 effectiveFrom（提交 827004cc）"
+    }
+   ],
+   "notes": [
+    "11-09 这一会话是否真的记了账，本表没有读 V6 生产库核对；HK 上找到的 INDEX_ETF_VG_SHADOW_2026-11-0x.json 是 desk 测试夹具，不是生产导出"
+   ]
+  },
+  {
+   "family_id": "A28",
+   "masterTableRow": "A28",
+   "market": "A股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "PV_CN_STOCK_BOOK_TREND_V1 研究用前向记录：T_FWD（A_RSTK1_TREND_TOUCH，臂 3ff3910d）对 C_FWD（A_TOUCH）；不下单、无 desk、无生产路径（R-STK-1：T 对 C 做 = 前向影子；T_RS 对 C_RS 不做）",
+   "status": "RESERVED",
+   "T_start": "2026-09-29",
+   "T_start_precision": "DATE",
+   "T_start_basis": "判定窗口止于 2026-09-28，记录从下一个交易日 2026-09-29 接上，不重叠、不留空（草稿 §2）；冻结前的交易日在冻结后按时点数据回放，逐行标 REPLAYED_AFTER_FREEZE / RECORDED_AFTER_FREEZE；执行会话研究实例的前向行拷贝就位后才开跑，所以本行是保留的起点、不是实际开始。协调会话冻结裁定 1（2026-11-11 19:54:29 CST，FROZEN）冻结草稿 99215ea7…，★2：FORWARD_RESERVED 从 2026-09-29（CN_A，+08:00 当日 00:00）到 2028-06-30；★1：前向数据副本用执行会话的研究实例，按月复制行、不抓取，排在 11-11 夜导出与重启之后。（V2 写的「协调目录没有对应裁定页；草稿未冻结」在 19:54 冻结后已过时，V3 更正）",
+   "to": "2028-06-30",
+   "toRule": "看数 1 = 自 2026-09-29 起第 120 个交易日或 T_FWD 第 30 笔平仓，先到者（按 120 个交易日约 2027-04-01，以计数时的交易日历为准）；看数 2 = 第 240 个（约 2027-09，只在看数 1 为 INSUFFICIENT 时）；看数 3 = 第 360 个（约 2028-03，最后一次，仍 INSUFFICIENT 即收）；NOT_PASSED 或 SUPPORTED 都当次收（草稿 §4）；FORWARD_RESERVED 段到 2028-06-30（冻结裁定 1 ★2）：第 3 次看数若晚于此，在新一版登记表里延长，只增不改",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/PV_CN_STOCK_BOOK_TREND_V1_FREEZE_1.md",
+     "sha256": "be59a7795b8fba27048aea63f51246d8380a060e6ddb9b6609de100cb1fa42c2",
+     "shaOf": "FILE",
+     "what": "冻结裁定 1（FROZEN 2026-11-11 19:54:29 CST，.sha256 一致）：★1 前向数据副本、★2 FORWARD_RESERVED 2026-09-29 → 2028-06-30"
+    },
+    {
+     "file": "artifacts/coordinator/evidence-copies/PV_CN_STOCK_BOOK_TREND_V1_DRAFT@99215ea7.md",
+     "sha256": "99215ea73c60511045f770aee3f91baf6d28e3e9262941f08c326fe5c0fbb7d1",
+     "shaOf": "FILE",
+     "what": "冻结的草稿正文（只读副本；§2 窗口、§4 看数、§6 台账）"
+    },
+    {
+     "file": "side-session-notes/local_7bfe14da-0d4c-49eb-8b35-6ffcedbb94bd/rstk1-verdict-20261111/PV_CN_STOCK_BOOK_TREND_V1_DRAFT.md",
+     "sha256": "99215ea73c60511045f770aee3f91baf6d28e3e9262941f08c326fe5c0fbb7d1",
+     "shaOf": "FILE",
+     "what": "前向记录草稿（R-STK-1 会话 19:4x–19:5x 写，只读 444；§2 窗口、§4 看数、§6 台账；未冻结，正文登记后不再改）"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/trials.jsonl",
+     "sha256": "810c4f9440a97f4a03f3ecbdcd7a11c44c4ef395035f1bdcd0b59152548eccdf",
+     "shaOf": "ROWS",
+     "what": "8 行 PREREGISTERED，study_ref PV_CN_STOCK_BOOK_TREND_V1，family ASHARE_V6_PAPER，k2_sha256 = 草稿 sha，registered_at 2026-11-11T11:52:43.876Z，window.from 2026-09-29，segments 为空"
+    },
+    {
+     "file": "SanDisk research-data/r_stk_1_v1/verdict-20261111/R_STK_1_RESULT_V1.json",
+     "sha256": "dee48f0790645b99bd3ee1df582b719626ca68aee65097d645dfaf64fb445934",
+     "shaOf": "FILE",
+     "what": "R-STK-1 封存结论（11-11 19:3x CST）"
+    },
+    {
+     "file": "artifacts/coordinator/master-table-revs/RESEARCH_MASTER_TABLE_20261110.rev65.json",
+     "sha256": "396bb5dcba777b3b236c119feb53b8480c88a75653a4631f79c2223651307276",
+     "shaOf": "FILE",
+     "what": "研究总表 rev 65（A28 已出结论）"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/data_segments.jsonl",
+     "sha256": "d5c059cb229894c0330d75641b65a8f4b6f46fc82b8c7bf964fa1d44c6374b7b",
+     "shaOf": "LINE",
+     "what": "段标记 SEG-417a4e87145fd55c：ASHARE_V6_PAPER / CN_A，FORWARD_RESERVED，2026-09-29 → 2028-06-30，shadow_ref PV_CN_STOCK_BOOK_TREND_V1，registered_at 2026-11-11T11:55:08.334Z，source_refs = 冻结页与草稿副本"
+    },
+    {
+     "file": "side-session-notes/local_7bfe14da-0d4c-49eb-8b35-6ffcedbb94bd/rstk1-verdict-20261111/PV_CN_STOCK_BOOK_TREND_V1_NOPEEK_NOTE_1.md",
+     "sha256": "14fabe3c9046942102a67cf33f76464bce505d3eb65bda9d4daff955983cd0b4",
+     "shaOf": "FILE",
+     "what": "NO_PEEK 附注 1（R-STK-1 会话 19:57，只读 444）：看数之间只许报 T_FWD 已平仓笔数这一个整数，只用于看数 1 的 30 笔触发；计数器 Ashare-V6 research/r-stk-1-post a207b2a2"
+    }
+   ],
+   "notes": [
+    "TRL ids：T_FWD LOOK1_S120 TRL-d9dc2f7881b8295e、LOOK1_T30 TRL-826b48371cea6a01、LOOK2_S240 TRL-c73df8217e50aa66、LOOK3_S360 TRL-becc77b76aa025b8；C_FWD LOOK1_S120 TRL-4106b7a4fe05948e、LOOK1_T30 TRL-05c94879585608f4、LOOK2_S240 TRL-80a1293757aeacd4、LOOK3_S360 TRL-53b49c943ef9247e（本表从台账逐行核对）",
+    "ASHARE_V6_PAPER 家族 N：登记时 6（下限，六个补登记研究的臂未编目），本记录至多加 1（C_FWD 是 BASELINE）（草稿 §6）",
+    "FORWARD_RESERVED 段已标（SEG-417a4e87145fd55c）；试验行 8 行本身的 segments 字段仍为空",
+    "状态仍 RESERVED：执行会话车道写出第一条记录后改 STARTED，T_start 仍是 2026-09-29（按回放）",
+    "功效（NO_PEEK 附注 1，协调会话接受）：封存窗口里 T 约每 120 个交易日平仓 12 笔，看数 1、2 多半 G1_NOT_MET，G1 约在看数 3 前后才够得着"
+   ]
+  },
+  {
+   "family_id": "INDEX_BOOK",
+   "masterTableRow": "SECTOR-ETF-LEFT-1",
+   "market": "A股",
+   "masterTableStatus": "已出结论",
+   "shadow_ref": "SECTOR_ETF_LEFT_1_FWD_V1，行业 ETF 左侧埋伏 L_FWD（L_LEFT_AMBUSH 规则原样）的研究用前向记录。不下单、无 desk、无生产路径，指数簿行业袖不变（封存结论 INSUFFICIENT → 做 = 前向影子）",
+   "status": "RESERVED",
+   "T_start": "2026-09-29",
+   "T_start_precision": "DATE",
+   "T_start_basis": "判定样本止于 2026-09-28，记录从下一个交易日 2026-09-29 接上，不重叠、不留空（冻结裁定 1 ★3 (a)）；冻结前的交易日在冻结后按时点数据回放，逐行标 REPLAYED_AFTER_FREEZE / RECORDED_AFTER_FREEZE；Codex 移植过审、执行会话的 Linux 研究实例按月行拷贝就位后才开跑，所以本行是保留的起点，不是实际开始（★1 (a)，搭 PV_CN_STOCK_BOOK_TREND_V1 的前向副本）；协调会话冻结裁定 1（2026-11-13 16:08:16 CST，FROZEN）冻结草稿 a7af15b8…",
+   "to": "2027-12-31",
+   "toRule": "查看 = L_FWD 第 10 个回合平仓或自 2026-09-29 起第 250 个交易日，先到者（按 250 个交易日约 2027-10，以计数时的交易日历为准）；只出 K2 §7 四项读数，不做三态判定（★2 (a)）；查看封存后段标改 FORWARD_READ；to = FORWARD_RESERVED 段止日 2027-12-31：查看若晚于此，在新一版登记表里延长，只增不改",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/SECTOR_ETF_LEFT_1_FWD_SHADOW_ACCEPTANCE_V1_FREEZE_1.md",
+     "sha256": "e89ad65ebd4f1495cf60877a2972728f6ddf3ce98eac5d2dcd1339937fad0737",
+     "shaOf": "FILE",
+     "what": "冻结裁定 1（FROZEN 2026-11-13 16:08:16 CST，.sha256 一致）：★1 前向数据副本、★2 查看只出四项读数、★3 T_start 2026-09-29、★4 QRP 登记；段标与 T_start 清单行的安排"
+    },
+    {
+     "file": "artifacts/coordinator/SECTOR_ETF_LEFT_1_FWD_SHADOW_ACCEPTANCE_V1.draft.md",
+     "sha256": "a7af15b8799c984bf89d5d75c8e7a3293dc36e8b5d522573ddc4b5f965e31d62",
+     "shaOf": "FILE",
+     "what": "冻结的验收正文（.sha256 一致）：§3 T_start、§5 查看、§7 台账"
+    },
+    {
+     "file": "artifacts/coordinator/evidence-copies/SECTOR_ETF_LEFT_1_FWD_SHADOW_ACCEPTANCE_V1.draft@a7af15b8.md",
+     "sha256": "a7af15b8799c984bf89d5d75c8e7a3293dc36e8b5d522573ddc4b5f965e31d62",
+     "shaOf": "FILE",
+     "what": "冻结的验收正文的只读副本（同字节）"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/trials.jsonl",
+     "sha256": "4c27f9ee4a5998e924107bd097a440f3025df2a66ab4938e16dd1bf2e47700ae",
+     "shaOf": "ROWS",
+     "what": "4 行 PREREGISTERED，study_ref SECTOR_ETF_LEFT_1_FWD_V1，family INDEX_BOOK，CN_A，k2_sha256 = 验收正文 sha，registered_at 2026-11-13T08:07:20.952Z，window.from 2026-09-29"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/data_segments.jsonl",
+     "sha256": "cd558e4a190a4bda6117a65a0249e90425577d7cd42a5f778c2fdb266d2d8268",
+     "shaOf": "LINE",
+     "what": "段标 SEG-369310a4f4508dca：INDEX_BOOK / CN_A，FORWARD_RESERVED，2026-09-29 → 2027-12-31，shadow_ref SECTOR_ETF_LEFT_1_FWD_V1，registered_at 2026-11-13T08:08:59.446Z，source_refs = 冻结页与验收正文"
+    },
+    {
+     "file": "Ashare-V6 research/sector-etf-left-1 933d47ff：research/sector-etf-left-1/result-sector-etf-left-1.json",
+     "sha256": "77067969408f5f7ee626083188856ee20e8653776beee4884798f2b0c3e3c720",
+     "shaOf": "FILE",
+     "what": "SECTOR_ETF_LEFT_1 封存结果（INSUFFICIENT（G1_NOT_MET）→ 做 = 前向影子；本表从该提交重算）"
+    },
+    {
+     "file": "artifacts/coordinator/SECTOR_ETF_LEFT_1_RESULT_V1.md",
+     "sha256": "bd853a6ac61818843db4ca380eac79e6616ea84e6f510dc354c26f6c8ee887bc",
+     "shaOf": "FILE",
+     "what": "结果页 RESULT V1（v6-q0-exec 起草，.sha256 一致）"
+    },
+    {
+     "file": "artifacts/coordinator/master-table-revs/RESEARCH_MASTER_TABLE_20261110.rev71.json",
+     "sha256": "113aef56a9a839cc0015411f6a795185db07c46653ffc8470c31cae2f82a5982",
+     "shaOf": "FILE",
+     "what": "研究总表 rev 71（SECTOR-ETF-LEFT-1 行本版新增，已出结论）"
+    }
+   ],
+   "notes": [
+    "family_id 照来信写 QRP 族 INDEX_BOOK；同族另有 INDEX_BOOK_VG 一行（A27），两行靠 shadow_ref 与 masterTableRow 区分",
+    "TRL ids：L_FWD LOOK_E10 TRL-e2e597bc43820f6c、LOOK_S250 TRL-65ad36c2acb14233；R_FWD LOOK_E10 TRL-af680ab34fe4073b、LOOK_S250 TRL-afb2ecc6c8f9273e（本表从台账逐行核对；登记于 16:07:20 CST，早于冻结页 16:08:16）",
+    "masterTableRow SECTOR-ETF-LEFT-1 是总表 rev 71 新增的行（DEFAULT_A ★1 → (a)；总表此前只有母题 DIAG-DIV-1）",
+    "状态仍 RESERVED：Codex 移植过门 E1 / E2、执行会话车道写出第一条记录后改 STARTED，T_start 仍是 2026-09-29（按回放）"
+   ]
+  },
+  {
+   "family_id": "ASHARE_V6_PAPER",
+   "masterTableRow": "A-V6-R1-C3-FWD",
+   "market": "A股",
+   "masterTableStatus": "前向未启动",
+   "shadow_ref": "A-V6-R1-C3-FWD（A_V6_R1_C3_FWD_K2_V1）：A_V5_F_L3（A-V6-R1 补充 2 第 (3) 臂：候选 F + 申万三级）对 A（Q0 的 D）的 Q0 前向账户重放；只作研究，不下单、无 desk、无生产路径",
+   "status": "RESERVED",
+   "T_start": "2026-09-29",
+   "T_start_precision": "DATE",
+   "T_start_basis": "第 1 阶段（p1lx）止于 2026-09-28，前向重放从下一个交易日 2026-09-29 接上，不重叠；两本账都从 100,000 CNY 空仓起步（★5 (a)）；09-29 → 10-28 是 oos_reuse（选定候选时已读过），每次看数披露，并加一行从 10-29 起的只报行（★4 (a)）；本行是保留的起点，不是实际开始：首段（09-29 → 10-27）在步 0 的 F00 计数与 FWD_LOCK 测试之后、D4 p2 与 R8 p2 跑完之后从回放库跑，之后各段要 #73 Linux V6 副本的按月行拷贝（★1 (a)，FREEZE_1 §3）；协调会话冻结 A_V6_R1_C3_FWD_K2_V1_FREEZE_1（k2_frozen_at 2026-11-14T23:52:37+08:00）",
+   "to": "2035-01-31",
+   "toRule": "最多看 3 次，每次 98.33% 区间（★2 (a)）；看数 1 = 三个 G1 计数都 ≥ 30 的第一个检查点（每臂前向成熟交易 ≥ 30、改变的入场 ≥ 30），估计约 1,172 个会话，点估计 2031-07，区间 2029-10 → 2035-01（★3 (a)）；看数 2 = 看数 1 之后 243 个会话，只在看数 1 为 INSUFFICIENT 时；看数 3 = 看数 2 之后 243 个会话，最后一次；满 2,011 个会话（约 2035-01）仍不够即收口 INSUFFICIENT（★8 (a)）；每次看数封存后，段标到该次看数末日为止改 FORWARD_READ；to = FORWARD_RESERVED 段止日 2035-01-31",
+   "sources": [
+    {
+     "file": "artifacts/coordinator/A_V6_R1_C3_FWD_K2_V1_FREEZE_1.md",
+     "sha256": "54e6e5a8a6db3eb61ff65118299e1b91468aa4d757e671f14029e2c410bf10e2",
+     "shaOf": "FILE",
+     "what": "FREEZE_1（协调会话，k2_frozen_at 2026-11-14T23:52:37+08:00，.sha256 一致）：★1–★9 全部 (a)，§3 前向副本来源，§4 段标与 T_start 清单行"
+    },
+    {
+     "file": "artifacts/coordinator/A_V6_R1_C3_FWD_K2_V1.draft.md",
+     "sha256": "4d5acabfd8f16e97b8cfff33dac6db04a10a645eaff5f57f325520d880f67c7c",
+     "shaOf": "FILE",
+     "what": "冻结的 K2 正文（332 行，只读，.sha256 一致；台账行的 k2_sha256）"
+    },
+    {
+     "file": "artifacts/coordinator/A_V6_R1_RESULT_V1_RULINGS_20261111.md",
+     "sha256": "dc78f9afe8b042511e26522a407d5f518b9057212f72381aacde259d38ed712a",
+     "shaOf": "FILE",
+     "what": "A-V6-R1 结果裁定（协调会话 11-11 13:36 CST，.sha256 一致）：裁定 1 另立本题，T_start 2026-09-29"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/data_segments.jsonl",
+     "sha256": "6e570183563b86698d25456ee87e24a0f96cdabfdef6edcd7f029cba6572dc43",
+     "shaOf": "LINE",
+     "what": "段标 SEG-4122b8395cbbebbe：ASHARE_V6_PAPER / CN_A，FORWARD_RESERVED，2026-09-29 → 2035-01-31，shadow_ref A-V6-R1-C3-FWD，production_effect NONE，registered_at 2026-11-14T15:54:12.880Z，record_hash d76e590647a1…，source_refs = FREEZE_1 与 K2 正文"
+    },
+    {
+     "file": "quant-research-platform/var/ledger/research/trials.jsonl",
+     "sha256": "f352c089e47092de4bf9244ab393b5773133af3a92980719494140ba62c1f61d",
+     "shaOf": "ROWS",
+     "what": "7 行 PREREGISTERED，study_ref A_V6_R1_C3_FWD_K2_V1，family ASHARE_V6_PAPER，CN_A，k2_sha256 = K2 正文 sha，registered_at 2026-11-14T15:50:56.798Z"
+    },
+    {
+     "file": "artifacts/coordinator/RESEARCH_MASTER_TABLE_20261110.json.29f19ce5",
+     "sha256": "29f19ce5eaeb8bba630abee87e427755f2e640b22ae23e6c3733c3712bd62eb5",
+     "shaOf": "FILE",
+     "what": "研究总表现行 JSON 的只读副本（revision 78，asOf 2026-11-14T23:54:41+08:00；由别的会话直接改 JSON 写成，MD 仍是 rev 71）：本行「前向未启动」"
+    }
+   ],
+   "notes": [
+    "family_id 照来信写 QRP 族 ASHARE_V6_PAPER；同族另有 A28（PV_CN_STOCK_BOOK_TREND_V1）一行，两行靠 shadow_ref 与 masterTableRow 区分",
+    "TRL ids：A_V5_F_L3 LOOK1 TRL-455d4e24fa12fcf4、LOOK2（P243）TRL-a5848634ed1bf2b3、LOOK3（P486）TRL-f09d8b279adf4bab；A LOOK1 TRL-3f0cafe989a40f08、LOOK2 TRL-fcce3d3942703e7b、LOOK3 TRL-04190d88067aaa52；FWD_REPRO_P1 TRL-4d68d0644264bd72（本表从台账逐行核对，与 FREEZE_1 §2 一致）",
+    "登记顺序：7 行预登记 23:50:56 CST，FREEZE_1 23:52:37，段标 23:54:12（都是 2026-11-14）",
+    "状态仍 RESERVED：步 0 NOTE_1（代码树 tar、F00 逐表计数、FWD_LOCK 测试、paired.js C3_FWD 规格与 G1 计数器 PR）经协调会话核对、车道写出第一条记录后改 STARTED，T_start 仍是 2026-09-29（按回放）"
+   ]
+  }
+ ],
+ "otherLiveShadowsOnHk": [
+  {
+   "ledger": "us-longterm-shadow/V1/core-spmo-vs-voo.jsonl",
+   "study": "US_LONGTERM_SHADOW_CORE_SPMO_VS_VOO_FORWARD_V1",
+   "masterTableRow": "X08",
+   "T_start": "2026-10-07T02:44:17.369Z",
+   "basis": "START 行 createdAt（行内 session 2026-10-05）",
+   "lineSha256": "fd7655771e063d79a120ffef25913df7cec979d2321c309d802678782686ed50",
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  },
+  {
+   "ledger": "us-longterm-shadow/V2_SPMO/dip-spmo.jsonl",
+   "study": "US_LONGTERM_SHADOW_DIP_SPMO_FORWARD_V1",
+   "masterTableRow": "X08",
+   "T_start": "2026-10-07T02:44:17.597Z",
+   "basis": "START 行 createdAt（行内 session 2026-10-05）",
+   "lineSha256": "d352eef2a33ba7381882142cf601e21ac4c1b22f1a4bd7ec7c75d82d568115dd",
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  },
+  {
+   "ledger": "us-sector-filter-shadow/shadow.jsonl",
+   "study": "US_SECTOR_FILTER_SHADOW_V1",
+   "masterTableRow": null,
+   "T_start": "2026-10-08T20:45:00.315Z",
+   "basis": "START 行 createdAt（session 2026-10-08）",
+   "lineSha256": "e62627d44a4442dd2c74f341ee816f1b9ff0c3aa03e43ff97193751de07c08e3",
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  },
+  {
+   "ledger": "us-v5-time-stop-shadow/time-stop-shadow.jsonl",
+   "study": "US_V5_TIME_STOP_VS_TREND_EXIT_V1_SHADOW",
+   "masterTableRow": "U02",
+   "T_start": null,
+   "basis": "没有 START 行；第一行是 TRADE_TWIN（入场 2026-10-07T17:03:07Z），sessions-seen.json 从 2026-05-28 起；起点未申报",
+   "lineSha256": null,
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  },
+  {
+   "ledger": "c17-sensitivity-shadow/{E1,EL,L1}/",
+   "study": "C17_SENSITIVITY_SHADOW_RECORD_V1（US_CRYPTO_MARKET_SENSITIVITY_AMENDMENT_DRAFT）",
+   "masterTableRow": null,
+   "T_start": null,
+   "basis": "没有 START 行；E1 第一份记录 2026-10-28T12:05:00Z；起点未申报",
+   "lineSha256": null,
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  },
+  {
+   "ledger": "c17-v2-trend-exit-k2-shadow/C17_V2_4000USDT/k2-shadow.jsonl",
+   "study": "C17_V2_TREND_EXIT_K2_SHADOW_FORWARD_V1",
+   "masterTableRow": null,
+   "T_start": null,
+   "basis": "没有 START 行；第一行 K2_READ（trade 4733，closeTs 2026-10-07T20:00Z）；起点未申报",
+   "lineSha256": null,
+   "host": "HK smartflow-vps:/home/admin/trading-system-v2/trading-system-v2/trading-system-v2/reports/"
+  }
+ ],
+ "notCovered": [
+  "V6（A 股）生产里的其他影子（M3 主线速度、市场敏感度 L-1..3、K 线反事实股票簿等）没有逐个列",
+  "X03a / X03b 的 V6 一侧"
+ ],
+ "counts": {
+  "rows": 27,
+  "STARTED": 16,
+  "NOT_STARTED": 8,
+  "RESERVED": 3,
+  "otherLiveShadowsOnHk": 6
+ }
+}

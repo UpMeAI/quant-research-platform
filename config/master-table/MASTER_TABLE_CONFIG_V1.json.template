@@ -1,0 +1,211 @@
+{
+ "schema": "MASTER_TABLE_CONFIG_V1",
+ "qrp_var_authoritative": false,
+ "allowed_roots": [
+  "/srv/research-lane/qrp/var",
+  "/srv/research-lane/master-table"
+ ],
+ "ledger_dir": "/srv/research-lane/qrp/var/ledger/research",
+ "root": "/srv/research-lane/master-table",
+ "frozen_dir": "/srv/research-lane/master-table/config",
+ "required_ledgers": [
+  "ashare_sealed_verdicts.jsonl",
+  "overseas_sealed_verdicts.jsonl",
+  "sealed_research_results.jsonl",
+  "adoption_decisions.jsonl",
+  "data_segments.jsonl"
+ ],
+ "optional_ledgers": [
+  "baseline_evaluations.jsonl",
+  "comparison_evaluations.jsonl",
+  "gap_decompositions.jsonl",
+  "m2_round_evaluations.jsonl"
+ ],
+ "freeze_manifest": {
+  "schema": "FREEZE_MANIFEST_V1",
+  "state": "PROPOSED",
+  "frozenRev": 102,
+  "ledgers": [
+   {
+    "path": "adoption_decisions.jsonl",
+    "bytes": 9302,
+    "sha256": "3bcf64058b9d53addf0dd22319c095434f50b5d6b085479ea448ebec6254b3ce"
+   },
+   {
+    "path": "ashare_sealed_verdicts.jsonl",
+    "bytes": 64127,
+    "sha256": "d1b7ff181884ea5730ad9f9d8f373c313b168cbe2927ef99527fed76d9382d1e"
+   },
+   {
+    "path": "backtest_artifacts.jsonl",
+    "bytes": 156745,
+    "sha256": "c35c7d45cb971fb230a328a7fcc495c3c42dc55a409ab17748ec8d375ef135c0"
+   },
+   {
+    "path": "baseline_evaluations.jsonl",
+    "bytes": 6899,
+    "sha256": "4635548e5a6bc47049c0294bdd60f51a4505abf2132719e8d07feddcb4d90ef1"
+   },
+   {
+    "path": "baseline_stress_supplements.jsonl",
+    "bytes": 1169,
+    "sha256": "5d11e3615a0e394de7feaee9233361ae2937472fca5aa8e7a04b188be2ac6d25"
+   },
+   {
+    "path": "comparison_evaluations.jsonl",
+    "bytes": 6565,
+    "sha256": "cb1c05901660e165eb53d008413ca3b1efc287aff159caa6f7ede133dca056ac"
+   },
+   {
+    "path": "data_segments.jsonl",
+    "bytes": 76953,
+    "sha256": "50d7d667a705a10ec1df988fc8c0ec39b59a7cb265d368a98ec98a2ae265ff4c"
+   },
+   {
+    "path": "dataset_snapshots.jsonl",
+    "bytes": 534,
+    "sha256": "608783b14ee8cbdd1fe906bd35577d526549453622fa32b7926a72bac88e2354"
+   },
+   {
+    "path": "desk_triage.jsonl",
+    "bytes": 15122,
+    "sha256": "7e2e713d724634156db255e35e23f97fd850bd9ee196e4c371a27690868079ac"
+   },
+   {
+    "path": "experiments.jsonl",
+    "bytes": 9060,
+    "sha256": "6a9ebb3138acee704aace7bd5452e74590ddfb15ac9b5d45b001f0143dd35ae6"
+   },
+   {
+    "path": "gap_decompositions.jsonl",
+    "bytes": 1252,
+    "sha256": "8691fe4a3a5f9a1cdd98bc9c8bdaa8917f5bd5c96443c67ec880549c6420977d"
+   },
+   {
+    "path": "hypotheses.jsonl",
+    "bytes": 957,
+    "sha256": "eecd4ffdc99a6461b561542738364a243477db04b0f202f0ae1198a8fb24f353"
+   },
+   {
+    "path": "m2_round_evaluations.jsonl",
+    "bytes": 5270,
+    "sha256": "d438e5c2e9726835625918254a1efaf78c1683543f58de1b0b78724e4d1fcf29"
+   },
+   {
+    "path": "overfit_disclosures.jsonl",
+    "bytes": 42603,
+    "sha256": "e7cf24db4e9f28f7e7e7e03d815164fa1c2b7579ffd075b3a55484b8776a55d3"
+   },
+   {
+    "path": "overseas_sealed_verdicts.jsonl",
+    "bytes": 135631,
+    "sha256": "cf0fd0b9d82869d604d3aec59ed6cf4a91e0226d056fa1b2550ee5245c5f6d58"
+   },
+   {
+    "path": "paired_samples.jsonl",
+    "bytes": 148325,
+    "sha256": "a169067bd23fea705955a5fe09118a9d46006bd2f7582fce267bd7224cf9c445"
+   },
+   {
+    "path": "races.jsonl",
+    "bytes": 7209,
+    "sha256": "6229ca0625cecb582b8b739d4d3bbc295a8c5da34292dd160afcea9a932fb6d8"
+   },
+   {
+    "path": "robustness_reports.jsonl",
+    "bytes": 2775,
+    "sha256": "140ecdccd80cc1230da4ff94f47b2bccdc76b6850e2bb57b0cb46e7f3fa0464f"
+   },
+   {
+    "path": "sealed_research_results.jsonl",
+    "bytes": 10918,
+    "sha256": "efa970d3d43d7dcbfdaa6bc9e6e24a9518d5735240d2342d0e91fa20d7bea04c"
+   },
+   {
+    "path": "wfo_reports.jsonl",
+    "bytes": 35137,
+    "sha256": "16e1b4dc2dc976c3b51e5ac75b6b72eafdaa6b681bef77ffe1986fe8a8f45cb9"
+   }
+  ],
+  "unreferencedRecords": [
+   "ASV-CN-R21-RN-9db6f7e8d31c",
+   "ASV-CN-R21-RP-9db6f7e8d31c",
+   "OSV-C17-COSTSEL-39d2fd67e631",
+   "OSV-QS-KDECAY-dd75b449dd52",
+   "OSV-UC-ACCTRISK-a16163c1eabe",
+   "OSV-US5-Q6-M1-SHADOW-56c60d9bb79e",
+   "Q0-24fb86c3609f7ef3",
+   "SEG-00061c98fd667b71",
+   "SEG-05148f7e2d8f6107",
+   "SEG-09d7cd1d3dfbfec1",
+   "SEG-0c71750fdff6b772",
+   "SEG-15a6a1cae88fce6b",
+   "SEG-17408b2e1667002c",
+   "SEG-1ac9ed00919c58c0",
+   "SEG-1c71c66c79f8b65c",
+   "SEG-22e30b3c2210dc6c",
+   "SEG-28ed54be66179d4b",
+   "SEG-2fceb8509a11710e",
+   "SEG-345c4411b6e0b904",
+   "SEG-346a5ea9d3a04375",
+   "SEG-369310a4f4508dca",
+   "SEG-3f8f66e1e787f3be",
+   "SEG-4122b8395cbbebbe",
+   "SEG-417a4e87145fd55c",
+   "SEG-42c468c9d2b298a4",
+   "SEG-451c5ac81ffecb33",
+   "SEG-45800a20f66e15c3",
+   "SEG-4b29a1f2e84f6258",
+   "SEG-4cd5f725838eabda",
+   "SEG-4ef5c93801211c8c",
+   "SEG-4f3fd0c297f84f0a",
+   "SEG-50c4435a2b9f1346",
+   "SEG-53dbb484d107d66e",
+   "SEG-57f0d62f509e6046",
+   "SEG-6231ea019d32be7c",
+   "SEG-63f74e3c4793eca3",
+   "SEG-643983a66d89a412",
+   "SEG-664b1240033a3e33",
+   "SEG-770d1648c42b74ff",
+   "SEG-779b196b1068227d",
+   "SEG-7a8f2f6c66e98ea4",
+   "SEG-7c29857a1a383072",
+   "SEG-7f3af221ee73e485",
+   "SEG-82355495b3802eb7",
+   "SEG-826ff8237f587aef",
+   "SEG-83b1904abfa86e34",
+   "SEG-899cdda5470bf8cc",
+   "SEG-89deaa648094c1b7",
+   "SEG-8d98cb73aa07d60f",
+   "SEG-94a01ca8f7f2566b",
+   "SEG-978eaa378d075405",
+   "SEG-97e0ea46baf4343d",
+   "SEG-99849fce5d2c3dda",
+   "SEG-99c197cbd302d9aa",
+   "SEG-9cd932947255ad8c",
+   "SEG-9dd9e09b197fd3a8",
+   "SEG-a1339b98a6dfa00a",
+   "SEG-a2d01e1fbe56aae6",
+   "SEG-a9e1d1a75baaec30",
+   "SEG-acaa6c9e815416cf",
+   "SEG-b30c071bcaf3d56b",
+   "SEG-b6d4ee653ccbaef6",
+   "SEG-baf36a5572eb0e17",
+   "SEG-c2ddb9911047d558",
+   "SEG-c5ca0d5fbde9dd17",
+   "SEG-cab45fa6ab465f42",
+   "SEG-cda832bffd79a47d",
+   "SEG-cf491e2939008799",
+   "SEG-d4f1d9d49044c3bb",
+   "SEG-d8e6330dc2c9e194",
+   "SEG-ddc76a6265d4b298",
+   "SEG-dfc65ada963e3485",
+   "SEG-e5f5562b8071484f",
+   "SEG-f0c1cdaa70d6875b",
+   "SEG-f186fbb46f2812bd",
+   "SEG-f747e66042905015",
+   "SEG-fce4b92c1c746f7b"
+  ]
+ },
+ "qrp_commit": "@@PINS_DEPLOY_COMMIT_40HEX@@"
+}

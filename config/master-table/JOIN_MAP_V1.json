@@ -1,0 +1,2215 @@
+{
+  "schema": "JOIN_MAP_V1",
+  "state": "SIGNED",
+  "frozenRev": 102,
+  "freezeDate": "2026-11-23",
+  "rows": {
+    "A01": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "1bec815b51d7c32bb1458c7409da258137ad4f729e0faa619bcf812e3623b464",
+          "citedSha": "1bec815b51d7c32b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A02": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1_R_CONFIGSYNC_ADDENDUM_2.md",
+          "sha256": "3aa85d7fcea42886f8d2fcbe6fe9d376fe434c848f2503ebfb03a7896513c65d",
+          "citedSha": "3aa85d7fcea42886"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A03": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "1bec815b51d7c32bb1458c7409da258137ad4f729e0faa619bcf812e3623b464",
+          "citedSha": "1bec815b51d7c32b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A04": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "1bec815b51d7c32bb1458c7409da258137ad4f729e0faa619bcf812e3623b464",
+          "citedSha": "1bec815b51d7c32b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A05": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "1bec815b51d7c32bb1458c7409da258137ad4f729e0faa619bcf812e3623b464",
+          "citedSha": "1bec815b51d7c32b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A06": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_ADDENDUM_1_K2_V1.draft.md",
+          "sha256": "f61dbccc0619b0fe7a3bb87df1b3368b3f29a3db42c6d5dd593ea4836c1227c7",
+          "citedSha": "f61dbccc0619b0fe"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A07": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_ADDENDUM_1_K2_V1.draft.md",
+          "sha256": "f61dbccc0619b0fe7a3bb87df1b3368b3f29a3db42c6d5dd593ea4836c1227c7",
+          "citedSha": "f61dbccc0619b0fe"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A08": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "A09": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_ADDENDUM_2_K2_V1.draft.md",
+          "sha256": "52eabeb9e86073d993e2b7c8a74d99b23247b4640251b7d62d6fcbcf73ead27c",
+          "citedSha": "52eabeb9e86073d9"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A10": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_ADDENDUM_2_K2_V1.draft.md",
+          "sha256": "52eabeb9e86073d993e2b7c8a74d99b23247b4640251b7d62d6fcbcf73ead27c",
+          "citedSha": "52eabeb9e86073d9"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A11": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_ADDENDUM_2_K2_V1.draft.md",
+          "sha256": "52eabeb9e86073d993e2b7c8a74d99b23247b4640251b7d62d6fcbcf73ead27c",
+          "citedSha": "52eabeb9e86073d9"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A12": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1_R_CONFIGSYNC_ADDENDUM_2.md",
+          "sha256": "3aa85d7fcea42886f8d2fcbe6fe9d376fe434c848f2503ebfb03a7896513c65d",
+          "citedSha": "3aa85d7fcea42886"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A13": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_0_FREEZE_1.md",
+          "sha256": "aa5321e47a0fe8cce313fa6c53391cd8e05136fa3a48af0d185c43aef23f7251",
+          "citedSha": "aa5321e47a0fe8cc"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A14": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_1_K2_V1.draft.md",
+          "sha256": "ca7763cf63a96baed3ffa60bc64c730902449773897dc45159f1f96586285efa",
+          "citedSha": "ca7763cf63a96bae"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A15": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_1_K2_V1.draft.md",
+          "sha256": "ca7763cf63a96baed3ffa60bc64c730902449773897dc45159f1f96586285efa",
+          "citedSha": "ca7763cf63a96bae"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A16": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-11-09T23:17:51+08:00",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_1_2_3_K2_FREEZE_1.md",
+          "sha256": "3e9cfd2c7bda7989bb5e099a5546d9eae0638ca0485277e1eecfbd413b7bd85c",
+          "citedSha": "3e9cfd2c7bda7989"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A17": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_1_K2_V1.draft.md",
+          "sha256": "ca7763cf63a96baed3ffa60bc64c730902449773897dc45159f1f96586285efa",
+          "citedSha": "ca7763cf63a96bae"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A18": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-PVS-2",
+        "CN-PVS-4"
+      ],
+      "result_ids": [
+        "ASV-CN-PVS-2-1cbfe175f3ec",
+        "ASV-CN-PVS-4-1cbfe175f3ec"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_2_K2_V1.draft.md",
+          "sha256": "47802cb56e63528d7465a5006b5b6d7126ab1e6ecbd1ebbf7e1bcd818fd53f51",
+          "citedSha": "47802cb56e63528d"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A19": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-29",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1_R_CONFIGSYNC_ADDENDUM_2.md",
+          "sha256": "3aa85d7fcea42886f8d2fcbe6fe9d376fe434c848f2503ebfb03a7896513c65d",
+          "citedSha": "3aa85d7fcea42886"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A20": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_3_K2_V1.draft.md",
+          "sha256": "c2a18bd90248c45b3b3fa9a9ced91b2563a1b963e64c2b52662bb46db535fc5f",
+          "citedSha": "c2a18bd90248c45b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A21": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-PVS-2",
+        "CN-PVS-4"
+      ],
+      "result_ids": [
+        "ASV-CN-PVS-2-1cbfe175f3ec",
+        "ASV-CN-PVS-4-1cbfe175f3ec"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_4_K2_V1.draft.md",
+          "sha256": "1a78c5322d578fd96331c44369ec78c955c9b0d7e69a236ce8d601a41c7373e0",
+          "citedSha": "1a78c5322d578fd9"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A22": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_5_K2_V1.draft.md",
+          "sha256": "d380635b4509056f2a17fa59541a073b38af6b509331f362e740e56d59c6c378",
+          "citedSha": "d380635b4509056f"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A23": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_FACTOR_PANEL_FIRST_BATCH_K2_V1.md",
+          "sha256": "ba9bd10624ca1b06d4a514016c33193736f16a4f08ea1c468b8320fc52528ad2",
+          "citedSha": "ba9bd10624ca1b06"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A24": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1_R_CONFIGSYNC_ADDENDUM_2.md",
+          "sha256": "3aa85d7fcea42886f8d2fcbe6fe9d376fe434c848f2503ebfb03a7896513c65d",
+          "citedSha": "3aa85d7fcea42886"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A25": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED"
+    },
+    "A26": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_V6_QRP_ONBOARDING_FREEZE_1_R_CONFIGSYNC_ADDENDUM_2.md",
+          "sha256": "3aa85d7fcea42886f8d2fcbe6fe9d376fe434c848f2503ebfb03a7896513c65d",
+          "citedSha": "3aa85d7fcea42886"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A27": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-R-ETF-1"
+      ],
+      "result_ids": [
+        "ASV-CN-R-ETF-1-6eda510cd7dd"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "SEGMENT_ROW"
+      ],
+      "tStart": {
+        "value": "2026-11-09",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_STRATEGY_SPLIT_V1_FREEZE_1.md",
+          "sha256": "6a8087e61d78a3392b4405b6808ae7b2f47e0c271bcc0a05b79f874a798cf88c",
+          "citedSha": "6a8087e61d78a339"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A28": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "tStart": {
+        "value": "2026-09-29",
+        "registryStatus": "RESERVED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2028-06-30",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "ASHARE_STRATEGY_SPLIT_V1_FREEZE_1.md",
+          "sha256": "6a8087e61d78a3392b4405b6808ae7b2f47e0c271bcc0a05b79f874a798cf88c",
+          "citedSha": "6a8087e61d78a339"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U01": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q0-2604282b935f85d3"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q0F_ENGINE_ALIGNMENT_K2_V1.md",
+          "sha256": "4048ff11a2a03434909fae0e81fe6bc7532e4fb6b332b74f612304dbfdbbdf19",
+          "citedSha": "4048ff11"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U02": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q1-52d8296ffb10626b"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q1_T3_DEFERRED_TIME_STOP_K2_V1.md",
+          "sha256": "84c96c2843b196046ec17045b20e4dcaf02e0117e8291243a23b3be51990bb02",
+          "citedSha": "84c96c28"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U03": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q2-02796a4366aa0263"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q2_SIGNAL_VS_LEVERAGE_K2_V1.md",
+          "sha256": "660237c8823a5961c70ca78c8685343adb34ff2b35f192146d630a508f45ff6a",
+          "citedSha": "660237c8"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U04": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q3-0892bfe4891c0a37"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q3_SELECTION_K2_V1.md",
+          "sha256": "56d16406d3c116e2dfc8e8c95ece1535697c00e2e02df4f90e651091c92cfa13",
+          "citedSha": "56d16406"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U05": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q4-b6873221019ec167"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q4_COOLDOWN_K2_V1.md",
+          "sha256": "262f4b9790532f647a569a049fb5ad79c66fea0a3006354d01d7123d11c3566c",
+          "citedSha": "262f4b97"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U06": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q5-c91993f5b8206271"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_Q5_T3_ON_A25_COMBINATION_K2_V1.md",
+          "sha256": "30d743264e2e93257e16384e0b2432d8688ed591521a85cd76cad7a0c423f457",
+          "citedSha": "30d74326"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U07": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-08T13:30:00.000Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      }
+    },
+    "U17": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "GAP-0178322ebaf779ca"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_R2_K2_FREEZE_1.md",
+          "sha256": "5501741d93de625685fda2013deb560c71227c5100c7d8da50647ea351bc46ba",
+          "citedSha": "5501741d93de6256"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U18": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_M2_R2_K2_FREEZE_1.md",
+          "sha256": "5501741d93de625685fda2013deb560c71227c5100c7d8da50647ea351bc46ba",
+          "citedSha": "5501741d93de6256"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U20": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q6-0510c7da07196bb2"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "SEGMENT_ROW"
+      ],
+      "tStart": {
+        "value": "2026-11-04T15:04:14.929Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_ROUND2_ITEMS_1_4_K2_FREEZE_1.md",
+          "sha256": "9a072b0368ddb3a54fcdea708490ba1d6ae11e3114b23a7d79d3e4d61c7e4dc7",
+          "citedSha": "9a072b0368ddb3a5"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U08": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q0-c5b6fc7e1e29fff9"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_CORE_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "3c7fa425cfda4b732461d1173631c2ef5c55f8ba926e1ce1ad940ab1538b4d90",
+          "citedSha": "3c7fa425cfda4b73"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U21": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "UC-N1"
+      ],
+      "result_ids": [
+        "OSV-UC-N1-0fe7c5976ece"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_CORE_N1_IDLE_CASH_K2_FREEZE_1.md",
+          "sha256": "c8ca974df19139c6284859aa64d381ad6f60dea437104a57d68a6b5611934dc0",
+          "citedSha": "c8ca974df19139c6"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U22": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "UC-RUE1-SPY",
+        "UC-RUE1-QQQ",
+        "US5-RUE1-VOO",
+        "US5-RUE1-SPMO"
+      ],
+      "result_ids": [
+        "OSV-UC-RUE1-SPY-406a061b1c18",
+        "OSV-UC-RUE1-QQQ-406a061b1c18",
+        "OSV-US5-RUE1-VOO-406a061b1c18",
+        "OSV-US5-RUE1-SPMO-406a061b1c18"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R_US_ETF_1_K2_V1_FREEZE_RECORD.md",
+          "sha256": "95b0408fe062e775f572c2f97305d2cd15a1ceb3fe7c737f206303bd3f9a7b6e",
+          "citedSha": "95b0408fe062e775"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U09": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-08T21:20:00.326Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      }
+    },
+    "U10": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [
+        "UC-ROLE-VOO"
+      ],
+      "result_ids": [
+        "OSV-UC-ROLE-VOO-3ec623e26cef"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-11-04T07:50:27.660Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_CORE_ROLE_VS_VOO_K2_FREEZE_1.md",
+          "sha256": "c95abd46ebd0cd2775961b4a019c364fe2e70eafc9bb3c2d1e00c25c789606f7",
+          "citedSha": "c95abd46ebd0cd27"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U11": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "RESEARCH_DRAFTS_20261027_FREEZE_1.md",
+          "sha256": "6143eb609b643068c9b7365cb84a96bda8e2fd970bb9520bfcc8158e43c23652",
+          "citedSha": "6143eb609b643068"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U12": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "RESEARCH_DRAFTS_20261027_FREEZE_1.md",
+          "sha256": "6143eb609b643068c9b7365cb84a96bda8e2fd970bb9520bfcc8158e43c23652",
+          "citedSha": "6143eb609b643068"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U13": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "RESEARCH_DRAFTS_20261027_FREEZE_1.md",
+          "sha256": "6143eb609b643068c9b7365cb84a96bda8e2fd970bb9520bfcc8158e43c23652",
+          "citedSha": "6143eb609b643068"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U14": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "KELLY_K2_ADDENDUM_1_OVERLAY_FREEZE_1.md",
+          "sha256": "d31967fdf535f67b6b4a5e30e1091fc51394fff0d92391d54351ebd83fb96cc4",
+          "citedSha": "d31967fdf535f67b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U15": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "OVERSEAS_BUCKET_RULE_1B_R1B_1_K2_FREEZE_1.md",
+          "sha256": "4d2c2a98fb9b10efb30eff470443c490bb911623f728f437e7f0f513a332015b",
+          "citedSha": "4d2c2a98fb9b10ef"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "U19": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "U16": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "C01": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q0-bd83dd6ec1754dbc"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_QRP_ONBOARDING_FREEZE_1.md",
+          "sha256": "5c60426ed21bb76dac95b1993714aa884f310a2d14ec65241fe304b5d2751fe3",
+          "citedSha": "5c60426ed21bb76d"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C02": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [
+        "R1-c679d4c92c2d67a1"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW",
+        "TEXT_RESULT_ID"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-27T16:45:06+08:00",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2027-04-30",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_M2_R1_K2_FREEZE_1.md",
+          "sha256": "28a3f559b7f41ba093a34ae263e7ae3f8b1cdf425fb5d552bece1b0b6dab0d08",
+          "citedSha": "28a3f559b7f41ba0"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C03": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "Q0-e80c42523b30f768"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_QRP_ONBOARDING_FREEZE_3.md",
+          "sha256": "59ebd6eb60c68d93f3d2f57bfd8fb543357a7dc4f238e6f3c002b701b99e2714",
+          "citedSha": "59ebd6eb60c68d93"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C04": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [
+        "R1-229940c24a2246bc"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW",
+        "TEXT_RESULT_ID"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-27T09:27:03.038Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2027-04-30",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_QRP_ONBOARDING_FREEZE_3.md",
+          "sha256": "59ebd6eb60c68d93f3d2f57bfd8fb543357a7dc4f238e6f3c002b701b99e2714",
+          "citedSha": "59ebd6eb60c68d93"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C05": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-29T08:01:27.203Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2027-04-30",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_M2_R1_K2_FREEZE_1.md",
+          "sha256": "28a3f559b7f41ba093a34ae263e7ae3f8b1cdf425fb5d552bece1b0b6dab0d08",
+          "citedSha": "28a3f559b7f41ba0"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C06": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-07T04:05:00.000Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      }
+    },
+    "C07": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "C08": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "C09": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-02",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2030-09-30"
+    },
+    "C10": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [
+        "SRR-CARRY-b8e0dcb2a5b26d37"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CARRY_V2_QRP_ONBOARDING_K2_FREEZE_1.md",
+          "sha256": "0cc9660fab51b7f27e240607c2296cd64ce2c26bd561ec9b172536be54bea25e",
+          "citedSha": "0cc9660fab51b7f2"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C11": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-Q4",
+        "QS-Q4"
+      ],
+      "result_ids": [
+        "OSV-C17-Q4-baa60ba86c44",
+        "OSV-QS-Q4-baa60ba86c44"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_C17_QS_RISK_Q4_K2_FREEZE_1.md",
+          "sha256": "759e35fb5f0f52d5a55ac98efba0ebf4df9efd8c0ba33f689ed1ff315aca9e1a",
+          "citedSha": "759e35fb5f0f52d5"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C12": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "MISSING",
+        "value": null,
+        "reason": "SOURCE_FILE_ABSENT",
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C13": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-N4"
+      ],
+      "result_ids": [
+        "OSV-C17-N4-83fda6e7d4d9"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "SEGMENT_ROW"
+      ],
+      "tStart": {
+        "value": "2026-11-04T06:02:00.171Z",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "C17_N4_FEE_SLIPPAGE_K2_FREEZE_1.md",
+          "sha256": "ecca50d0a65d7ea24069d5ef38e4ddc769286b09e3094ac60060e1d93a823b99",
+          "citedSha": "ecca50d0a65d7ea2"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C14": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "C17_N6_OUT_OF_MARKET_K2_FREEZE_1.md",
+          "sha256": "7dc84e563e815cf43b54134499694c38bf4fb8c12bb043e782b8c8f02a044cb5",
+          "citedSha": "7dc84e563e815cf4"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C15": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-N7",
+        "QS-N7"
+      ],
+      "result_ids": [
+        "OSV-C17-N7-469a0d86e441",
+        "OSV-QS-N7-469a0d86e441"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "CRYPTO_N7_TRADE_FREQUENCY_K2_FREEZE_1.md",
+          "sha256": "0c10d255779369e1e592615f8a391a56350736287cf6d0e96a9a85a26073e258",
+          "citedSha": "0c10d255779369e1"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C16": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-N8"
+      ],
+      "result_ids": [
+        "OSV-C17-N8-7aacf521398d"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "C17_N8_NON_MAIN_K2_FREEZE_1.md",
+          "sha256": "f3b1477c78ea4c1f1a32f8fc779fb497c119208f734e381c11d9719f40c799cc",
+          "citedSha": "f3b1477c78ea4c1f"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X01": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "REPLAY_CORE_CONTRACT_V1_FREEZE_1.md",
+          "sha256": "68d68f2794aaba80dbe7800f48e0c0642ec5c72f7f8ad909e76caa89a05e9504",
+          "citedSha": "68d68f2794aaba80"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X02": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "X03a": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-10-28",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1_NOTE_2.md",
+          "sha256": "b61b051f2b93abe72882f89bb88f4bde503aafe4fa680c6dc1547e5f4607f154",
+          "citedSha": "b61b051f2b93abe7"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X03b": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [
+        "SEGMENT_ROW"
+      ],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-11-02",
+        "registryStatus": "STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1_NOTE_2.md",
+          "sha256": "b61b051f2b93abe72882f89bb88f4bde503aafe4fa680c6dc1547e5f4607f154",
+          "citedSha": "b61b051f2b93abe7"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X04": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "PVS_4_5_K2_FREEZE_1.md",
+          "sha256": "2370748b9d5ec472340312a6625dc6545c6021cd935dfbdb13b005ff373a2884",
+          "citedSha": "2370748b9d5ec472"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X05": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-X05",
+        "C17-X05"
+      ],
+      "result_ids": [
+        "OSV-US5-X05-150d136e71c1",
+        "OSV-C17-X05-150d136e71c1"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "X05_TURN_SENSITIVITY_K2_V1_FREEZE_1.md",
+          "sha256": "923b7879d465d77f1d48ef2ce28493e0a903db69c3b87ad0fc170563006e9cc3",
+          "citedSha": "923b7879d465d77f"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X06": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-X06"
+      ],
+      "result_ids": [
+        "OSV-US5-X06-97677edb6542"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_ROUND2_ITEMS_1_4_K2_FREEZE_1.md",
+          "sha256": "9a072b0368ddb3a54fcdea708490ba1d6ae11e3114b23a7d79d3e4d61c7e4dc7",
+          "citedSha": "9a072b0368ddb3a5"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X07a": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-X07A"
+      ],
+      "result_ids": [
+        "ASV-CN-X07A-b2159735024b"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1_NOTE_2.md",
+          "sha256": "b61b051f2b93abe72882f89bb88f4bde503aafe4fa680c6dc1547e5f4607f154",
+          "citedSha": "b61b051f2b93abe7"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X07b": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-R-STK-1-D4",
+        "CN-X07B"
+      ],
+      "result_ids": [
+        "ASV-CN-R-STK-1-D4-63e91f82312c",
+        "ASV-CN-X07B-4c84761fc7f9"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1_NOTE_2.md",
+          "sha256": "b61b051f2b93abe72882f89bb88f4bde503aafe4fa680c6dc1547e5f4607f154",
+          "citedSha": "b61b051f2b93abe7"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X07c": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-X07C",
+        "C17-X07C"
+      ],
+      "result_ids": [
+        "OSV-US5-X07C-36bd6f25f14b",
+        "OSV-C17-X07C-36bd6f25f14b"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1_NOTE_2.md",
+          "sha256": "b61b051f2b93abe72882f89bb88f4bde503aafe4fa680c6dc1547e5f4607f154",
+          "citedSha": "b61b051f2b93abe7"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X08": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "UC-X08"
+      ],
+      "result_ids": [
+        "OSV-UC-X08-14e8f567c623"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ]
+    },
+    "X09": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "MISSING",
+        "value": null,
+        "reason": "SOURCE_FILE_ABSENT",
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X10": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "X11": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-N3"
+      ],
+      "result_ids": [
+        "OSV-US5-N3-c9b473398ef6"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "OVERSEAS_BUCKET_N3_M1_FEASIBILITY_K2_FREEZE_1.md",
+          "sha256": "39758f3368230a96de6d7838fdf847819afb2c7e1162b511762e5c82790232ba",
+          "citedSha": "39758f3368230a96"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "X12": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-N5"
+      ],
+      "result_ids": [
+        "OSV-US5-N5-9416bc71c2b8"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_N5_MCAP_FRONTIER_K2_FREEZE_1.md",
+          "sha256": "f53314982c3d718c3dc8ae5eddb308d886fdd92737190360bbfa10ec2c865a36",
+          "citedSha": "f53314982c3d718c"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "DIAG-DIV-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "D4": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-R-STK-1-D4",
+        "CN-X07B"
+      ],
+      "result_ids": [
+        "ASV-CN-R-STK-1-D4-63e91f82312c",
+        "ASV-CN-X07B-4c84761fc7f9"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "D8": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-D8",
+        "QS-D8"
+      ],
+      "result_ids": [
+        "OSV-C17-D8-76619654f281",
+        "OSV-QS-D8-76619654f281"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "D5": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-D5-V1",
+        "US5-D5-V2"
+      ],
+      "result_ids": [
+        "OSV-US5-D5-V1-10230fd6bf58",
+        "OSV-US5-D5-V2-a3545bb31815"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "D2": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "D3": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1.md",
+          "sha256": "a5437476179bb39eb64e3e072202c39ae33255b4eb2cbe84789f400aea92cd13",
+          "citedSha": "a5437476179bb39e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-ETF-2": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-R-ETF-2-510300",
+        "CN-R-ETF-2-510500",
+        "CN-R-ETF-2-588000",
+        "CN-R-ETF-2-159967",
+        "CN-R-ETF-2-510880"
+      ],
+      "result_ids": [
+        "ASV-CN-R-ETF-2-510300-d45595910e42",
+        "ASV-CN-R-ETF-2-510500-d45595910e42",
+        "ASV-CN-R-ETF-2-588000-d45595910e42",
+        "ASV-CN-R-ETF-2-159967-d45595910e42",
+        "ASV-CN-R-ETF-2-510880-d45595910e42"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ]
+    },
+    "R6": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R6_DIRECTION_SCORE_SYMMETRY_K2_V1_FREEZE_1.md",
+          "sha256": "e36e63fca2de3ede82f39ca9bf2f42d57b1dd75024ffef0081104c7584f717cf",
+          "citedSha": "e36e63fca2de3ede"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R7": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R7_C17_EXITS_HOLDING_K2_V1_FREEZE_1.md",
+          "sha256": "6330339ecb85ff0383e1eafa4730c4cbbf5b37b30ab0f8ce42e464048186966e",
+          "citedSha": "6330339ecb85ff03"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "W45-4": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "RLC_US_2026W45_4_US_CORE_ROLE_K2_V1_FREEZE_1.md",
+          "sha256": "b3099ccca25545643afd2b851dd6084e3c42002204f1cdbd241ce240378ea801",
+          "citedSha": "b3099ccca2554564"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "ABL-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "tStart": {
+        "value": "NOT_STARTED",
+        "registryStatus": "NOT_STARTED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_RULE_STACK_ABLATION_K2_V1_FREEZE_1.md",
+          "sha256": "71973e61f2dbc22e2bba4f46ca4bb9b2bac420d3de2a3d93a5d624f94eff4518",
+          "citedSha": "71973e61f2dbc22e"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "BAR-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "US_V5_SIGNAL_BAR_30M_VS_1H_K2_V1_FREEZE_1.md",
+          "sha256": "fd1bc7b1a6a6dd7bd922902433d2d62caf79812f530895897cbee50b1daae267",
+          "citedSha": "fd1bc7b1a6a6dd7b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "S3-PH-1": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "S3_PH_1_K2_V1_FREEZE_1_NOTE_1.md",
+          "sha256": "818123d5b8ab4fc5d8ebbe58d143e72be0c7852f6a894cf01164696e41411e40",
+          "citedSha": "818123d5"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-Q6-S8": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R_Q6_S8_US_V5_U23_OFF_ON_S8_K2_V1_FREEZE_1.md",
+          "sha256": "5be6f77fb5897733f52b187388566d029d826c8907b60a61206576332360f2db",
+          "citedSha": "5be6f77fb5897733f52b187388566d029d826c8907b60a61206576332360f2db"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "KELLY-WFO": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-KWFO",
+        "UC-KWFO",
+        "C17-KWFO",
+        "QS-KWFO",
+        "US5-KWFO-BUCKET",
+        "C17-KWFO-PAIR",
+        "QS-KWFO-PAIR"
+      ],
+      "result_ids": [
+        "OSV-US5-KWFO-e51343a3f61a",
+        "OSV-UC-KWFO-e51343a3f61a",
+        "OSV-C17-KWFO-e51343a3f61a",
+        "OSV-QS-KWFO-e51343a3f61a",
+        "OSV-US5-KWFO-BUCKET-e51343a3f61a",
+        "OSV-C17-KWFO-PAIR-e51343a3f61a",
+        "OSV-QS-KWFO-PAIR-e51343a3f61a"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "KELLY_M_WFO_K2_V1_FREEZE_1.md",
+          "sha256": "57be54786f5338601621b51ef923e079319f08c6650e510bc42a27b4116a21f8",
+          "citedSha": "57be54786f5338601621b51ef923e079319f08c6650e510bc42a27b4116a21f8"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "A-V6-R1-C3-FWD": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "tStart": {
+        "value": "2026-09-29",
+        "registryStatus": "RESERVED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2035-01-31",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "A_V6_R1_C3_FWD_K2_V1_FREEZE_1.md",
+          "sha256": "54e6e5a8a6db3eb61ff65118299e1b91468aa4d757e671f14029e2c410bf10e2",
+          "citedSha": "54e6e5a8a6db3eb6"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "SECTOR-ETF-LEFT-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-SECTOR-ETF-LEFT-1"
+      ],
+      "result_ids": [
+        "ASV-CN-SECTOR-ETF-LEFT-1-77067969408f"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL",
+        "TEXT_RESULT_ID"
+      ],
+      "tStart": {
+        "value": "2026-09-29",
+        "registryStatus": "RESERVED",
+        "generatedAt": "2026-11-14T23:56:51+08:00"
+      },
+      "nextCheck": "2027-12-31",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "SECTOR_ETF_LEFT_1_K2_V1.draft.md",
+          "sha256": "34864588774647c909d59baae185748915c708cf235b2f8eebc1ca5bcd4e8aa5",
+          "citedSha": "34864588774647c909d59baae185748915c708cf235b2f8eebc1ca5bcd4e8aa5"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "KELLY-M-S8": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "US5-KMS8",
+        "US5-KMS8-BUCKET"
+      ],
+      "result_ids": [
+        "OSV-US5-KMS8-405508d8a58c",
+        "OSV-US5-KMS8-BUCKET-405508d8a58c"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "KELLY_M_S8_REFIT_K2_V1.draft.md",
+          "sha256": "aa9c1a523fee6395221ae706ab8fe567d52a0b81de875bb6a11b0f2334dc7e50",
+          "citedSha": "aa9c1a523fee6395221ae706ab8fe567d52a0b81de875bb6a11b0f2334dc7e50"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R8-ASHARE": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R8_X04_KLINE_CHAN_ASHARE_K2_V1.draft.md",
+          "sha256": "299473b0bfc3ed15c6075459b96f57b257afdefbc69bf64a6b89c660fd8b4f1c",
+          "citedSha": "299473b0bfc3ed15c6075459b96f57b257afdefbc69bf64a6b89c660fd8b4f1c"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "C17-NMSEL": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "C17-NMSEL"
+      ],
+      "result_ids": [
+        "OSV-C17-NMSEL-e4d311f3d7af"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "REGISTER_SEAL"
+      ],
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "C17_NM_SELECTION_K2_V1.draft.md",
+          "sha256": "83e9c2f1c8c492ee5ec75f0fa36573764cb71a62c1c3b357b00801b42e0474c3",
+          "citedSha": "83e9c2f1c8c492ee5ec75f0fa36573764cb71a62c1c3b357b00801b42e0474c3"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-XM-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [
+        "CN-RXM1-M",
+        "CN-RXM1-B"
+      ],
+      "result_ids": [
+        "ASV-CN-RXM1-M-1b277f278a28",
+        "ASV-CN-RXM1-B-1b277f278a28"
+      ],
+      "study_refs": [],
+      "evidence": [
+        "TEXT_RESULT_ID"
+      ],
+      "k2State": {
+        "state": "CONFLICT",
+        "value": null,
+        "reason": "CITED_SHA_DIFFERS",
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-US-ENTRY-TOUCH-1": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R_US_ENTRY_TOUCH_1_K2_V1.frozen.b40f8555.md",
+          "sha256": "b40f8555101db1b07b241bd0695e2c03c27f9cddbcf1437b46b0ac267dea4cfe",
+          "citedSha": "b40f8555101db1b07b241bd0695e2c03c27f9cddbcf1437b46b0ac267dea4cfe"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "DIAG-XM-1": {
+      "rowClass": "FROZEN_CLOSED",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": []
+    },
+    "RF1116-CN_A": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "RF1116_GMINE_THRESHOLDS_FREEZE_1.md",
+          "sha256": "8a36e15b995b34603fd977547fdd16fbd70717c4d541dfa2c0a669b53c30a5f4",
+          "citedSha": "8a36e15b995b34603fd977547fdd16fbd70717c4d541dfa2c0a669b53c30a5f4"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-STK-MAINLINE-VALUE-ORDER": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "K2_MAINLINE_BEFORE_VALUE_V1.draft-r2.md",
+          "sha256": "2b5c18253b6a99bb262161c864b4177dff0d770c0fed52be1502d449f6a9589b",
+          "citedSha": "2b5c18253b6a99bb262161c864b4177dff0d770c0fed52be1502d449f6a9589b"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    },
+    "R-IDX-V8-PENDULUM-GRID": {
+      "rowClass": "FROZEN_OPEN",
+      "entry_ids": [],
+      "result_ids": [],
+      "study_refs": [],
+      "evidence": [],
+      "expected_sources": "NONE_DECLARED",
+      "k2State": {
+        "state": "OK",
+        "value": {
+          "verification": "MATCH",
+          "page": "R_IDX_V8_PENDULUM_GRID_K2_V1.draft.md",
+          "sha256": "52e7f095493d4d07cf581e7e175fd124d6415a5b1a89385c9bbe2364917faa05",
+          "citedSha": "52e7f095493d4d07cf581e7e175fd124d6415a5b1a89385c9bbe2364917faa05"
+        },
+        "reason": null,
+        "src": "FREEZE_TOOL"
+      }
+    }
+  }
+}
