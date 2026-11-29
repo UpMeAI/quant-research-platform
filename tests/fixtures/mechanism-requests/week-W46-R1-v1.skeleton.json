@@ -1,0 +1,124 @@
+{
+  "contract": "REVIEW_LOOP_WEEK_V1",
+  "schemaVersion": 1,
+  "weekId": "2026-W46",
+  "revision": 1,
+  "routes": "REVIEW_LOOP_DEFAULT_ROUTES@v2",
+  "hash": "7e852ba556d55fe7418d2b2c248276b703b7a4a72884a2f083bf31751f7f1894",
+  "findings": [
+    {
+      "findingId": "RLF-2026W46-1",
+      "triggerId": "F08",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W46-2",
+      "triggerId": "F08",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W46-3",
+      "triggerId": "F12",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W46-4",
+      "triggerId": "F21",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W46-5",
+      "triggerId": "F01",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W46-6",
+      "triggerId": "F01",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-7",
+      "triggerId": "F03",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-8",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-9",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-10",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-11",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W46-12",
+      "triggerId": "F16",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W46-13",
+      "triggerId": "F17",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W46-14",
+      "triggerId": "F01",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W46-15",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W46-16",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W46-17",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    },
+    {
+      "findingId": "RLF-2026W46-18",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    },
+    {
+      "findingId": "RLF-2026W46-19",
+      "triggerId": "F22",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    }
+  ]
+}

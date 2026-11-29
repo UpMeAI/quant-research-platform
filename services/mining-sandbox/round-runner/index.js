@@ -132,25 +132,32 @@ const writeJson = (file, o) => fs.writeFileSync(file, `${JSON.stringify(o, null,
 /** 大模型配置（可被测试覆盖：开轮之后配置变了的反例）。 */
 let llmConfigBytes = null;
 const loadLlmConfig = () => llmMod.loadConfig(llmConfigBytes ? { bytes: llmConfigBytes } : {});
-const llmBlock = ({ config: c, sha256: h, path: p }) => ({ config_path: p, config_sha256: h, provider: c.model.provider, served_version: c.model.served_version, release_date: c.model.release_date,
-  tokens_per_round: c.limits.tokens_per_round, calls_per_round: c.limits.calls_per_round, formulas_per_call: c.batch.formulas_per_call, max_tokens: c.request.max_tokens });
+const llmBlock = ({ config: c, sha256: h, path: p }, mechanismSource = undefined) => ({ config_path: p, config_sha256: h, provider: c.model.provider, served_version: c.model.served_version, release_date: c.model.release_date,
+  tokens_per_round: c.limits.tokens_per_round, calls_per_round: c.limits.calls_per_round, formulas_per_call: c.batch.formulas_per_call, max_tokens: c.request.max_tokens,
+  ...(mechanismSource ? { mechanism_source: mechanismSource } : {}) });
 /** 登记表里配置点名的机制（只读 mechanisms[]，不读 entries[] 的封存结论）。 */
-const llmMechanisms = (config) => llmMod.mechanismsFor(JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'research_mechanism_register.v1.json'), 'utf8')), config.prompt.mechanisms);
+const llmMechanisms = (config, round = null) => {
+  const register = JSON.parse(fs.readFileSync(path.join(REPO, 'config', 'research_mechanism_register.v1.json'), 'utf8'));
+  // F3: a round opened after the register-backed request set froze its ids in the manifest (generator.llm.mechanism_source); every earlier round has no such block and keeps the config's ids
+  const src = round && round.generator && round.generator.llm ? round.generator.llm.mechanism_source : undefined;
+  return llmMod.mechanismsFor(register, src ? { ...config.prompt.mechanisms, ids: src.ids } : config.prompt.mechanisms);
+};
 
 /** 第 1 步：开轮。大模型轮的模型、知识截止日（= 发布日）和上限只来自配置；调用方给了别的 → MINE_RUNNER_LLM_MODEL_NOT_PINNED。 */
 function requestRound({ generator, cap = rounds.LIMITS.candidates_per_round, openedAt = null, coverageFloor = COVERAGE_FLOOR } = {}) {
   generators.assertGeneratorEnabled(generator);
   const isLlm = generator.mode === 'AI_MINED_LLM';
-  let L = null;
+  let L = null; let mechanismSource = null;
   if (isLlm) {
     L = loadLlmConfig();
+    mechanismSource = require('../../mining-rounds/mechanism-requests').resolveMechanismSet({ config: L.config }).source; // F3: the register-backed request set, or the explicit fallback
     need(generator.model === undefined || generator.model === L.config.model.api_model, 'LLM_MODEL_NOT_PINNED', `model:${generator.model}`);
     need(generator.model_knowledge_cutoff === undefined || generator.model_knowledge_cutoff === L.config.model.cutoff_used, 'LLM_MODEL_NOT_PINNED', `cutoff:${generator.model_knowledge_cutoff}`);
   } else need(Number.isInteger(generator.gp_seed), 'GP_SEED_REQUIRED');
   const f = loadFrozenSpace();
   return rounds.openRound({
     market: MARKET, space: { space_ref: f.space.space_ref, sha256: f.space.sha256, freeze: f.freeze }, holding_periods: [...f.space.holding_periods],
-    generator: isLlm ? { mode: 'AI_MINED_LLM', model: L.config.model.api_model, model_knowledge_cutoff: L.config.model.cutoff_used, llm: llmBlock(L) } : { mode: 'AI_MINED_GP', gp_seed: generator.gp_seed },
+    generator: isLlm ? { mode: 'AI_MINED_LLM', model: L.config.model.api_model, model_knowledge_cutoff: L.config.model.cutoff_used, llm: llmBlock(L, mechanismSource) } : { mode: 'AI_MINED_GP', gp_seed: generator.gp_seed },
     // 不给留出段窗口：登记表按开轮月份（北京时间）选段（2026-11 及以前 R1，2026-12 起 R2；mining-rounds/holdout-segments.js），选不到可用的段就不开轮
     cap, openedAt: openedAt || undefined,
     data_checks: { coverage_floor: { min_names_per_day: coverageFloor.min_names_per_day, default: COVERAGE_FLOOR.min_names_per_day,
@@ -297,7 +304,7 @@ function generate({ roundId, sources, outDir, registeredBy, coverageFloor = COVE
   const f = loadFrozenSpace();
   need(r.space.sha256 === f.space.sha256, 'ROUND_SPACE_MISMATCH', r.space.sha256);
   const H = f.holdingPeriod;
-  const gen = isLlm ? generators.generatorFor(r.generator, { space: f.dslSpace, holdingPeriod: H, llm: { config: L.config, mechanisms: llmMechanisms(L.config) } })
+  const gen = isLlm ? generators.generatorFor(r.generator, { space: f.dslSpace, holdingPeriod: H, llm: { config: L.config, mechanisms: llmMechanisms(L.config, r) } })
     : (generatorOverride || generators.generatorFor(r.generator, { space: f.dslSpace, holdingPeriod: H }));
   const m = segs.SEGMENTS.MINING;
   const panel = prebuilt || adapter.buildPanel({ sources, space: f.space, segment: 'MINING', from: m.from, to: m.to });
@@ -1003,5 +1010,5 @@ function withGenerator(gen, cb) { const prior = generatorOverride; generatorOver
 module.exports = {
   MARKET, RUNNER_ID, FROZEN_INPUTS, COVERAGE_FLOOR, HOLDOUT_FLOOR, HOLDOUT_TABLES, RunnerError, CANARY, HOLDOUT_FIELD_FLOOR, start, loadFrozenSpace, checkCoverage, checkCanary, requestRound, sealHoldout, generate, select,
   priorSegmentReady, holdoutDirCheck, verifyHoldoutDir, loadFieldExclusions, FIELD_EXCLUSIONS_SCHEMA, scoreHoldout, rescore, noteResume, close, scoredAttempts, survivors, codeSha, LEGACY_LINEAR_RAW_V1_ROUNDS, neutralizationOf,
-  probeLlm, assertResumeGenerator, assertHoldoutRef, resolveSegment, accessLogFile, internals: { notBeforeOf, datasetLabelOf, anchorLabelOf, withGenerator, withFrozenInputs, withFault, withLlmConfig, attemptId },
+  probeLlm, assertResumeGenerator, assertHoldoutRef, resolveSegment, accessLogFile, internals: { llmMechanisms, notBeforeOf, datasetLabelOf, anchorLabelOf, withGenerator, withFrozenInputs, withFault, withLlmConfig, attemptId },
 };

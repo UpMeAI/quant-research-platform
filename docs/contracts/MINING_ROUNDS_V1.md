@@ -97,6 +97,14 @@ Statuses run `OPEN` → `CAP_REACHED` → `SCORING` (holdout opened; no more can
 - **Resume** of a round whose validation-fold selection is recorded is refused before any probe (`MINE_RUNNER_GENERATION_CLOSED`).
 - **Generator view** is unchanged: the prompt is built from it and nothing else.
 
+## Mechanism ids from review findings (RULING_LOOP_1130 F3, 2026-11-30)
+
+- **Producer.** The portfolio-desk weekly compile (schemaVersion 2 week, `mechanismRequests[]`, `MECHANISM_REQUEST_V1`): facts only (register ids, evidence refs, reading names), no direction, no forecast. The importer is `services/mining-rounds/mechanism-requests.js`; the command is `round-runner/cli.js mechanism-requests --out DIR --week FILE`.
+- **Validation.** Every id of every row is checked against the register (`config/research_mechanism_register.v1.json`); an unknown id refuses the whole week by name (`MECH_REQ_UNKNOWN_MECHANISM_ID`), whatever the row's route. Rows routed to `F4` are recorded as `IGNORED`. A row routed to `MINING_SPACE` is accepted only for a CN finding, decision point `SELECT`, with every id a register SELECT mechanism listed in `config/mining_mechanism_expressibility.v1.json` (the CN_A frozen space's readings); US and crypto findings and ids the readings cannot express are refused by name. A schemaVersion 1 week has no rows (`NOT_APPLICABLE`).
+- **Ledger.** `MINING_MECHANISM_REQUEST_V1` rows in `research/mining_mechanism_requests.jsonl` (append-only; the same week bytes twice add nothing; a revised week replaces its earlier import for the pending set).
+- **Rounds.** A new LLM round freezes `generator.llm.mechanism_source` (an optional tenth key of the llm block): the union of the pending accepted rows' ids in register order (`IMPORTED_REQUESTS`, with the row hashes, which are then used), or, with none pending, the config's own `prompt.mechanisms.ids` and `FALLBACK_CONFIG_PROMPT_IDS` / `NO_IMPORTED_REQUESTS`. `generate` reads the ids from the manifest; a round recorded without the key (every round before F3) keeps reading the config. `config/mining_llm_generator.v1.json` is unchanged on purpose: a round's manifest pins its sha256.
+- **Unchanged.** The AI writes DSL formulas inside the sandbox only; the space is the frozen CN_A space; nothing is predicted.
+
 ## Coordinator ruling R1 (2026-11-17)
 
 Source: `RF1116_RULING_R1_20261117.md`, revision 5, sha256 `f904e0feb3dc8e96a6e5b80e0ecc790f3cdca309b47fb88972c803f50a689d44`. Revision 5 adds R1.12a (behaviour unchanged). Revision 4 (`705e2e6a…`) stated the intent of R1.5 and R1.6 (no new rule) and added R1.12. Revision 3 (`5f0d0328…`) corrected R1.7 and added R1.9–R1.11. Revisions 4, 3, 2 (`d80ce988…`) and 1 (`ce254328…`) are kept in the coordinator folder.

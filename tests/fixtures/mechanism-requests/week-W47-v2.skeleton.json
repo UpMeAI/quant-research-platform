@@ -1,0 +1,214 @@
+{
+  "contract": "REVIEW_LOOP_WEEK_V1",
+  "schemaVersion": 2,
+  "weekId": "2026-W47",
+  "revision": 0,
+  "routes": "REVIEW_LOOP_DEFAULT_ROUTES@v3",
+  "hash": "f9c29667b02d57d63ed22b4ff2b4c905b1a62c8a66ad90cf102f875f4f3140bd",
+  "findings": [
+    {
+      "findingId": "RLF-2026W47-1",
+      "triggerId": "F08",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W47-2",
+      "triggerId": "F08",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W47-3",
+      "triggerId": "F12",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W47-4",
+      "triggerId": "F12",
+      "market": "CN",
+      "ledgerId": "LEDGER_X_1"
+    },
+    {
+      "findingId": "RLF-2026W47-5",
+      "triggerId": "F01",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W47-6",
+      "triggerId": "F01",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-7",
+      "triggerId": "F03",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-8",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-9",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-10",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-11",
+      "triggerId": "F12",
+      "market": "US",
+      "ledgerId": "LEDGER_X_3"
+    },
+    {
+      "findingId": "RLF-2026W47-12",
+      "triggerId": "F16",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W47-13",
+      "triggerId": "F17",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W47-14",
+      "triggerId": "F22",
+      "market": "US",
+      "ledgerId": "LEDGER_X_2"
+    },
+    {
+      "findingId": "RLF-2026W47-15",
+      "triggerId": "F01",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W47-16",
+      "triggerId": "F07",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    },
+    {
+      "findingId": "RLF-2026W47-17",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W47-18",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_4"
+    },
+    {
+      "findingId": "RLF-2026W47-19",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    },
+    {
+      "findingId": "RLF-2026W47-20",
+      "triggerId": "F12",
+      "market": "CRYPTO",
+      "ledgerId": "LEDGER_X_5"
+    }
+  ],
+  "mechanismRequests": [
+    {
+      "requestSchema": "MECHANISM_REQUEST_V1",
+      "week": "2026-W47",
+      "ledgerId": "LEDGER_X_2",
+      "findingId": "RLF-2026W47-12",
+      "decisionPoint": "SIZE",
+      "registeredMechanismIds": [
+        "ACCT.EXPRESSION.LEVERAGE_CARRIER",
+        "RISK.REGIME.STATE_K"
+      ],
+      "evidenceRefs": [
+        {
+          "file": "desk-evidence/FILE_1.json",
+          "sha256": "0b774eebc90bfd7a0e0fdda8d1e6d17649d620a895c4a02f54eea067b8024da3",
+          "path": "$.windows.rolling60.roleBenchmark[0]"
+        }
+      ],
+      "readingsAvailable": [],
+      "routedTo": "F4",
+      "routeReason": "F4:DECISION_POINT_SIZE"
+    },
+    {
+      "requestSchema": "MECHANISM_REQUEST_V1",
+      "week": "2026-W47",
+      "ledgerId": "LEDGER_X_2",
+      "findingId": "RLF-2026W47-14",
+      "decisionPoint": "SIZE",
+      "registeredMechanismIds": [
+        "RISK.REGIME.STATE_K",
+        "RISK.REGIME.TURN_LAG",
+        "RISK.TOTAL_BUDGET.DRAWDOWN_BAND_K",
+        "ACCT.DERISK.DRAWDOWN_LOOKBACK"
+      ],
+      "evidenceRefs": [
+        {
+          "file": "desk-evidence/FILE_2.json",
+          "sha256": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+          "path": "$.lossAttribution.books[0].windows[0].mostNegative"
+        },
+        {
+          "file": "desk-evidence/FILE_2.json",
+          "sha256": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+          "path": "$.lossAttribution.books[0].ruleVersion"
+        },
+        {
+          "file": "desk-evidence/FILE_2.json",
+          "sha256": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+          "path": "$.lossAttribution.books[0].drawdown"
+        },
+        {
+          "file": "desk-evidence/FILE_2.json",
+          "sha256": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+          "path": "$.lossAttribution.books[0].windows[1].closedTrades"
+        }
+      ],
+      "readingsAvailable": [],
+      "routedTo": "F4",
+      "routeReason": "F4:DECISION_POINT_SIZE"
+    },
+    {
+      "requestSchema": "MECHANISM_REQUEST_V1",
+      "week": "2026-W47",
+      "ledgerId": "LEDGER_X_5",
+      "findingId": "RLF-2026W47-16",
+      "decisionPoint": "EXIT",
+      "registeredMechanismIds": [
+        "SEL.EXIT.BREAKEVEN_DELAY",
+        "SEL.EXIT.NO_PROGRESS_EXIT",
+        "SEL.EXIT.TIME_STOP_DEFER",
+        "SEL.KLINE.EXIT_PROTECT"
+      ],
+      "evidenceRefs": [
+        {
+          "file": "desk-evidence/FILE_3.json",
+          "sha256": "eea638cace54fbe7afd5b7f609b07b53022bf517d2c1c00790fc228ff7467ec7",
+          "path": "$.windows.currentVersion.postExit.stopLoss"
+        }
+      ],
+      "readingsAvailable": [],
+      "routedTo": "F4",
+      "routeReason": "F4:DECISION_POINT_EXIT"
+    }
+  ]
+}

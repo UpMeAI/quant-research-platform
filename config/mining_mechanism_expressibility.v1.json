@@ -1,0 +1,16 @@
+{
+  "schema": "MINING_MECHANISM_EXPRESSIBILITY_V1",
+  "_comment": "RULING_LOOP_1130 F3 (plan-coord, sha256 3b1d44af): which registered SELECT mechanisms the frozen CN_A mining space can express, and with which of its readings. This is the one place the mining-space side says so; the ids themselves are the register's (config/research_mechanism_register.v1.json), and every id here is re-checked against it. Same five ids and the same readings as the portfolio-desk map (config/review-loop/mechanism-request-map.v1.json, miningSpace.expressible). Adding an id is a new version of this file; it is not part of config/mining_llm_generator.v1.json on purpose (a round's manifest pins that file's sha256, so editing it would stop open rounds).",
+  "market": "CN_A",
+  "space_ref": "MINING_SPACE_V1:CN_A:R1:DRAFT_4",
+  "space_sha256": "0d3556fa97f17d3a67b350e7f74c12fb521ca1fb60c293121601f7eb95f96637",
+  "layer": "SELECTION_TIMING",
+  "decision_point": "SELECT",
+  "expressible": {
+    "SEL.XSEC.VALUE_YIELD": ["pe_ttm", "pb", "ps_ttm", "dv_ttm"],
+    "SEL.XSEC.LOW_TURNOVER": ["turnover_f", "amount"],
+    "SEL.XSEC.REVERSAL": ["close_hfq", "ret_1d"],
+    "SEL.XSEC.LOW_VOLATILITY": ["ret_1d", "close_hfq"],
+    "SEL.XSEC.PRICE_VOLUME_CORR": ["close_hfq", "amount"]
+  }
+}
