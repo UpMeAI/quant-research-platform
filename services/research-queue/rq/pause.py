@@ -101,7 +101,8 @@ def pm2_brake(paths, seen, now):
     {owner/pm_id/name: {restart_time, autorestart, cron}}; it is replaced by the current one after a readable read.
 
     UNKNOWN: any file missing, unreadable, not RQ_PM2_SNAPSHOT_V1, state != OK, takenAt older than 180 s (or > 60 s ahead).
-    TRIPPED (any process): status missing/empty/not a string (jobs too); autorestart true->false or cron false->true on a former daemon.
+    TRIPPED (any process): status missing/empty/not a string (jobs too); autorestart true->false or cron false->true on a former daemon;
+    a job whose name was a daemon of the same owner under another pm_id in the previous snapshot (RESHAPED_TO_JOB).
     A scheduled job (cron is True and autorestart is False) is otherwise ignored. A daemon TRIPS on status other than online/stopped,
     on online with pm_uptime < 10 min (or unreadable), and on restart_time above the previous snapshot (no previous: rule not applied)."""
     docs = []
@@ -128,6 +129,10 @@ def pm2_brake(paths, seen, now):
             label = "%s:%s" % (owner, name)
             prev = seen.get(key) if isinstance(seen.get(key), dict) else None
             cur[key] = {"restart_time": rt if _int(rt) else None, "autorestart": ar, "cron": cr}
+            if prev is None and cr is True and ar is False and any(  # same name, new pm_id (pm2 delete + start --cron --no-autorestart)
+                    isinstance(v, dict) and k.split("/", 2)[0] == owner and k.split("/", 2)[2:] == [str(name)]
+                    and not (v.get("cron") is True and v.get("autorestart") is False) for k, v in seen.items()):
+                reasons.append(label + ":RESHAPED_TO_JOB")
             if not isinstance(st, str) or not st:
                 reasons.append(label + ":STATUS_UNPARSEABLE")
                 continue

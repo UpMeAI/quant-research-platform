@@ -237,6 +237,20 @@ class BrakeReadsSnapshot(unittest.TestCase):
         self.brake([row("d", "stopped", autorestart=False, cron=False)], seen)
         self.assertEqual(self.brake([row("d", "stopped", autorestart=False, cron=True)], seen), (True, ["root:d:CRON_FLIPPED_ON"]))
 
+    def test_daemon_reappearing_as_job_with_new_pm_id_trips(self):
+        # PR195 review P2-2: pm2 delete + start --cron --no-autorestart gives a new pm_id; the name history still catches it
+        seen = {}
+        self.assertIs(self.brake([row("d", "online", pm_id=3)], seen)[0], False)
+        v, why = self.brake([row("d", "stopped", autorestart=False, cron=True, pm_id=9)], seen)
+        self.assertEqual((v, why), (True, ["root:d:RESHAPED_TO_JOB"]))
+        self.assertIs(self.brake([row("d", "stopped", autorestart=False, cron=True, pm_id=9)], seen)[0], False)  # once
+        seen = {}
+        self.brake([row("j", "stopped", autorestart=False, cron=True, pm_id=4)], seen)
+        self.assertIs(self.brake([row("j", "stopped", autorestart=False, cron=True, pm_id=5)], seen)[0], False)  # a job stays a job
+        seen = {}
+        self.brake([row("d", "online", pm_id=3)], seen)
+        self.assertIs(pause.pm2_brake([self.put(snap([row("d", "stopped", autorestart=False, cron=True, pm_id=9)], owner="admin"))], seen, core.now_cst())[0], False)  # other owner
+
     def test_current_hk_picture_is_clear(self):
         """HK 2026-11-29 22:3x CST: /root/.pm2 15 online (old), 27 stopped cron jobs (6 just ran), 1 stopped daemon; /home/admin/.pm2 empty."""
         rows = [row("d%d" % i, "online", up_min=3000, restarts=i, pm_id=i) for i in range(15)]
@@ -361,8 +375,15 @@ class SnapshotUnits(unittest.TestCase):
         t = self.unit("rq-pm2-snap@.timer")
         self.assertEqual((t[("[Timer]", "OnCalendar")], t[("[Timer]", "AccuracySec")]), (["*-*-* *:*:30"], ["5s"]))
         d = self.unit("rq-pm2-snap@admin.service.d/10-root-owned-daemon.conf")
-        self.assertEqual(d, {("[Service]", "User"): ["root"], ("[Service]", "CapabilityBoundingSet"): ["CAP_DAC_READ_SEARCH"]})
+        # PR195 review P2-1: the minimum is group search on /home/admin (0750 admin:admin); no capability, the template's empty set stands
+        self.assertEqual(d, {("[Service]", "User"): ["root"], ("[Service]", "SupplementaryGroups"): ["admin"]})
         self.assertIn("pid 3489605", (AI_HK / "rq-pm2-snap@admin.service.d/10-root-owned-daemon.conf").read_text())
+
+    def test_template_protects_api_filesystems(self):
+        # PR195 review P1-2: as uid 0, ProtectSystem=strict alone leaves /proc/sys, /sys (cgroupfs) and /dev writable
+        u = self.unit("rq-pm2-snap@.service")
+        for k in ("ProtectKernelTunables", "ProtectControlGroups", "PrivateDevices"):
+            self.assertEqual(u.get(("[Service]", k)), ["yes"], k)
 
     def test_pause_unit_stays_root_and_reads_no_pm2_home(self):
         s = (ROOT / "deploy/research-queue/hk/rq-pause.service").read_text()

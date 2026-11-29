@@ -1,8 +1,10 @@
 # HK PM2_RESTART brake input (ruling HK_AQ_PM2_BRAKE_RULING_20261129 1be51c54 + ops-coord 11-29). One instance per real pm2 daemon:
 # rq-pm2-snap@root (PM2_HOME /root/.pm2) and rq-pm2-snap@admin (PM2_HOME /home/admin/.pm2; see the drop-in for its User=).
 # Read-only: it runs `pm2 jlist` only against a live daemon of the same uid (pid file + kill -0 + /proc cmdline + rpc.sock), never
-# starts one, and writes a secret-free projection to /run/rq-pm2-%i/pm2-state.json. Homes are read-only; the only writable path is
-# its own RuntimeDirectory; no network; the default KillMode=control-group removes anything left when the oneshot ends.
+# starts one, and writes a secret-free projection to /run/rq-pm2-%i/pm2-state.json. Homes are read-only; the only persistent writable
+# path is its own RuntimeDirectory (PrivateTmp gives a private per-run /tmp, removed at exit); /proc/sys, /sys (cgroupfs) and /dev are
+# closed (PR195 review P1-2: as uid 0, ProtectSystem=strict alone leaves them writable); no network; the default
+# KillMode=control-group removes anything left when the oneshot ends.
 [Unit]
 Description=Research queue pm2 snapshot for owner %i (read-only; never starts a pm2 daemon)
 
@@ -22,6 +24,9 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=-/run/rq-pm2-%i
 PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
 PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
