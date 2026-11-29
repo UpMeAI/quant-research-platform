@@ -20,13 +20,26 @@ def _fail(code):
     raise MtlError(f"SELF_CHECK_{code}", 3)
 
 
-def check(document, md_bytes, frozen_ids, registry_ids):
+def _frozen_block(md_bytes, frozen_md, frozen_rev):
+    """The byte check on the frozen rev: the markers occur once and what they enclose is the frozen MD, byte for byte.
+
+    This replaces the rev-100-era sentence counts (A04 10, warm-up 2, Q0-R9 7): those described one hand-written
+    revision and are absent from rev 102; byte identity covers every sentence of any frozen revision."""
+    begin = f"<!-- FROZEN_REV{frozen_rev}_BEGIN -->\n".encode()
+    end = f"<!-- FROZEN_REV{frozen_rev}_END -->".encode()
+    if md_bytes.count(begin) != 1 or md_bytes.count(end) != 1:
+        _fail("MD")
+    start = md_bytes.index(begin) + len(begin)
+    finish = md_bytes.index(end)
+    if finish < start or md_bytes[start:finish] not in (frozen_md, frozen_md + b"\n"):
+        _fail("MD")
+
+
+def check(document, md_bytes, frozen_ids, registry_ids, *, frozen_md, frozen_rev):
     revision = document.get("revision")
     if not isinstance(revision, int) or f"rev {revision}".encode() not in md_bytes:
         _fail("MD")
-    for sentence in (b"A04 10", b"warm-up 2", b"Q0-R9 7"):
-        if md_bytes.count(sentence) != 1:
-            _fail("MD")
+    _frozen_block(md_bytes, frozen_md, frozen_rev)
 
     rows = document.get("items")
     if not isinstance(rows, list):
