@@ -100,7 +100,6 @@ def add_q137_rules(rules):
         "impact": "The reviewed QRP runtime checks cannot reach the canonical sender.",
         "action": "Restore manifest-bound rules and targets; never bypass the canonical agent.",
     }
-    add_known_deferred_rule(rules)
 
 
 KNOWN_DEFERRED_RULE = "five-machine-known-deferred"
@@ -214,6 +213,7 @@ def build(base_alerts, base_rules, out):
         raise ValueError("AGENT_STATE_ANCHOR_DRIFT")
     rules = json.loads((out / "config" / "rules.json").read_text())
     add_q137_rules(rules)
+    add_known_deferred_rule(rules)
     (out / "config" / "rules.json").write_text(
         json.dumps(rules, ensure_ascii=False, indent=2) + "\n")
     live_rules = promote_q137_rules(rules)

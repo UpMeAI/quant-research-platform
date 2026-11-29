@@ -45,6 +45,10 @@ def private_dir(parent):
     return pathlib.Path(tempfile.mkdtemp(dir=parent))
 
 
+def machines_down():
+    return {name: {"data": None, "error": "x"} for name in ("mac", "linux", "oldmbp", "hk")}
+
+
 class TempCase(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
@@ -73,8 +77,7 @@ class BudgetFileTest(TempCase):
         self.assertEqual(info["looserIgnored"], [])
         self.assertEqual(info["rowsApplied"] and len(info["rowsApplied"]) > 3, True)
         flags = probe.compute_flags(
-            {"linux": {"data": None, "error": "x"}, "oldmbp": {"data": None, "error": "x"},
-             "hk": {"data": None, "error": "x"}}, thresholds, info["invalid"])
+            machines_down(), thresholds, info["invalid"])
         self.assertFalse([f for f in flags if f.startswith("BUDGET_FILE_INVALID")])
 
     def test_root_cause_probe_path_on_the_linux_release_layout(self):
@@ -86,8 +89,7 @@ class BudgetFileTest(TempCase):
         _, info = probe.load_budget(str(self.root / "absent.json"), BUDGET_SHA)
         self.assertEqual(info["invalid"], "missing")
         flags = probe.compute_flags(
-            {"linux": {"data": None, "error": "x"}, "oldmbp": {"data": None, "error": "x"},
-             "hk": {"data": None, "error": "x"}}, probe.DEFAULTS, info["invalid"])
+            machines_down(), probe.DEFAULTS, info["invalid"])
         self.assertIn("BUDGET_FILE_INVALID:missing", flags)
 
 
