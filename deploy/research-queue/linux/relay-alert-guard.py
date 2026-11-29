@@ -7,9 +7,17 @@ import stat
 import subprocess
 import sys
 import hashlib
+from typing import NamedTuple
 
 
 HEX = set("0123456789abcdef")
+
+
+class ValidationContext(NamedTuple):
+    mode: str
+    manifest_sha256: str
+    config_sha256: str
+    env_sha256: str
 
 
 def _digest(value):
@@ -105,7 +113,7 @@ def agent_timer_enabled(unit):
     return active.returncode == 0 and active.stdout.strip() == "active"
 
 
-def main():
+def validated_context():
     step = "environment"
     required = (
         "Q137_ALERT_CURRENT", "Q137_ALERT_CONFIG_CURRENT", "Q137_ALERT_EXPECTED_RELEASE",
@@ -116,7 +124,7 @@ def main():
         "Q137_ALERT_MANIFEST_FILE", "Q137_ALERT_CONFIG_FILE",
     )
     if any(not os.environ.get(name) for name in required):
-        return 78
+        raise ValueError("ENVIRONMENT_INCOMPLETE")
     try:
         step = "runner-ready"
         ready = _read_regular_0600(os.environ["Q137_ALERT_RUNNER_READY"])
@@ -154,11 +162,22 @@ def main():
         # LIVE is a separate runtime authority marker created only after handoff.
         if mode not in ("NO_EGRESS", "LIVE"):
             raise ValueError("MODE_INVALID")
+        return ValidationContext(mode=mode, manifest_sha256=release["manifestSha256"],
+                                 config_sha256=release["configSha256"],
+                                 env_sha256=release["envSha256"])
+    except (ValueError, OSError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+        setattr(exc, "q137_step", step)
+        raise
+
+
+def main():
+    try:
+        validated_context()
     except ValueError as exc:
-        print("Q137_GUARD_REFUSED:" + step + ":" + str(exc), file=sys.stderr)
+        print("Q137_GUARD_REFUSED:" + getattr(exc, "q137_step", "environment") + ":" + str(exc), file=sys.stderr)
         return 78
     except (OSError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
-        print("Q137_GUARD_REFUSED:" + step + ":" + type(exc).__name__, file=sys.stderr)
+        print("Q137_GUARD_REFUSED:" + getattr(exc, "q137_step", "environment") + ":" + type(exc).__name__, file=sys.stderr)
         return 78
     return 0
 

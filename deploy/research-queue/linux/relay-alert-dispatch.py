@@ -14,22 +14,30 @@ q137_guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(q137_guard)
 
 
-def services_for_mode(mode):
+def services_for_mode(mode, environment=None):
+    environment = environment or {}
+    checks = environment.get("Q137_ALERT_CHECK_SERVICE", "kayla-q137-alert-checks.service")
+    no_egress = environment.get(
+        "Q137_ALERT_NO_EGRESS_SERVICE", "kayla-q137-alert-agent-no-egress.service")
+    live = environment.get("Q137_ALERT_LIVE_SERVICE", "kayla-alert-agent.service")
+    for unit in (checks, no_egress, live):
+        if (not unit.endswith(".service") or "/" in unit or
+                any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@_.-" for ch in unit)):
+            raise ValueError("SERVICE_NAME_INVALID")
     if mode == "NO_EGRESS":
-        return ("kayla-q137-alert-checks.service", "kayla-q137-alert-agent-no-egress.service")
+        return (checks, no_egress)
     if mode == "LIVE":
-        return ("kayla-q137-alert-checks.service", "kayla-alert-agent.service")
+        return (checks, live)
     raise ValueError("MODE_INVALID")
 
 
 def main():
-    if q137_guard.main() != 0:
-        return 78
     try:
-        release = q137_guard._read_regular_0600(os.environ["Q137_ALERT_RELEASE_READY"])
-        authority = q137_guard._read_regular_0600(os.environ["Q137_ALERT_SENDER_AUTHORITY"])
-        mode = q137_guard.validate_documents(release, authority)
-        for service in services_for_mode(mode):
+        # This is the only marker read for the dispatch.  The frozen context
+        # carries the accepted authority mode across the service selection,
+        # so a marker promotion cannot change NO_EGRESS into LIVE mid-run.
+        context = q137_guard.validated_context()
+        for service in services_for_mode(context.mode, os.environ):
             result = subprocess.run(
                 ["/usr/bin/systemctl", "--user", "start", "--wait", service],
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

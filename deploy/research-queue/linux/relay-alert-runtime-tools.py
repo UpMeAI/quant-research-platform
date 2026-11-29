@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create-only #137 runtime artifacts; no credential or network access."""
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -108,6 +109,20 @@ def _create(parent, name, raw):
             pass
 
 
+def _rename_noreplace(parent, source, dest):
+    """Publish within one directory without replacing a concurrent target."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise OSError("RENAME_NOREPLACE_UNAVAILABLE")
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p,
+                          ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    if renameat2(parent, os.fsencode(source), parent, os.fsencode(dest), 1) != 0:
+        errno = ctypes.get_errno()
+        raise OSError(errno, os.strerror(errno), dest)
+
+
 def final_reconcile(source, dest):
     parent, name = _parent_fd(source)
     try:
@@ -131,10 +146,44 @@ def final_reconcile(source, dest):
         raise ValueError("FINAL_SNAPSHOT_TIME_INVALID")
     _validate_agent_state(wrapper["agentState"])
     raw = (json.dumps(wrapper["agentState"], sort_keys=True, separators=(",", ":")) + "\n").encode()
+    # DEST is the complete state directory used by both successor agents.  A
+    # sibling is populated and fsynced first, then published with Linux
+    # RENAME_NOREPLACE so the agent can observe either no directory or the
+    # complete reconciled state, never an empty/partial directory.
     dest_parent, dest_name = _parent_fd(dest, create=True)
+    tmp = ".q137-state-" + secrets.token_hex(12)
     try:
-        _create(dest_parent, dest_name, raw)
+        try:
+            os.stat(dest_name, dir_fd=dest_parent, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise ValueError("DEST_ALREADY_EXISTS")
+        os.mkdir(tmp, 0o700, dir_fd=dest_parent)
+        tmp_fd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0),
+                         dir_fd=dest_parent)
+        try:
+            _create(tmp_fd, "agent-state.json", raw)
+            os.fsync(tmp_fd)
+        finally:
+            os.close(tmp_fd)
+        _rename_noreplace(dest_parent, tmp, dest_name)
+        os.fsync(dest_parent)
+        tmp = None
     finally:
+        if tmp is not None:
+            try:
+                tmp_fd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY, dir_fd=dest_parent)
+                try:
+                    try:
+                        os.unlink("agent-state.json", dir_fd=tmp_fd)
+                    except FileNotFoundError:
+                        pass
+                finally:
+                    os.close(tmp_fd)
+                os.rmdir(tmp, dir_fd=dest_parent)
+            except FileNotFoundError:
+                pass
         os.close(dest_parent)
     return "CREATED"
 

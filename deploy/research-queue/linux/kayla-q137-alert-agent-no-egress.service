@@ -14,4 +14,4 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=%h/.local/state/kayla-alerts /srv/research-lane/scratch/q73-test
+ReadWritePaths=%h/.local/state/kayla-alerts-v4 /srv/research-lane/scratch/q73-test

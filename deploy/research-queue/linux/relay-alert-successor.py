@@ -123,6 +123,7 @@ def build(base_alerts, base_rules, out):
         ("relay-alert-guard.py", "tools/q137_guard.py"),
         ("relay-alert-dispatch.py", "tools/q137_dispatch.py"),
         ("relay-alert-runtime-tools.py", "tools/q137_runtime_tools.py"),
+        ("relay-alert-runtime-audit.py", "tools/q137_runtime_audit.py"),
         ("relay-alert-env.example", "config/q137-alert-release.env.example"),
         ("relay-alert@.service", "systemd/relay-alert@.service"),
         ("kayla-q137-alert-checks.service", "systemd/kayla-q137-alert-checks.service"),
@@ -142,6 +143,13 @@ def build(base_alerts, base_rules, out):
     text = text.replace("PHASE_LABEL =", "import q137_runtime\n\nPHASE_LABEL =", 1)
     text = text.replace(marker, marker + '    "qrp-runtime": q137_runtime.check,\n', 1)
     checks.write_text(text)
+    agent_unit = out / "alerts" / "systemd" / "kayla-alert-agent.service"
+    unit_text = agent_unit.read_text()
+    old_state = "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts"
+    if unit_text.count(old_state) != 1:
+        raise ValueError("AGENT_STATE_ANCHOR_DRIFT")
+    agent_unit.write_text(unit_text.replace(
+        old_state, "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4"))
     rules = json.loads((out / "config" / "rules.json").read_text())
     add_q137_rules(rules)
     (out / "config" / "rules.json").write_text(

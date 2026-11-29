@@ -103,7 +103,7 @@ class Amendment6Test(unittest.TestCase):
                   "agentState": tools.empty_agent_state()}
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
-            src, dst = root / "source.json", root / "published" / "agent-state.json"
+            src, dst = root / "source.json", root / "published"
             src.write_text(json.dumps(source)); src.chmod(0o600)
             result = tools.final_reconcile(str(src), str(dst))
             self.assertEqual(result, "CREATED")
@@ -116,8 +116,11 @@ class Amendment6Test(unittest.TestCase):
                      if line.startswith("ALERTS_STATE="))
         runbook = (ROOT / "relay-alert-runbook.md").read_text()
         no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
-        self.assertIn(f'final-reconcile "$FINAL_STATE_SNAPSHOT" {state}/agent-state.json', runbook)
-        self.assertIn(f"ReadWritePaths={state}", no_egress)
+        self.assertIn('"$FINAL_STATE_SNAPSHOT" ' + state, runbook)
+        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4", no_egress)
+        self.assertIn('"$RELEASE/alerts/systemd/kayla-alert-agent.service"', runbook)
+        successor = (ROOT / "relay-alert-successor.py").read_text()
+        self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4", successor)
 
     def test_bounded_records_dedupe_and_cap(self):
         records = load("q137_records_a6", "relay-alert-records.py")
@@ -161,16 +164,17 @@ class Amendment6Test(unittest.TestCase):
     def test_isolated_chain_harness_exists(self):
         text = (ROOT / "relay-alert-isolated-systemd-test.sh").read_text()
         for token in ("systemd-run --user", "OnFailure", "NO_EGRESS",
-                      "relay-alert@", "kayla-q137-alert-checks"):
+                      "relay-alert@", "q137-a6-checks-"):
             self.assertIn(token, text)
         self.assertNotIn("handler.sh", text)
         self.assertIn("q137_dispatch.py", text)
-        self.assertIn("kayla-q137-alert-agent-no-egress.service", text)
+        self.assertIn("Q137_ALERT_NO_EGRESS_SERVICE", text)
+        self.assertIn("agent.py\" run --dry-run", text)
 
     def test_integration_uses_shipped_final_reconcile(self):
         text = (ROOT / "relay-alert-integration-test.py").read_text()
         self.assertNotIn("Q137_RUNTIME_TOOLS", text)
-        self.assertIn("tools/q137_runtime_tools.py", text)
+        self.assertIn('"tools" / "q137_runtime_tools.py"', text)
         self.assertIn("final_reconcile", text)
         self.assertNotIn("runtime_tools.reconcile(", text)
 

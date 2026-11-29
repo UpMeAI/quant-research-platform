@@ -14,7 +14,7 @@ from pathlib import Path
 
 CANDIDATE = Path(os.environ["Q137_CANDIDATE"])
 BASE_RULES = Path(os.environ["Q137_BASE_RULES"])
-RUNTIME_TOOLS = Path(os.environ["Q137_RUNTIME_TOOLS"])
+RUNTIME_TOOLS = CANDIDATE / "tools" / "q137_runtime_tools.py"
 sys.path.insert(0, str(CANDIDATE / "alerts"))
 import agent  # noqa: E402
 import q137_runtime as q  # noqa: E402
@@ -131,11 +131,15 @@ class Amendment5Integration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             source = root / "mac-agent-state.json"
-            destination = root / "linux" / "agent-state.json"
-            source.write_text(json.dumps(mac_state(), sort_keys=True) + "\n", encoding="utf-8")
+            destination = root / "linux"
+            snapshot = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
+                        "capturedAt": "2026-11-28T12:00:00Z", "macSenderAbsent": True,
+                        "capturedAfterBootout": True, "macBootoutReadbackSha256": "a" * 64,
+                        "transportReceiptSha256": "b" * 64, "agentState": mac_state()}
+            source.write_text(json.dumps(snapshot, sort_keys=True) + "\n", encoding="utf-8")
             source.chmod(0o600)
-            self.assertEqual(runtime_tools.reconcile(source, destination), "CREATED")
-            imported = json.loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual(runtime_tools.final_reconcile(source, destination), "CREATED")
+            imported = json.loads((destination / "agent-state.json").read_text(encoding="utf-8"))
             replay = agent.Engine(rules, imported, NOW + timedelta(minutes=1),
                                   {"active": [], "invalid": []}, "live")
             replay.observe([agent.Source("qrp-runtime", "QRP", at=NOW + timedelta(minutes=1),
