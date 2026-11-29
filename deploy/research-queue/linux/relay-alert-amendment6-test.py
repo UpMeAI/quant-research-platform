@@ -6,6 +6,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timezone
 
 
@@ -70,6 +71,20 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("agent.py run --dry-run", no_egress)
         self.assertIn("RestrictAddressFamilies=AF_UNIX", no_egress)
 
+    def test_dispatch_uses_one_immutable_guard_context(self):
+        dispatch = load("q137_dispatch_atomic_a6", "relay-alert-dispatch.py")
+        context = dispatch.q137_guard.ValidationContext(
+            mode="NO_EGRESS", manifest_sha256="a" * 64,
+            config_sha256="b" * 64, env_sha256="c" * 64)
+        with mock.patch.object(dispatch.q137_guard, "validated_context", return_value=context), \
+                mock.patch.object(dispatch.q137_guard, "_read_regular_0600",
+                                  side_effect=AssertionError("dispatcher reread mutable marker")), \
+                mock.patch.object(dispatch.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(dispatch.main(), 0)
+        self.assertEqual([call.args[0][-1] for call in run.call_args_list], [
+            "kayla-q137-alert-checks.service", "kayla-q137-alert-agent-no-egress.service"])
+
     def test_ready_and_q137_release_markers_are_separate(self):
         env = (ROOT / "relay-alert-env.example").read_text()
         self.assertIn("Q137_ALERT_RUNNER_READY=", env)
@@ -94,6 +109,15 @@ class Amendment6Test(unittest.TestCase):
             self.assertEqual(result, "CREATED")
             with self.assertRaises(ValueError):
                 tools.final_reconcile(str(src), str(dst))
+
+    def test_reconciled_state_path_is_the_bound_agent_state(self):
+        env = (ROOT / "relay-alert-env.example").read_text()
+        state = next(line.split("=", 1)[1] for line in env.splitlines()
+                     if line.startswith("ALERTS_STATE="))
+        runbook = (ROOT / "relay-alert-runbook.md").read_text()
+        no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        self.assertIn(f'final-reconcile "$FINAL_STATE_SNAPSHOT" {state}/agent-state.json', runbook)
+        self.assertIn(f"ReadWritePaths={state}", no_egress)
 
     def test_bounded_records_dedupe_and_cap(self):
         records = load("q137_records_a6", "relay-alert-records.py")
@@ -127,12 +151,28 @@ class Amendment6Test(unittest.TestCase):
                       "SENDER_AUTHORITY", "rollback", "RUNNER_READY"):
             self.assertIn(token, text)
         self.assertNotIn("unlink RUNNER_READY", text)
+        no_egress = text.split("## Scoped no-egress chain", 1)[1].split("## Rollback", 1)[0]
+        self.assertNotIn("start --wait kayla-alert-agent.service", no_egress)
+        self.assertIn("relay-alert@", no_egress)
+        for token in ("audit-runtime", 'test "$MANIFEST_SHA" =',
+                      'test "$CONFIG_SHA" =', 'test "$QRP_HEAD" ='):
+            self.assertIn(token, text)
 
     def test_isolated_chain_harness_exists(self):
         text = (ROOT / "relay-alert-isolated-systemd-test.sh").read_text()
         for token in ("systemd-run --user", "OnFailure", "NO_EGRESS",
                       "relay-alert@", "kayla-q137-alert-checks"):
             self.assertIn(token, text)
+        self.assertNotIn("handler.sh", text)
+        self.assertIn("q137_dispatch.py", text)
+        self.assertIn("kayla-q137-alert-agent-no-egress.service", text)
+
+    def test_integration_uses_shipped_final_reconcile(self):
+        text = (ROOT / "relay-alert-integration-test.py").read_text()
+        self.assertNotIn("Q137_RUNTIME_TOOLS", text)
+        self.assertIn("tools/q137_runtime_tools.py", text)
+        self.assertIn("final_reconcile", text)
+        self.assertNotIn("runtime_tools.reconcile(", text)
 
 
 if __name__ == "__main__":
