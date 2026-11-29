@@ -103,7 +103,51 @@ class CoverageTests(unittest.TestCase):
         self.assertNotIn(b"generatedAt", a)
 
     def test_loss_trigger_set_is_the_frozen_list(self):
-        self.assertEqual(("F04", "F05", "F06", "F07", "F13", "F22"), coverage.LOSS_CAUSE_TRIGGERS)
+        self.assertEqual(("F04", "F05", "F06", "F07", "F10", "F13", "F16", "F18", "F22"), coverage.LOSS_CAUSE_TRIGGERS)
+
+
+class LossTriggerSetFollowUpTests(unittest.TestCase):
+    """Plan-coord 11-30: the loss set adds F10 (swaps net negative), F16 (role trails its benchmark with a deeper drawdown) and
+    F18 (experiment beyond its own loss or stop line); F01 (the review verdict) stays out. Shapes: real W47 findings; F10 and F18
+    did not fire in W47, so the test copies the real F16 finding with the trigger id changed."""
+    FIXTURE = HERE / "fixtures" / "review" / "REVIEW_LOOP_WEEK_2026-W47.triggers.json"
+
+    def setUp(self):
+        self.td = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.td, True)
+
+    def week_with_f10_f18(self):
+        week = json.loads(self.FIXTURE.read_text())
+        f16 = next(f for f in week["findings"] if f["triggerId"] == "F16")
+        for number, trigger in ((90, "F10"), (91, "F18")):
+            copy = dict(f16, triggerId=trigger, findingId=f"RLF-2026W47-{number}")
+            week["findings"].append(copy)
+        path = Path(self.td) / "week.json"
+        path.write_text(json.dumps(week, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_the_frozen_list_is_the_nine(self):
+        self.assertEqual(("F04", "F05", "F06", "F07", "F10", "F13", "F16", "F18", "F22"), coverage.LOSS_CAUSE_TRIGGERS)
+        self.assertNotIn("F01", coverage.LOSS_CAUSE_TRIGGERS)
+
+    def test_real_w47_f16_is_a_loss_finding_and_f01_is_not(self):
+        doc = coverage.build(self.FIXTURE, Path(self.td) / "none.json", ROWS)
+        triggers = sorted(f["triggerId"] for f in doc["findings"])
+        self.assertEqual(["F07", "F16", "F22"], triggers)
+        self.assertEqual({"lossFindings": 3, "nonLossFindings": 2}, {k: doc["counts"][k] for k in ("lossFindings", "nonLossFindings")})
+        self.assertNotIn("F01", triggers)
+
+    def test_f10_and_f18_findings_are_joined_and_can_be_covered(self):
+        week = self.week_with_f10_f18()
+        mp = Path(self.td) / "map.json"
+        ledger = next(f for f in json.loads(week.read_text())["findings"] if f["triggerId"] == "F16")["ledgerId"]
+        write(mp, cov_map({"U10": {"ledgerIds": [ledger], "triggerIds": ["F10", "F18"]}}))
+        doc = coverage.build(week, mp, ROWS)
+        got = {f["triggerId"]: f for f in doc["findings"]}
+        self.assertEqual(("COVERED", ["U10"]), (got["F10"]["state"], got["F10"]["rows"]))
+        self.assertEqual(("COVERED", ["U10"]), (got["F18"]["state"], got["F18"]["rows"]))
+        self.assertEqual("NO_COVER", got["F16"]["state"], "U10 does not declare F16")
+        self.assertEqual(5, doc["counts"]["lossFindings"])
 
 
 if __name__ == "__main__":

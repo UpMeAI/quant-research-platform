@@ -15,8 +15,10 @@ from .errors import MtlError
 SCHEMA = "REVIEW_COVERAGE_V1"
 MAP_SCHEMA = "REVIEW_COVERAGE_MAP_V1"
 # Triggers whose finding states a loss cause (REVIEW_LOOP_FINDING_RULES@v4): F04 negative expectancy, F05 new version below old,
-# F06 one exit reason concentrates the loss, F07 stop/take-profit reversal, F13 costs eat the gross, F22 loss attribution.
-LOSS_CAUSE_TRIGGERS = ("F04", "F05", "F06", "F07", "F13", "F22")
+# F06 one exit reason concentrates the loss, F07 stop/take-profit reversal, F10 swaps net negative, F13 costs eat the gross,
+# F16 role trails its benchmark with a deeper drawdown, F18 experiment beyond its own loss or stop line, F22 loss attribution.
+# F01 (the review verdict) is deliberately not a loss cause (plan-coord 11-30).
+LOSS_CAUSE_TRIGGERS = ("F04", "F05", "F06", "F07", "F10", "F13", "F16", "F18", "F22")
 
 
 def _sha(raw):

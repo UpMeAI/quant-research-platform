@@ -1,0 +1,160 @@
+{
+ "schemaVersion": 1,
+ "contract": "REVIEW_LOOP_WEEK_V1",
+ "producer": "COORDINATOR",
+ "weekId": "2026-W47",
+ "revision": 0,
+ "findingRules": "REVIEW_LOOP_FINDING_RULES@v4",
+ "hash": "570d4ccc9b72c33c186e07540df495258f6596b7caa66d62b18cbca6eff426e9",
+ "_fixture": "trimmed copy of the real HK REVIEW_LOOP_WEEK_2026-W47.json: one real finding each of F22, F07, F16, F01, F12 (F10 and F18 did not fire in W47)",
+ "_fullFileSha256": "8347f30a9502722a0539da76e142cf8b3d93432f873c14e2646c22b79fda6491",
+ "findings": [
+  {
+   "findingId": "RLF-2026W47-14",
+   "triggerId": "F22",
+   "market": "US",
+   "ledgerId": "US_CORE_9000USD_3X_GATEOBS",
+   "fact": "本周净亏损 198.71 美元（2026-11-16 至 2026-11-20）；最大来源 ① 市场 -275.73，占净亏损 138.8%；未计量：⑥ 被拦（未知）；回撤 19.2%，在封存回测最大回撤 46.1% 之内（分位 51.7%）；本规则版本以来平仓 10 笔。继续攒样本，不开研究。",
+   "evidence": [
+    {
+     "contract": "REVIEW_DECOMPOSITION_V2",
+     "file": "smartflow/review/US/REVIEW_DECOMPOSITION_V2_2026-11-20.json",
+     "hash": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+     "path": "$.lossAttribution.books[0].windows[0].mostNegative"
+    },
+    {
+     "contract": "REVIEW_DECOMPOSITION_V2",
+     "file": "smartflow/review/US/REVIEW_DECOMPOSITION_V2_2026-11-20.json",
+     "hash": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+     "path": "$.lossAttribution.books[0].ruleVersion"
+    },
+    {
+     "contract": "REVIEW_DECOMPOSITION_V2",
+     "file": "smartflow/review/US/REVIEW_DECOMPOSITION_V2_2026-11-20.json",
+     "hash": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+     "path": "$.lossAttribution.books[0].drawdown"
+    },
+    {
+     "contract": "REVIEW_DECOMPOSITION_V2",
+     "file": "smartflow/review/US/REVIEW_DECOMPOSITION_V2_2026-11-20.json",
+     "hash": "bc30ab07f6996e03d3259f496b85955ef199497f196e823e6f6af32e41df37d9",
+     "path": "$.lossAttribution.books[0].windows[1].closedTrades"
+    }
+   ],
+   "disposition": "NEW_CANDIDATE",
+   "reasonCode": null,
+   "candidateId": "RLC-US-2026W47-2",
+   "route": "DATA_FIX",
+   "routeBy": "DEFAULT",
+   "overrideRef": null
+  },
+  {
+   "findingId": "RLF-2026W47-16",
+   "triggerId": "F07",
+   "market": "CRYPTO",
+   "ledgerId": "QUICK_SHOT_V3_1000USDT",
+   "fact": "当前版本段止损退出 11 笔，其中 10 笔在退出后 24 根 1 小时 K 线内有利偏移达到 1R（91%）。",
+   "evidence": [
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "smartflow_crypto/review/SCOREBOARD/QUICK_SHOT_V3_1000USDT/STRATEGY_SCOREBOARD_2026-11-22.json",
+     "hash": "eea638cace54fbe7afd5b7f609b07b53022bf517d2c1c00790fc228ff7467ec7",
+     "path": "$.windows.currentVersion.postExit.stopLoss"
+    }
+   ],
+   "disposition": "NEW_CANDIDATE",
+   "reasonCode": null,
+   "candidateId": "RLC-CRYPTO-2026W47-1",
+   "route": "RESEARCH_QUESTION",
+   "routeBy": "DEFAULT",
+   "overrideRef": null
+  },
+  {
+   "findingId": "RLF-2026W47-12",
+   "triggerId": "F16",
+   "market": "US",
+   "ledgerId": "US_CORE_9000USD_3X_GATEOBS",
+   "fact": "最近 60 个交易日，美股核心（US_CORE_ROLE）收益 -19.1564%，职责基准VOO收益 -11.0312%，超额 -8.1252%；熊市保护比 1.7124，回撤深于基准。",
+   "evidence": [
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "smartflow/review/SCOREBOARD/US_CORE_9000USD_3X_GATEOBS/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "0b774eebc90bfd7a0e0fdda8d1e6d17649d620a895c4a02f54eea067b8024da3",
+     "path": "$.windows.rolling60.roleBenchmark[0]"
+    }
+   ],
+   "disposition": "ATTACHED",
+   "reasonCode": null,
+   "candidateId": "RLC-US-2026W45-4",
+   "route": "RESEARCH_QUESTION",
+   "routeBy": "DEFAULT",
+   "overrideRef": null
+  },
+  {
+   "findingId": "RLF-2026W47-5",
+   "triggerId": "F01",
+   "market": "US",
+   "ledgerId": "US_CORE_9000USD_3X_GATEOBS",
+   "fact": "周报结论：先做小修（SMALL_FIX），依 REVIEW_VERDICT_RULES_V2；自起始已平 0 笔。",
+   "evidence": [
+    {
+     "contract": "STRATEGY_REVIEW_V1",
+     "file": "smartflow/review/STRATEGY/US_CORE_9000USD_3X_GATEOBS/STRATEGY_REVIEW_2026-11-20.json",
+     "hash": "f55c02773e50b24ffb9d56565a5a625570b600f2848cf0ca058100c5337625dd",
+     "path": "$.verdict"
+    }
+   ],
+   "disposition": "ATTACHED",
+   "reasonCode": null,
+   "candidateId": "RLC-US-2026W45-1",
+   "route": "DATA_FIX",
+   "routeBy": "DEFAULT",
+   "overrideRef": null
+  },
+  {
+   "findingId": "RLF-2026W47-3",
+   "triggerId": "F12",
+   "market": "CN",
+   "ledgerId": "ASHARE_V6_PAPER",
+   "fact": "计分板有 22 格为未知，原因无法确认（窗口内有权益点没有测到，账本与基准不在同一组交易日上）（UNKNOWN:LEDGER_EQUITY_POINTS_MISSING）。",
+   "evidence": [
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "ashare_v6/review/SCOREBOARD/ASHARE_V6_PAPER/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "066cb7323e3b4e2d5928787fcd60b35653d3a7f14f5c1c5399eacb1a2645e635",
+     "path": "$.parts[0].windows.bookSinceStart.benchmarks[0].bearProtectionRatio"
+    },
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "ashare_v6/review/SCOREBOARD/ASHARE_V6_PAPER/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "066cb7323e3b4e2d5928787fcd60b35653d3a7f14f5c1c5399eacb1a2645e635",
+     "path": "$.parts[0].windows.bookSinceStart.maxDrawdownPct"
+    },
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "ashare_v6/review/SCOREBOARD/ASHARE_V6_PAPER/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "066cb7323e3b4e2d5928787fcd60b35653d3a7f14f5c1c5399eacb1a2645e635",
+     "path": "$.parts[0].windows.bookSinceStart.returnPct"
+    },
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "ashare_v6/review/SCOREBOARD/ASHARE_V6_PAPER/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "066cb7323e3b4e2d5928787fcd60b35653d3a7f14f5c1c5399eacb1a2645e635",
+     "path": "$.parts[0].windows.bookSinceStart.roleBenchmark[0].bearProtectionRatio"
+    },
+    {
+     "contract": "STRATEGY_SCOREBOARD_V1",
+     "file": "ashare_v6/review/SCOREBOARD/ASHARE_V6_PAPER/STRATEGY_SCOREBOARD_2026-11-20.json",
+     "hash": "066cb7323e3b4e2d5928787fcd60b35653d3a7f14f5c1c5399eacb1a2645e635",
+     "path": "$.parts[0].windows.rolling60.benchmarks[0].bearProtectionRatio"
+    }
+   ],
+   "disposition": "ATTACHED",
+   "reasonCode": null,
+   "candidateId": "RLC-CN-2026W43-1",
+   "route": "DATA_FIX",
+   "routeBy": "DEFAULT",
+   "overrideRef": null
+  }
+ ]
+}
