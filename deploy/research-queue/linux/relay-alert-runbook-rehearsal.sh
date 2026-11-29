@@ -29,7 +29,7 @@ prod_before=$( { readlink /opt/kayla-ops/current; readlink /opt/kayla-ops/config
   systemctl --user show kayla-alert-agent.timer -p FragmentPath -p UnitFileState -p ActiveState;
   find /home/kayla/.config/kayla-alerts -maxdepth 1 -printf '%f|%y|%m|%s\n' 2>/dev/null || :; } | sha256sum | awk '{print $1}')
 printf 'REHEARSAL_ROOT=%s\nPATH_PREFIX=%s\nPRODUCTION_BEFORE_SHA256=%s\n' "$root" "$PREFIX" "$prod_before"
-for unit in "$checks" "$noegress" relay-alert@.service relay-linux.service relay-linux.timer trl-registrar-linux.service trl-registrar-linux.timer; do
+for unit in "$checks" "$noegress" "$trigger" relay-linux.service relay-linux.timer trl-registrar-linux.service trl-registrar-linux.timer; do
   test -z "$(systemctl --user show "$unit" -p FragmentPath --value 2>/dev/null || :)"
 done
 mkdir -p "$ops/releases/v13" "$cfg/releases/v13" "$ops/releases/q137" \
@@ -84,7 +84,7 @@ python3 -I "$tools" release-marker-create "$markers/Q137_RELEASE_READY" \
   "$ops/releases/q137/MANIFEST.json" "$cfg/releases/q137-dry/rules.json" \
   "$cfg/releases/q137-live/rules.json" "$envfile"
 systemctl --user daemon-reload
-for unit in "$checks" "$noegress" relay-alert@.service relay-linux.service relay-linux.timer trl-registrar-linux.service trl-registrar-linux.timer "$agent.service" "$agent.timer"; do
+for unit in "$checks" "$noegress" "$trigger" relay-linux.service relay-linux.timer trl-registrar-linux.service trl-registrar-linux.timer "$agent.service" "$agent.timer"; do
   fragment=$(systemctl --user show "$unit" -p FragmentPath --value)
   case "$fragment" in "$unit_dir"/*) ;; *) echo "BAD_FRAGMENT:$unit:$fragment" >&2; exit 1;; esac
   printf 'UNIT=%s FragmentPath=%s\n' "$unit" "$fragment"
