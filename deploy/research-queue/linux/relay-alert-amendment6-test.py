@@ -870,6 +870,8 @@ def _restore_mac_block():
 
 
 SSH_STUB = """#!/bin/sh
+# Like real ssh without -n: forward (here: drain) stdin until EOF.
+cat >/dev/null
 for last; do :; done
 case "$*" in
   *is-enabled*) cat "$STUB/linux-enabled" ;;
@@ -878,8 +880,10 @@ case "$*" in
 esac
 """
 LAUNCHCTL_STUB = """#!/bin/sh
+cat >/dev/null
 case "$1" in
-  list) printf 'PID\\tStatus\\tLabel\\n'
+  list) if [ -e "$STUB/list-fails" ]; then exit 5; fi
+        printf 'PID\\tStatus\\tLabel\\n'
         i=0; n=$(cat "$STUB/mac-jobs")
         while [ "$i" -lt "$n" ]; do printf -- '-\\t0\\tcom.kaylame.coordinator.alert-agent\\n'; i=$((i+1)); done
         printf -- '-\\t0\\tcom.kaylame.coordinator.alert-checks\\n' ;;
@@ -904,7 +908,8 @@ class SonnetR7Test(unittest.TestCase):
         self.assertTrue(body.rstrip().splitlines()[-2].strip().startswith("echo Q137_RESTORE_MAC_EXACTLY_ONE_SENDER"))
 
     def _run_restore(self, linux_enabled="disabled", linux_active="inactive", mac_jobs=0,
-                     mac_state="not running", noop=False, flips=False):
+                     mac_state="not running", noop=False, flips=False, list_fails=False,
+                     shell=("/bin/sh", "-c")):
         import subprocess
         td = tempfile.mkdtemp()
         stub = pathlib.Path(td) / "stub"; stub.mkdir()
@@ -918,10 +923,15 @@ class SonnetR7Test(unittest.TestCase):
             (stub / "bootstrap-noop").write_text("")
         if flips:
             (stub / "linux-flips-active").write_text("")
+        if list_fails:
+            (stub / "list-fails").write_text("")
         record = pathlib.Path(td) / "record"
         env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": td, "STUB": str(stub),
                "RESTORE_RECORD": str(record)}
-        result = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+        # Never reach a real launchctl/ssh: the stubs must win PATH lookup.
+        self.assertTrue((bindir / "launchctl").is_file() and (bindir / "ssh").is_file())
+        result = subprocess.run([*shell, _restore_mac_block()], env=env,
+                                stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=60)
         return result, (stub / "bootstrapped").exists(), record
 
@@ -961,11 +971,13 @@ class SonnetR7Test(unittest.TestCase):
         env = {"PATH": f"{record.parent / 'bin'}:/usr/bin:/bin", "HOME": str(record.parent),
                "STUB": str(stub_dir), "RESTORE_RECORD": str(record)}
         again = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+                               stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=60)
         self.assertNotEqual(again.returncode, 0)
         self.assertFalse((stub_dir / "bootstrapped").exists())
         env["RESTORE_RECORD"] = ""
         empty = subprocess.run(["/bin/sh", "-c", _restore_mac_block()], env=env,
+                               stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=60)
         self.assertNotEqual(empty.returncode, 0)
         self.assertFalse((stub_dir / "bootstrapped").exists())
@@ -995,6 +1007,65 @@ class SonnetR7Test(unittest.TestCase):
         doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
         self.assertEqual(doc["sonnetR7Sha256"], R7_REVIEW_SHA256)
         self.assertEqual(set(doc["sonnetR7Findings"]), {"R7-1", "R7-2"})
+
+
+R8_REVIEW_SHA256 = "b4b8ecee3f0f38c5ee304a64ac5947a1226da31ca97197a792af97850c01241b"
+
+
+def _target_shells():
+    """/bin/sh and /bin/bash always; zsh (the Owner's paste shell) when present.
+    On macOS /bin/bash is 3.2 and /bin/sh is bash 3.2 in sh mode."""
+    import shutil
+    shells = [("/bin/sh", "-c"), ("/bin/bash", "-c")]
+    zsh = shutil.which("zsh", path="/bin:/usr/bin:/usr/local/bin")
+    if zsh:
+        shells.append((zsh, "-c"))
+    return shells
+
+
+class SonnetR8Test(unittest.TestCase):
+    _run_restore = SonnetR7Test._run_restore
+
+    def test_r8_1_every_stdin_reader_in_restore_block_is_detached(self):
+        body = _restore_mac_block().split("\n", 1)[1]
+        self.assertIn("linux() { ssh -n ", body)
+        for line in body.splitlines():
+            if "launchctl " in line and not line.lstrip().startswith("#"):
+                self.assertIn("</dev/null", line, line)
+
+    def test_r8_all_scenarios_under_every_target_shell(self):
+        for shell in _target_shells():
+            with self.subTest(shell=shell[0]):
+                result, bootstrapped, record = self._run_restore(shell=shell)
+                self.assertEqual(result.returncode, 0, (shell, result.stderr))
+                self.assertTrue(bootstrapped, shell)
+                self.assertIn("macSenders=1\nlinuxSenders=0\n", record.read_text())
+                self.assertIn("Q137_RESTORE_MAC_EXACTLY_ONE_SENDER", result.stdout)
+                for kwargs in ({"linux_enabled": "enabled"}, {"linux_active": "active"},
+                               {"linux_enabled": ""}, {"mac_jobs": 1}, {"list_fails": True}):
+                    result, bootstrapped, record = self._run_restore(shell=shell, **kwargs)
+                    self.assertNotEqual(result.returncode, 0, (shell, kwargs))
+                    self.assertFalse(bootstrapped, (shell, kwargs))
+                    self.assertFalse(record.exists(), (shell, kwargs))
+                for kwargs in ({"noop": True}, {"mac_state": "bogus"}, {"flips": True}):
+                    result, bootstrapped, record = self._run_restore(shell=shell, **kwargs)
+                    self.assertNotEqual(result.returncode, 0, (shell, kwargs))
+                    self.assertTrue(bootstrapped, (shell, kwargs))
+                    self.assertFalse(record.exists(), (shell, kwargs))
+
+    def test_r8_2_launchctl_list_captured_at_top_level(self):
+        body = _restore_mac_block().split("\n", 1)[1]
+        self.assertNotIn("mac_jobs()", body)
+        lines = body.splitlines()
+        captures = [l for l in lines if "launchctl list" in l]
+        self.assertEqual(len(captures), 2)
+        for line in captures:
+            self.assertRegex(line, r"^(pre|post)=\$\(launchctl list </dev/null\)$")
+
+    def test_r8_crosswalk_binds_review_and_findings(self):
+        doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
+        self.assertEqual(doc["sonnetR8Sha256"], R8_REVIEW_SHA256)
+        self.assertEqual(set(doc["sonnetR8Findings"]), {"R8-1", "R8-2"})
 
 
 if __name__ == "__main__":
