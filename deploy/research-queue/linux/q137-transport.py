@@ -180,6 +180,9 @@ def _receive_bundle(fd, names, now):
             isinstance(bundle["macSendersLoaded"], bool)):
         raise ValueError("BUNDLE_INVALID")
     captured = _time(bundle["capturedAt"], "BUNDLE", now)
+    if not isinstance(bundle["agentStateMtime"], str):
+        raise ValueError("BUNDLE_MTIME_INVALID")
+    _parse_utc(bundle["agentStateMtime"], "BUNDLE_MTIME_INVALID")
     state = _json(raws["agent-state.json"], "AGENT_STATE")
     TOOLS._validate_agent_state(state)
     final = bundle["phase"] == "PHASE2_FINAL"
@@ -353,13 +356,17 @@ def _parse_utc(value, code):
     return parsed.astimezone(timezone.utc)
 
 
-def _unreported(key, before, after_inc, after_history):
+def _unreported(key, before, after_inc, after_history, before_history):
     """True when this pass did not report Mac-open incident KEY."""
     if key in after_inc:
         row = after_inc[key]
         return (row.get("absentRuns", 0) > before[key].get("absentRuns", 0) or
                 (row.get("status") == "closing" and row.get("closeReason") == "NOT_REPORTED"))
+    # Only a row of THIS instance (same firstSeenAt) that was not already in
+    # the Mac history counts; an older recovered episode must not mask it.
     recovered = any(isinstance(h, dict) and h.get("key") == key and
+                    h.get("firstSeenAt") == before[key]["firstSeenAt"] and
+                    h not in before_history and
                     h.get("closeReason") not in (None, "NOT_REPORTED")
                     for h in after_history)
     return not recovered
@@ -403,7 +410,7 @@ def step5_verdict(snapshot, run_dir, engine_rc, now, rules_path):
             continue
         for mkey, mrow in mac_open.items():
             if ((mrow["rule"], mrow["source"]) == (row["rule"], row["source"]) and
-                    _unreported(mkey, mac, new, after["history"])):
+                    _unreported(mkey, mac, new, after["history"], before["history"])):
                 raise ValueError("STEP5_FAIL:DUPLICATE_INCIDENT_REKEYED:" + key)
     for key in sorted(mac):
         if key in new and new[key]["firstSeenAt"] != mac[key]["firstSeenAt"]:

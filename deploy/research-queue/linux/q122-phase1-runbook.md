@@ -91,7 +91,7 @@ for u in kayla-alert-agent kayla-alert-checks kayla-five-machine-probe; do
 done
 test ! -e "$HOME/.config/kayla-alerts/RUNNER_READY"
 for f in "$HOME/.config/kayla-alerts/runner.env" "$HOME/.config/ops-alerts/feishu.env"; do
-  test -f "$f" && test ! -L "$f"
+  test -f "$f"; test ! -L "$f"
   test "$(stat -c '%U:%a' "$f")" = kayla:600
 done
 LOGS=/srv/research-lane/ops-logs
@@ -170,7 +170,7 @@ CONFIG=$(readlink -f /opt/kayla-ops/config/current)
 READY=$HOME/.config/kayla-alerts/RUNNER_READY
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 python3 -I "$T/relay-alert-runtime-tools.py" runner-ready-create "$READY" "$RELEASE" "$CONFIG"
-test -f "$READY" && test ! -L "$READY"
+test -f "$READY"; test ! -L "$READY"
 test "$(stat -c '%U:%a' "$READY")" = kayla:600
 for u in kayla-five-machine-probe kayla-alert-checks; do
   systemctl --user enable --now "$u.timer"
@@ -186,35 +186,49 @@ Q122_STEP3
 ## Step 4 — two natural cycles
 
 No manual `systemctl start` of a service. Run the block once after the first
-natural run of both units (`CYCLE=1`, records the exit timestamps
-create-only) and once after a later natural run (`CYCLE=2`, requires strictly
-newer timestamps). A never-run oneshot has an empty `ExecMainExitTimestamp`
-and is refused, so the block cannot pass before the natural runs happen.
+natural run of both units (`CYCLE=1`) and once after a later natural run
+(`CYCLE=2`). Exit times are realtime epoch seconds
+(`systemctl show --timestamp=unix`), compared with the `RUNNER_READY` mtime:
+
+- a never-run unit has an empty exit time and is refused;
+- `CYCLE=1` requires each unit's exit to be strictly after READY (an exit
+  from before Step 3 cannot count) and records it create-only;
+- `CYCLE=2` requires each exit to be strictly after READY and strictly after
+  the recorded `CYCLE=1` exit, so the two cycles are distinct. Realtime values
+  survive a reboot.
 
 ```sh
 /bin/bash -euo pipefail -s -- "$RUN1" "$CYCLE" <<'Q122_STEP4'
 RUN1=${1:?RUN1}; CYCLE=${2:?CYCLE}
-REC=$HOME/.local/state/q122-step4-$RUN1
 case "$CYCLE" in 1|2) ;; *) exit 1 ;; esac
-now_line=""
+READY=$HOME/.config/kayla-alerts/RUNNER_READY
+REC=$HOME/.local/state/q122-step4-$RUN1
+test -f "$READY"; test ! -L "$READY"
+READY_AT=$(stat -c %Y "$READY")
+exit_at() {
+  local v
+  v=$(systemctl --user show "$1.service" -p ExecMainExitTimestamp --timestamp=unix --value)
+  case "$v" in @[0-9]*) printf '%s\n' "${v#@}" ;; *) echo "Q122_NO_NATURAL_EXIT:$1" >&2; return 1 ;; esac
+}
+line=""
 for u in kayla-alert-checks kayla-five-machine-probe; do
   test "$(systemctl --user show "$u.service" -p Result --value)" = success
   test "$(systemctl --user show "$u.service" -p ExecMainStatus --value)" = 0
-  ts=$(systemctl --user show "$u.service" -p ExecMainExitTimestampMonotonic --value)
-  test -n "$ts" && test "$ts" -gt 0
-  now_line="$now_line $u=$ts"
+  at=$(exit_at "$u")
+  test "$at" -gt "$READY_AT" || { echo "Q122_EXIT_NOT_AFTER_READY:$u" >&2; exit 1; }
+  line="$line $u=$at"
 done
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(systemctl --user is-active kayla-alert-agent.service || true)" = inactive
 test ! -e "$HOME/.local/state/kayla-alerts/messages.jsonl"
 if test "$CYCLE" = 1; then
-  ( umask 077; set -C; printf '%s\n' "$now_line" >"$REC" )
+  ( umask 077; set -C; printf '%s\n' "$line" >"$REC" )
 else
-  test -f "$REC" && test ! -L "$REC"
+  test -f "$REC"; test ! -L "$REC"
+  test "$(wc -w <"$REC")" -eq 2
   for pair in $(cat "$REC"); do
     u=${pair%%=*}; first=${pair#*=}
-    ts=$(systemctl --user show "$u.service" -p ExecMainExitTimestampMonotonic --value)
-    test "$ts" -gt "$first"
+    test "$(exit_at "$u")" -gt "$first" || { echo "Q122_SECOND_CYCLE_NOT_DISTINCT:$u" >&2; exit 1; }
   done
 fi
 echo "Q122_STEP4_CYCLE${CYCLE}_OK"
@@ -222,8 +236,8 @@ Q122_STEP4
 ```
 
 Pass = `Q122_STEP4_CYCLE1_OK` then `Q122_STEP4_CYCLE2_OK` (two distinct natural
-exits per unit, each `Result=success`, `ExecMainStatus=0`), the agent
-disabled/inactive, and no Linux `messages.jsonl` (no Feishu call). A
+exits per unit after READY, each `Result=success`, `ExecMainStatus=0`), the
+agent disabled/inactive, and no Linux `messages.jsonl` (no Feishu call). A
 missing/stale/unreadable source stays distinct in the checks output, never
 healthy.
 

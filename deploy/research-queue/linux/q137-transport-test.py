@@ -333,6 +333,11 @@ class ReceiverRefusalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "INBOX_ALREADY_RECEIVED"):
             self.transport.receive(str(entry))
 
+    def test_agent_state_mtime_format_refused(self):
+        self.refuse(self.entry(mtime=5), "BUNDLE_MTIME_INVALID")
+        self.refuse(self.entry(mtime="not-a-time", name="e2"), "BUNDLE_MTIME_INVALID")
+        self.refuse(self.entry(mtime="2026-11-30T03:00:00", name="e3"), "BUNDLE_MTIME_INVALID")
+
     def test_stale_bundle_refused(self):
         self.refuse(self.entry(captured=iso(datetime.now(timezone.utc) - timedelta(minutes=6))),
                     "BUNDLE_STALE")
@@ -455,6 +460,22 @@ class Step5VerdictTest(unittest.TestCase):
         findings = self.verdict(after, [self.row("ALERT", ["mac/test/new"])])
         self.assertEqual(findings, [("LINUX_NEW", "ALERT", "mac/test/new")])
 
+    def test_older_recovered_history_row_does_not_mask_rekey(self):
+        # R3-P2-1: M was recovered in an earlier episode; this pass M is not
+        # reported, closes NOT_REPORTED and is archived; sibling K (unconfirmed,
+        # so no message and no held entry) opens under the same (rule, source).
+        mkey = "mac/test/1"
+        self.before["incidents"][mkey]["absentRuns"] = 1
+        self.before["history"].append(dict(self.before["incidents"][mkey], firstSeenAt="old-episode",
+                                           status="closed", closeReason="RECOVERED"))
+        after = self.after()
+        archived = dict(after["incidents"].pop(mkey), status="closed", closeReason="NOT_REPORTED")
+        after["history"].append(archived)
+        self.new_incident(after, "mac/test/1-linux")
+        after["incidents"]["mac/test/1-linux"]["confirmedAt"] = None
+        with self.assertRaisesRegex(ValueError, "^STEP5_FAIL:DUPLICATE_INCIDENT_REKEYED:mac/test/1-linux$"):
+            self.verdict(after)
+
     def test_rekey_signature_unreported_sibling_plus_new_key(self):
         after = self.after()
         after["incidents"]["mac/test/0"]["absentRuns"] = 1
@@ -534,6 +555,78 @@ class Step5VerdictTest(unittest.TestCase):
         self.assertEqual(doc["findings"], [{"class": "LINUX_NEW", "kind": "ALERT", "key": "linux/x"}])
         late = [c if c != iso(NOW) else iso(NOW + timedelta(minutes=10)) for c in cmd]
         self.assertEqual(subprocess.run(late, capture_output=True).returncode, 4)
+
+
+def runbook_block(tag):
+    text = (ROOT / "q122-phase1-runbook.md").read_text()
+    for block in re.findall(r"```sh\n(.*?)```", text, re.S):
+        if "<<'%s'" % tag in block:
+            return block
+    raise AssertionError("block not found: " + tag)
+
+
+@unittest.skipUnless(IS_LINUX, "GNU stat/systemctl syntax")
+class Step4BlockTest(unittest.TestCase):
+    """R3-P2-2: the literal runbook Step-4 block against a fake systemctl."""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.home = pathlib.Path(self.td.name)
+        (self.home / ".config" / "kayla-alerts").mkdir(parents=True)
+        (self.home / ".local" / "state").mkdir(parents=True)
+        self.ready = self.home / ".config" / "kayla-alerts" / "RUNNER_READY"
+        self.ready.write_text("{}\n")
+        os.utime(self.ready, (1000000000, 1000000000))
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        fake = self.bin / "systemctl"
+        # Exit time per unit comes from $FAKE_EXIT_<unit-with-underscores> ("" = never ran).
+        fake.write_text("""#!/bin/bash
+args="$*"
+case "$args" in
+  *is-enabled*) echo disabled; exit 1 ;;
+  *is-active*) echo inactive; exit 3 ;;
+  *"-p Result"*) echo success ;;
+  *"-p ExecMainStatus"*) echo 0 ;;
+  *ExecMainExitTimestamp*)
+    unit=${3%.service}; var=FAKE_EXIT_${unit//-/_}; v=${!var}
+    if test -n "$v"; then echo "@$v"; else echo; fi ;;
+  *) exit 9 ;;
+esac
+""")
+        fake.chmod(0o755)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def run_block(self, cycle, checks, probe):
+        block = runbook_block("Q122_STEP4")
+        env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + ":/usr/bin:/bin",
+                   RUN1="r1", CYCLE=str(cycle), FAKE_EXIT_kayla_alert_checks=checks,
+                   FAKE_EXIT_kayla_five_machine_probe=probe)
+        return subprocess.run(["/bin/bash", "-c", block], env=env, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL)
+
+    def test_never_run_and_pre_ready_exits_refused(self):
+        self.assertNotEqual(self.run_block(1, "", "").returncode, 0)
+        result = self.run_block(1, "999999999", "1000000100")
+        self.assertIn("Q122_EXIT_NOT_AFTER_READY:kayla-alert-checks", result.stderr)
+        self.assertNotIn("CYCLE1_OK", result.stdout)
+        result = self.run_block(1, "1000000000", "1000000100")  # same second is not after
+        self.assertIn("Q122_EXIT_NOT_AFTER_READY", result.stderr)
+
+    def test_cycle2_without_cycle1_record_refused(self):
+        result = self.run_block(2, "1000000400", "1000000800")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("CYCLE2_OK", result.stdout)
+
+    def test_two_distinct_cycles_after_ready(self):
+        ok = self.run_block(1, "1000000100", "1000000200")
+        self.assertIn("Q122_STEP4_CYCLE1_OK", ok.stdout, ok.stderr)
+        same = self.run_block(2, "1000000100", "1000000900")
+        self.assertIn("Q122_SECOND_CYCLE_NOT_DISTINCT:kayla-alert-checks", same.stderr)
+        ok2 = self.run_block(2, "1000000400", "1000000800")
+        self.assertIn("Q122_STEP4_CYCLE2_OK", ok2.stdout, ok2.stderr)
 
 
 V13_AGENT = pathlib.Path("/opt/kayla-ops/current/alerts/agent.py")
