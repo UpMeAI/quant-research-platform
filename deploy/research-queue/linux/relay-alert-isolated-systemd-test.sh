@@ -88,6 +88,7 @@ test "$(wc -l <"$root/state/agent-attempts")" -eq 1
 test -f "$root/state/kayla-alerts/checks/qrp-runtime.json"
 test -s "$root/state/kayla-alerts/dryrun-messages.jsonl"
 grep -F 'NO_EGRESS' "$root/config/SENDER_AUTHORITY" >/dev/null
-grep -F 'relay-alert@' "$release/systemd/relay-alert@.service" >/dev/null || :
-grep -F 'kayla-q137-alert-checks' "$release/systemd/relay-alert@.service" >/dev/null
+grep -F 'q137_dispatch.py' "$release/systemd/relay-alert@.service" >/dev/null
+grep -F 'kayla-q137-alert-checks' "$release/tools/q137_dispatch.py" >/dev/null
+grep -F 'kayla-q137-alert-agent-no-egress' "$release/tools/q137_dispatch.py" >/dev/null
 printf '%s\n' Q137_ISOLATED_SYSTEMD_CHAIN_PASS

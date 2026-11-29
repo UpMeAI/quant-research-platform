@@ -34,6 +34,7 @@ sudo cp -a --no-preserve=ownership REVIEWED_SUCCESSOR/. "$RELEASE"/
 sudo install -o root -g root -m 0644 REVIEWED_SUCCESSOR/config/rules.json "$CONFIG/rules.json"
 sudo install -o root -g root -m 0644 "$RELEASE/systemd/relay-alert@.service" /etc/systemd/user/
 sudo install -o root -g root -m 0644 "$RELEASE/systemd/kayla-q137-alert-checks.service" /etc/systemd/user/
+sudo install -o root -g root -m 0644 "$RELEASE/systemd/kayla-q137-alert-agent-no-egress.service" /etc/systemd/user/
 sudo install -o root -g root -m 0644 "$RELEASE/q137-units/relay-linux.service" /etc/systemd/user/
 sudo install -o root -g root -m 0644 "$RELEASE/q137-units/trl-registrar-linux.service" /etc/systemd/user/
 systemctl --user daemon-reload
@@ -49,6 +50,7 @@ python3 -I "$RELEASE/tools/q137_guard.py"; test "$?" -eq 78
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" --help >/dev/null
 systemd-analyze --user verify /etc/systemd/user/relay-alert@.service \
   /etc/systemd/user/kayla-q137-alert-checks.service \
+  /etc/systemd/user/kayla-q137-alert-agent-no-egress.service \
   /etc/systemd/user/relay-linux.service /etc/systemd/user/trl-registrar-linux.service
 ```
 

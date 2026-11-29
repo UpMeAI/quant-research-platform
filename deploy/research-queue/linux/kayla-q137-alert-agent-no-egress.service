@@ -1,0 +1,17 @@
+[Unit]
+Description=Canonical Kayla alert agent forced no-egress for #137 acceptance
+ConditionPathExists=%E/kayla-alerts/RUNNER_READY
+After=kayla-q137-alert-checks.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/agent.py run --dry-run
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=%h/.local/state/kayla-alerts /srv/research-lane/scratch/q73-test

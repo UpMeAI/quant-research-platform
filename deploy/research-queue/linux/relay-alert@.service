@@ -8,8 +8,7 @@ Type=oneshot
 # Canonical successor source: relay-alert-guard.py -> tools/q137_guard.py
 EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
 ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
-ExecStart=/usr/bin/systemctl --user start --wait kayla-q137-alert-checks.service
-ExecStart=/usr/bin/systemctl --user start --wait kayla-alert-agent.service
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_dispatch.py
 TimeoutStartSec=180
 NoNewPrivileges=true
 PrivateTmp=true

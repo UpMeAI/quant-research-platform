@@ -60,6 +60,11 @@ snapshot and publishes into a fresh state directory. Divergence/watchlist
 records use stable observation IDs with bounded count/bytes. The transient
 Linux harness runs OnFailure → scoped checks → the real canonical agent with a
 scratch `dry-run` MODE and AF_UNIX-only service sandbox.
+The trigger's manifest-bound dispatcher rechecks the guard and routes by the
+create-only authority mode: `NO_EGRESS` invokes the canonical agent with
+`--dry-run` inside an AF_UNIX-only unit, while `LIVE` alone may invoke the
+normal canonical agent service. Thus a fault injection cannot send unrelated
+existing alerts merely because the global production MODE is live.
 
 ```text
 relay-run.py --dry-run
