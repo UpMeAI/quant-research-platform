@@ -1,6 +1,7 @@
 # Same 0600 file as relay-env.example; duplicated here for standalone review.
-QRP_ROOT=/srv/research-lane/qrp/code/REPLACE_WITH_64_HEX_SHA
-QRP_PINNED_SHA=REPLACE_WITH_64_HEX_SHA
+# Full 40-hex Git SHA-1 commit; SHA-256 evidence remains 64 hex.
+QRP_ROOT=/srv/research-lane/qrp/code/REPLACE_WITH_40_HEX_GIT_COMMIT
+QRP_PINNED_SHA=REPLACE_WITH_40_HEX_GIT_COMMIT
 QRP_DATA_DIR=/srv/research-lane/qrp/var/ledger
 QRP_PRODUCT_MILESTONE_AUTHORITY=V8_1_COORDINATOR
 RQ_NODE=/srv/research-lane/tools/node-v23.11.0-linux-x64/bin/node
