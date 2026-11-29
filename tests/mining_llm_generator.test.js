@@ -384,3 +384,20 @@ test('A10 探活：一条不含公式的请求、结果写进交换目录；不�
   const u = spawnSync(process.execPath, [path.join(ROOT, 'services/mining-llm-step/cli.js'), 'ping', '--exchange', cliDir, '--bogus', 'x'], { encoding: 'utf8', timeout: 20000 });
   assert.equal(u.status, 2); assert.equal(JSON.parse(u.stderr).error, 'MINE_LLM_STEP_OPTION_UNKNOWN');
 });
+
+test('F1 提示词读数：round-runner 路径（dslSpaceOf → 字符串读数）每个读数名都在，永不出现 undefined；对象形状照旧；未知形状具名失败', () => {
+  const realShape = spaceMod.dslSpaceOf(SPACE); // round-runner/index.js 传给 buildPrompt 的就是这个
+  assert.ok(realShape.readings.length > 0 && realShape.readings.every((r) => typeof r === 'string'));
+  const text = (p) => p.messages.map((x) => x.content).join('\n');
+  // 'undefined' 在提示词里只许出现在 log 算子的说明里（自然语言 "undefined for values that are not positive"），读数段与其他行都不许有。
+  const noUndefined = (t) => assert.deepEqual(t.split('\n').filter((l) => l.includes('undefined') && !l.startsWith('- log(x)') && !l.startsWith('- log(')), [], 'undefined rendered in prompt');
+  const t1 = text(promptOf({ space: realShape }));
+  for (const name of realShape.readings) assert.ok(t1.includes(`- ${name}\n`) || t1.includes(`- ${name}`), `reading ${name} missing`);
+  noUndefined(t1);
+  assert.equal(promptOf({ space: realShape }).sha256, promptOf({ space: realShape }).sha256, 'prompt sha stable');
+  const t2 = text(promptOf()); // 完整对象空间
+  for (const r of SPACE.readings) assert.ok(t2.includes(`- ${r.name}; ${r.dataset_id}; ${r.pit_available_at}`), r.name);
+  noUndefined(t2);
+  const bad = (readings) => assert.throws(() => promptOf({ space: { ...realShape, readings } }), /MINE_LLM_READING_SHAPE_UNKNOWN/);
+  bad([{ id: 'x' }]); bad([42]); bad([realShape.readings[0], SPACE.readings[0]]); bad([]); bad(['']); bad([null]);
+});
