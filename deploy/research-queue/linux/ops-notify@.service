@@ -1,0 +1,22 @@
+[Unit]
+Description=Ops failure notification via the canonical #137 trigger (%i)
+# Thin template (plan-coord ruling 0ca8b36b, F1). Same canonical trigger as
+# relay-alert@.service: the guarded q137_dispatch.py (NO_EGRESS shadow before the
+# #137 authority switch, LIVE after).  One sender, no new channel, no credential.
+# Consumers wire OnFailure=ops-notify@%n.service; never delete that line.
+# Fails LOUDLY: no Condition*=, no "-" prefix on EnvironmentFile/ExecStart, so a
+# missing env file or dispatcher is a failed unit, never a silent skip.
+# No OnFailure= here (no notify loops).  Install as a plain user unit next to
+# relay-alert@.service (it needs the #137 alert release); not enabled itself.
+
+[Service]
+Type=oneshot
+# Canonical successor source: relay-alert-guard.py -> tools/q137_guard.py
+EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_dispatch.py
+TimeoutStartSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
