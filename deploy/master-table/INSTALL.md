@@ -54,7 +54,7 @@ directory, and leaves already-written 0444 revisions untouched for audit.
   carries `round_id` shows `<root>/<round_id>/PROMPT_DEFECT_*.json` in `ledgerOverlay.disclosures` and in the Markdown section N.
   An unreadable file shows `WAITING_DISCLOSURE`; the root absent shows `MISSING`. Read-only, no new unit.
 - `review_coverage` `{ "week_file": <REVIEW_LOOP_WEEK_<week>.json on Linux>, "map_file": <REVIEW_COVERAGE_MAP_V1 json> }` (both under
-  `allowed_roots`): `ledgerOverlay.reviewCoverage` and Markdown section O list, per loss-cause finding (F04 F05 F06 F07 F13 F22),
+  `allowed_roots`): `ledgerOverlay.reviewCoverage` and Markdown section O list, per loss-cause finding (F04 F05 F06 F07 F10 F13 F16 F18 F22),
   the covering rows or `NO_COVER`. No map file = `UNKNOWN: COVERAGE_MAP_ABSENT`. The map is a declaration:
   `{"schema":"REVIEW_COVERAGE_MAP_V1","rows":{"<row id>":{"ledgerIds":[strategy_ref...],"triggerIds":["F22",...]}}}`.
   Neither key set and no `round_id` in the ledgers: output is byte-identical to before.
