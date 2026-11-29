@@ -103,3 +103,16 @@ Deterministic acceptance is described in the task's frozen acceptance and
 amendments.  Run it only on Linux/old MBP.  The real-rsync form capture is
 `relay-capture-forms.py`; its two captured commands are frozen in
 `FORMS_FROM_137.md` for #132.
+
+## ops-notify@.service (Monday-chain F1, plan-coord ruling 0ca8b36b)
+
+`ops-notify@.service` is the `OnFailure=ops-notify@%n.service` target used by the
+#131 weekly review-loop unit and the #133 research-web origin/tunnel units. It is a
+thin template with the same canonical command and env file as `relay-alert@.service`
+(guarded `q137_dispatch.py`: NO_EGRESS shadow before the #137 switch, LIVE after), so
+there is one sender and no new channel. It has no `Condition*=` and no `-` prefixes:
+a missing env file or dispatcher is a loud unit failure, never a silent skip. No
+`OnFailure=` (no loops), no `[Install]`. Install as a plain user unit next to
+`relay-alert@.service`. Acceptance: `python3 -m unittest ops-notify-test` (unit
+syntax, static OnFailure wiring, no-network dry run: one dispatch record per failing
+unit; missing dispatcher fails loudly).
