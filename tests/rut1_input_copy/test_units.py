@@ -11,6 +11,17 @@ REVIEWED_SHA = "a" * 40
 
 
 class UnitTest(unittest.TestCase):
+    def assert_user_manager_owns_identity(self, service):
+        directives = {
+            line.split("=", 1)[0]
+            for line in service.splitlines()
+            if "=" in line and not line.lstrip().startswith("#")
+        }
+        self.assertTrue(
+            {"User", "Group", "SupplementaryGroups"}.isdisjoint(directives),
+            "user services must inherit the user-manager identity",
+        )
+
     def assert_uses_installed_qrp_tree(self, service):
         self.assertNotIn("/code/current", service)
         self.assertIn(f"WorkingDirectory={IMMUTABLE_ROOT}", service)
@@ -34,6 +45,7 @@ class UnitTest(unittest.TestCase):
         self.assertIn("TimeoutStartSec=9000", service)
         self.assertIn("Nice=19", service)
         self.assertIn("IOSchedulingClass=idle", service)
+        self.assert_user_manager_owns_identity(service)
         self.assert_uses_installed_qrp_tree(service)
         self.assertIn("OnCalendar=2026-11-28 05:00:00 Asia/Shanghai", timer)
 
@@ -41,6 +53,7 @@ class UnitTest(unittest.TestCase):
         service = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p2.service").read_text()
         timer = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p2.timer").read_text()
         self.assertIn("--phase p2", service)
+        self.assert_user_manager_owns_identity(service)
         self.assert_uses_installed_qrp_tree(service)
         lines = [line for line in timer.splitlines() if line.startswith("OnCalendar=")]
         self.assertEqual(41, len(lines))
