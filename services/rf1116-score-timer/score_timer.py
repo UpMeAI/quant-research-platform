@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -34,6 +35,28 @@ WAITING_EXACT = frozenset({
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
 
 
+def _post_round_reader():
+    """The disclosure reader is owned by post_round.py (QRP #197); it is loaded from the sibling service directory, never copied."""
+    name = "rf1116_post_round_reader"
+    if name in sys.modules:
+        return sys.modules[name]
+    path = Path(__file__).resolve().parents[1] / "rf1116-post-round" / "post_round.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+_READER = _post_round_reader()
+load_disclosures = _READER.load_disclosures
+DisclosureError = _READER.DisclosureError
+
+
 class LedgerError(RuntimeError):
     pass
 
@@ -54,11 +77,12 @@ class CommandResult:
 class Config:
     def __init__(self, *, data_dir, state_dir, lane_dir, run_sh, image,
                  blackouts_path=None, disk_floor_gib=150, data_candidates=(),
-                 manifest_files=(), writable_probe=None, var_root=None):
+                 manifest_files=(), writable_probe=None, var_root=None, post_root=None):
         self.data_dir = Path(data_dir)
         self.var_root = Path(var_root) if var_root else (self.data_dir.parent if self.data_dir.name == "ledger" else self.data_dir)
         self.state_dir = Path(state_dir)
         self.lane_dir = Path(lane_dir)
+        self.post_root = Path(post_root) if post_root else self.lane_dir / "post-round"
         self.run_sh = Path(run_sh)
         self.image = str(image)
         self.blackouts_path = Path(blackouts_path) if blackouts_path else None
@@ -186,6 +210,7 @@ class Supervisor:
         self.ledger_path = config.state_dir / "ledger.jsonl"
         self.alert_path = config.state_dir / "alert_status.json"
         self.lock_path = config.state_dir / "tick.lock"
+        self._disclosures = {}
 
     def _research(self, name):
         return self.config.data_dir / "research" / name
@@ -216,6 +241,8 @@ class Supervisor:
             "detail": detail or {},
             "prev_hash": rows[-1]["record_hash"] if rows else None,
         }
+        if self._disclosures.get(round_id):
+            body["disclosure_ids"] = list(self._disclosures[round_id])
         row = {**body, "record_hash": record_hash(body)}
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         with self.ledger_path.open("a", encoding="utf-8") as out:
@@ -235,6 +262,8 @@ class Supervisor:
     def _alert(self, round_id, code, detail=None):
         value = self._alerts()
         key = f"{round_id}:{code}"
+        if self._disclosures.get(round_id):
+            detail = {**(detail or {}), "disclosure_ids": list(self._disclosures[round_id])}
         if not any(row.get("key") == key for row in value["active"]):
             value["active"].append({"key": key, "round_id": round_id, "code": code, "at": self.now().isoformat(), "detail": detail or {}})
         value["updated_at"] = self.now().isoformat()
@@ -303,6 +332,8 @@ class Supervisor:
             "stderr_sha256": sha256_bytes(result.stderr.encode()),
             "docker_log_sha256": sha256_bytes((result.stdout + result.stderr).encode()),
         }
+        if self._disclosures.get(round_id):
+            evidence["disclosure_ids"] = list(self._disclosures[round_id])
         atomic_json(stem.with_suffix(".json"), evidence)
         return result, evidence, stem.with_suffix(".docker.log")
 
@@ -462,6 +493,7 @@ class Supervisor:
         candidates = [head for rid, head in heads.items() if head.get("status") in {"OPEN", "CAP_REACHED"} and rid in selections]
         candidates.sort(key=lambda x: (self._segment(x) == "R2", x.get("opened_at", ""), x.get("round_id", "")))
         result = {"status": "OK", "rounds": {}}
+        self._disclosures = {}
         blackout = self._blackout()
         disk_low = self._disk_low()
         if not blackout and not disk_low:
@@ -471,6 +503,13 @@ class Supervisor:
                     self._arrival(segment)
         for head in candidates:
             rid = head["round_id"]
+            disclosure_error = None
+            try:
+                ids = load_disclosures(self.config.post_root / rid, rid)
+            except DisclosureError as exc:
+                ids, disclosure_error = [], exc.code
+            if ids:
+                self._disclosures[rid] = ids
             current = self._current(rid)
             if current and current["state"] in {"DONE", "STOPPED", "STOPPED_DOCKER"}:
                 result["rounds"][rid] = current["state"]
@@ -480,6 +519,12 @@ class Supervisor:
                 if started and self.now() - datetime.fromisoformat(started) > timedelta(hours=12):
                     self._alert(rid, "SCORE_LONG_RUNNING", {"started_at": started})
                 result["rounds"][rid] = "WAITING_RUNNING"
+                continue
+            if disclosure_error:
+                # A round is never scored without its disclosure; retried every tick, proceeds once the file is repaired.
+                self._transition(rid, "WAITING_DISCLOSURE", {"disclosure_error": disclosure_error})
+                self._alert(rid, "WAITING_DISCLOSURE", {"disclosure_error": disclosure_error})
+                result["rounds"][rid] = "WAITING_DISCLOSURE"
                 continue
             if blackout:
                 self._transition(rid, "WAITING_BLACKOUT", {"blackout": blackout})
@@ -559,10 +604,11 @@ def config_from_env():
         raise ConfigError("RUNNER_IMAGE_NOT_PINNED")
     candidates = tuple(Path(x) for x in os.environ.get("QRP_VAR_CANDIDATES", str(var_root)).split(os.pathsep) if x)
     manifests = tuple(Path(x) for x in os.environ.get("QRP_VAR_MANIFESTS", "").split(os.pathsep) if x)
+    post_root = Path(os.environ.get("RF1116_POST_ROOT", str(lane / "post-round")))
     blackout = os.environ.get("RQ_BLACKOUTS_FILE", str(lane / "code/config/rq-blackouts.v1.json"))
     return Config(data_dir=data, state_dir=state, lane_dir=lane, run_sh=run_sh, image=image,
                   blackouts_path=blackout, disk_floor_gib=float(os.environ.get("RF1116_DISK_FLOOR_GIB", "150")),
-                  data_candidates=candidates, manifest_files=manifests, var_root=var_root)
+                  data_candidates=candidates, manifest_files=manifests, var_root=var_root, post_root=post_root)
 
 
 def main(argv=None):
