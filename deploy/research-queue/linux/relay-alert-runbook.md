@@ -408,20 +408,24 @@ without closing the Owner's shell. The Mac bootstrap runs only after both
 pre-checks pass, and the record is written only after every post-check
 passes. Success prints `Q137_RESTORE_MAC_EXACTLY_ONE_SENDER`; any other ending
 means not restored or not proven, so escalate and do not retry blindly.
+The child's stdin is this script, so every command that could read stdin is
+detached: `ssh -n`, and `</dev/null` on each `launchctl`. `launchctl list` is
+captured at top level (`pre=`/`post=`), where errexit applies, so a failing
+`launchctl list` aborts instead of counting 0.
 
 ```sh
 /bin/bash -euo pipefail -s -- "$RESTORE_RECORD" <<'Q137_RESTORE_MAC'
 record=${1:?RESTORE_RECORD_REQUIRED}
 test ! -e "$record"
-linux() { ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_linux_research" kayla@192.168.10.135 "$@"; }
-mac_jobs() { local out; out=$(launchctl list); printf '%s\n' "$out" | grep -c 'com.kaylame.coordinator.alert-agent$' || true; }
+linux() { ssh -n -o BatchMode=yes -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_linux_research" kayla@192.168.10.135 "$@"; }
 test "$(linux systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(linux systemctl --user is-active kayla-alert-agent.timer || true)" = inactive
-test "$(mac_jobs)" = 0
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.kaylame.coordinator.alert-agent.plist"
-job=$(launchctl print "gui/$(id -u)/com.kaylame.coordinator.alert-agent")
+pre=$(launchctl list </dev/null)
+test "$(printf '%s\n' "$pre" | grep -c 'com.kaylame.coordinator.alert-agent$' || true)" = 0
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.kaylame.coordinator.alert-agent.plist" </dev/null
+job=$(launchctl print "gui/$(id -u)/com.kaylame.coordinator.alert-agent" </dev/null)
 grep -Eq 'state = (running|waiting|not running)' <<<"$job"
-post=$(launchctl list)
+post=$(launchctl list </dev/null)
 test "$(printf '%s\n' "$post" | grep -c 'com.kaylame.coordinator.alert-agent$' || true)" = 1
 test "$(linux systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(linux systemctl --user is-active kayla-alert-agent.timer || true)" = inactive

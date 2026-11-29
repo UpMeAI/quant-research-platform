@@ -870,8 +870,9 @@ def _restore_mac_block():
 
 
 SSH_STUB = """#!/bin/sh
-# Like real ssh without -n: forward (here: drain) stdin until EOF.
-cat >/dev/null
+# Like real ssh: without -n it forwards (here: drains) stdin until EOF;
+# with -n it reads /dev/null instead.
+case " $* " in *" -n "*) ;; *) cat >/dev/null ;; esac
 for last; do :; done
 case "$*" in
   *is-enabled*) cat "$STUB/linux-enabled" ;;
