@@ -435,6 +435,77 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("final_reconcile", text)
         self.assertNotIn("runtime_tools.reconcile(", text)
 
+    def test_phase2_handoff_reconciles_before_linux_sender_and_has_recovery_trap(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        section = text.split("## Serialized Phase 2 handoff", 1)[1].split(
+            "## Scoped no-egress chain", 1)[0]
+        trap = section.index("trap handoff_recovery")
+        quiesce = section.index("stop kayla-alert-agent.timer")
+        reconcile = section.index("final-reconcile")
+        enable = section.index("enable --now kayla-alert-agent.timer")
+        self.assertLess(trap, quiesce)
+        self.assertLess(quiesce, reconcile)
+        self.assertLess(reconcile, enable)
+        self.assertIn("start kayla-alert-agent.timer", section[:reconcile])
+        self.assertIn("trap - EXIT HUP INT TERM", section)
+
+    def test_runbook_uses_effective_user_unit_directory_and_sources_guard_env(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        self.assertIn("USER_UNIT_DIR=/home/kayla/.config/systemd/user", text)
+        self.assertNotIn("/etc/systemd/user/", text)
+        live = text.split("## Deterministic LIVE promotion", 1)[1].split(
+            "## Rollback", 1)[0]
+        source = live.index('set -a; . "$ENV"; set +a')
+        guard = live.index('python3 -I "$RELEASE/tools/q137_guard.py"')
+        self.assertLess(source, guard)
+
+    def test_workloads_fail_closed_on_exact_pair_without_sender_coupling(self):
+        for name in ("relay-linux.service", "trl-registrar-linux.service"):
+            text = (ROOT / name).read_text()
+            self.assertIn("EnvironmentFile=%E/kayla-alerts/q137-alert-release.env", text)
+            self.assertIn("q137_guard.py --workload", text)
+            self.assertNotIn("Q137_ALERT_SENDER_AUTHORITY", text)
+        guard = load("q137_workload_pair_guard_a6", "relay-alert-guard.py")
+        self.assertTrue(callable(guard.validated_workload_context))
+
+    def test_pointer_state_preserves_literal_relative_link_text(self):
+        tools = load("q137_pointer_literal_a6", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / "releases" / "r1").mkdir(parents=True)
+            (root / "configs" / "c1").mkdir(parents=True)
+            release = root / "current"
+            config = root / "config-current"
+            release.symlink_to("releases/r1")
+            config.symlink_to("configs/c1")
+            record = root / "pointers.json"
+            self.assertEqual(tools.pointer_state_create(record, release, config), "CREATED")
+            self.assertEqual(tools.pointer_target(record, "release"), "releases/r1")
+            self.assertEqual(tools.pointer_target(record, "config"), "configs/c1")
+
+    def test_private_state_copy_is_descriptor_relative_and_no_follow(self):
+        text = (ROOT / "relay-alert-runtime-tools.py").read_text()
+        section = text.split("def prepare_no_egress_state", 1)[1].split(
+            "def marker_create", 1)[0]
+        self.assertNotIn("rglob", section)
+        self.assertNotIn("shutil.copytree", section)
+        self.assertNotIn("shutil.rmtree", section)
+        self.assertIn("O_NOFOLLOW", section)
+        self.assertIn("dir_fd=", section)
+
+    def test_crosswalk_binds_r2_r3_and_latest_codex_all_findings(self):
+        doc = json.loads((ROOT / "relay-alert-review-crosswalk.json").read_text())
+        self.assertEqual(doc["sonnetR3Sha256"],
+                         "2baeea8efdc40a86c94da9c16de6ea9f1c58fe07448ce65f98ad3432c1ef488f")
+        self.assertEqual(doc["codexLatestSha256"],
+                         "2503b082a22f27de7b3948586d80a8dcb1248ecd706b90494ae6fd3fae5f2afa")
+        self.assertEqual(set(doc["sonnetR3Findings"]), {
+            *(f"M{i}" for i in range(1, 6)), *(f"P2-{c}" for c in "abcdef")})
+        self.assertEqual(set(doc["sonnetR2P2Findings"]), {
+            *(f"P2-{i}" for i in range(1, 10))})
+        self.assertEqual(set(doc["codexLatestFindings"]), {
+            *(f"P1-{i}" for i in range(1, 4)), *(f"P2-{i}" for i in range(1, 8))})
+
 
 if __name__ == "__main__":
     unittest.main()
