@@ -47,6 +47,10 @@ release.  Its canonical check also emits the persistent
 missing or an enabled #137 timer has no frozen rule. Status JSON is accepted
 only with the exact producer field set; missing, unknown, malformed, or
 future-time values fail closed.
+The self-audit finding uses the separate frozen `qrp-alert-self-audit` rule, so
+removing either runtime rule cannot suppress the wiring incident in the
+canonical agent. `relay-alert-integration-test.py` binds the actual pre-overlay
+rules, secret-sentinel no-egress path, and Mac-state reconcile-to-agent replay.
 
 ```text
 relay-run.py --dry-run

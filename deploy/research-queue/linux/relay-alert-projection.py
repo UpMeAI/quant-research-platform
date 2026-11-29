@@ -25,6 +25,7 @@ SPECS = {
 }
 
 STATUS_FIELDS = frozenset(("schema", "lastOkAt", "rc", "counts", "error"))
+SELF_AUDIT_RULE = "qrp-alert-self-audit"
 
 
 def _parse_time(value):
@@ -139,7 +140,7 @@ def audit(runner, rules):
             bad.append(f"RULE_MISSING:{spec['timer']}:{spec['rule']}")
     return {
         "key": "infra/self/q137-alert-wiring",
-        "rule": "qrp-relay-runtime",
+        "rule": SELF_AUDIT_RULE,
         "active": bool(bad),
         "title": "#137 alert wiring escaped its reviewed target" if bad else "#137 alert wiring is intact",
         "reason": "Q137_ALERT_WIRING_INVALID" if bad else None,
