@@ -51,7 +51,13 @@ class UnitTest(unittest.TestCase):
         self.assertIn("IOSchedulingClass=idle", service)
         self.assert_user_manager_owns_identity(service)
         self.assert_uses_installed_qrp_tree(service)
-        self.assertIn("OnCalendar=2026-11-28 05:00:00 Asia/Shanghai", timer)
+        calendar_lines = [
+            line for line in timer.splitlines() if line.startswith("OnCalendar=")
+        ]
+        self.assertEqual(
+            ["OnCalendar=2026-12-02 05:00:00 Asia/Shanghai"],
+            calendar_lines,
+        )
 
     def test_p2_timer_has_exact_half_hour_window(self):
         service = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p2.service").read_text()
