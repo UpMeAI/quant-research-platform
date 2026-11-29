@@ -59,9 +59,16 @@ class Amendment6Test(unittest.TestCase):
     def test_trigger_is_scoped_and_guarded(self):
         text = (ROOT / "relay-alert@.service").read_text()
         self.assertIn("relay-alert-guard.py", text)
-        self.assertIn("kayla-q137-alert-checks.service", text)
-        self.assertIn("kayla-alert-agent.service", text)
+        self.assertIn("q137_dispatch.py", text)
         self.assertNotIn("kayla-alert-checks.service", text)
+        dispatch = load("q137_dispatch_a6", "relay-alert-dispatch.py")
+        self.assertEqual(dispatch.services_for_mode("NO_EGRESS"), (
+            "kayla-q137-alert-checks.service", "kayla-q137-alert-agent-no-egress.service"))
+        self.assertEqual(dispatch.services_for_mode("LIVE"), (
+            "kayla-q137-alert-checks.service", "kayla-alert-agent.service"))
+        no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        self.assertIn("agent.py run --dry-run", no_egress)
+        self.assertIn("RestrictAddressFamilies=AF_UNIX", no_egress)
 
     def test_ready_and_q137_release_markers_are_separate(self):
         env = (ROOT / "relay-alert-env.example").read_text()
