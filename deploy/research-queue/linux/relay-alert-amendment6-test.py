@@ -43,7 +43,8 @@ class Amendment6Test(unittest.TestCase):
         guard = load("q137_guard_a6", "relay-alert-guard.py")
         good = {
             "release": {"schema": "Q137_RELEASE_READY_V1", "manifestSha256": "a" * 64,
-                        "configSha256": "b" * 64, "envSha256": "d" * 64},
+                        "dryRunConfigSha256": "b" * 64,
+                        "liveConfigSha256": "e" * 64, "envSha256": "d" * 64},
             "authority": {"schema": "Q137_SENDER_AUTHORITY_V1", "macSenders": 0,
                           "linuxSenders": 1, "agentTimerEnabled": True,
                           "mode": "NO_EGRESS", "finalStateSha256": "c" * 64,
@@ -121,6 +122,103 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn('"$RELEASE/alerts/systemd/kayla-alert-agent.service"', runbook)
         successor = (ROOT / "relay-alert-successor.py").read_text()
         self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4", successor)
+
+    def test_no_egress_uses_private_state_and_production_has_no_test_scratch(self):
+        no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
+        checks = (ROOT / "kayla-q137-alert-checks.service").read_text()
+        self.assertIn(
+            "Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4-no-egress",
+            no_egress)
+        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4-no-egress", no_egress)
+        self.assertNotIn("ReadWritePaths=%h/.local/state/kayla-alerts-v4 ", no_egress)
+        self.assertNotIn("q73-test", no_egress + checks)
+
+    def test_enabled_never_run_is_not_applicable_but_inactive_timer_fails(self):
+        projection = load("q137_projection_unstarted_a6", "relay-alert-projection.py")
+        enabled = (0, {"LoadState": "loaded", "UnitFileState": "enabled",
+                       "ActiveState": "active"})
+        never = (0, {"LoadState": "loaded", "ActiveState": "inactive",
+                     "Result": "success", "ExecMainStatus": "0", "InvocationID": ""})
+        self.assertEqual(
+            projection.evaluate("relay", never, enabled, None, datetime.now(timezone.utc))[:2],
+            (None, "NOT_APPLICABLE"))
+        inactive = (0, dict(enabled[1], ActiveState="inactive"))
+        self.assertEqual(
+            projection.evaluate("relay", never, inactive, None, datetime.now(timezone.utc))[1],
+            "TIMER_NOT_ACTIVE")
+
+    def test_workloads_are_not_silently_guarded_by_sender_maintenance(self):
+        for name in ("relay-linux.service", "trl-registrar-linux.service"):
+            text = (ROOT / name).read_text()
+            self.assertNotIn("q137-alert-release.env", text)
+            self.assertNotIn("q137_guard.py", text)
+            self.assertIn("OnFailure=relay-alert@%n", text)
+
+    def test_successor_contains_timers_and_dry_and_live_configs(self):
+        text = (ROOT / "relay-alert-successor.py").read_text()
+        self.assertIn('(\"relay-linux.timer\", \"q137-units/relay-linux.timer\")', text)
+        self.assertIn('(\"trl-registrar-linux.timer\", \"q137-units/trl-registrar-linux.timer\")', text)
+        self.assertIn('out / "config-live" / "rules.json"', text)
+        self.assertIn("promote_q137_rules", text)
+
+    def test_runtime_tools_produce_readback_promotion_and_pointer_state(self):
+        text = (ROOT / "relay-alert-runtime-tools.py").read_text()
+        for command in ("sender-readback-create", "sender-authority-promote",
+                        "pointer-state-create", "pointer-target"):
+            self.assertIn(command, text)
+        runbook = (ROOT / "relay-alert-runbook.md").read_text()
+        self.assertIn("sender-readback-create", runbook)
+        self.assertIn("sender-authority-promote", runbook)
+        self.assertIn("pointer-state-create", runbook)
+        self.assertIn("pointer-target", runbook)
+
+    def test_runbook_serializes_quiesce_reconcile_publish_promote_and_exact_readbacks(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        quiesce = text.index("stop kayla-alert-agent.timer")
+        reconcile = text.index("final-reconcile")
+        switch = text.index("mv -Tf /opt/kayla-ops/.q137-current-new")
+        promote = text.index("sender-authority-promote")
+        self.assertLess(quiesce, reconcile)
+        self.assertLess(reconcile, switch)
+        self.assertLess(switch, promote)
+        for unit in ("relay-linux.timer", "trl-registrar-linux.timer"):
+            self.assertIn(f'is-enabled "{unit}"', text)
+            self.assertIn(f'is-active "{unit}"', text)
+        self.assertNotIn("is-enabled relay-linux.timer trl-registrar-linux.timer", text)
+        self.assertNotIn("is-active relay-linux.timer trl-registrar-linux.timer", text)
+
+    def test_weaker_superseded_helpers_are_removed(self):
+        self.assertFalse((ROOT / "relay-alert-preflight.py").exists())
+        self.assertFalse((ROOT / "relay-alert-audit.py").exists())
+
+    def test_latest_reviews_have_an_explicit_finding_crosswalk(self):
+        path = ROOT / "relay-alert-review-crosswalk.json"
+        self.assertTrue(path.is_file())
+        doc = json.loads(path.read_text())
+        self.assertEqual(doc["schema"], "Q137_REVIEW_CROSSWALK_V1")
+        self.assertEqual(doc["sonnetR2Sha256"],
+                         "a2826d5860e24df789137edd45bece87db735f1dcd942ccfe3bac5cc055a2ab4")
+        self.assertEqual(doc["codexFinalSha256"],
+                         "1ebfc014a0f93d7d20e83354db2ef76f50392dc9524b31ffd20c3f52abfdff25")
+        self.assertEqual(set(doc["findings"]), {
+            *(f"P1-{index}" for index in range(1, 6)),
+            *(f"P2-{index}" for index in range(1, 8)),
+        })
+
+    def test_divergence_observation_ids_are_episode_scoped(self):
+        projection = load("q137_projection_episode_a6", "relay-alert-projection.py")
+        now = datetime.now(timezone.utc)
+        first = projection.divergence_episode(
+            "rule", True, False, None, now)
+        repeated = projection.divergence_episode(
+            "rule", True, False, first, now)
+        recovered = projection.divergence_episode(
+            "rule", False, False, first, now)
+        later = projection.divergence_episode(
+            "rule", True, False, recovered, now.replace(microsecond=1))
+        self.assertEqual(first["observationId"], repeated["observationId"])
+        self.assertIsNone(recovered)
+        self.assertNotEqual(first["observationId"], later["observationId"])
 
     def test_bounded_records_dedupe_and_cap(self):
         records = load("q137_records_a6", "relay-alert-records.py")
