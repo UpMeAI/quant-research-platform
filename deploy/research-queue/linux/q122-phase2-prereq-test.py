@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -95,7 +96,6 @@ class BudgetFileTest(TempCase):
 
 class OwnerRootScriptTest(TempCase):
     SCRIPT = ROOT / "q122-phase2-owner-root.sh"
-    PROJ = "Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6"
 
     def layout(self):
         prefix = self.root / "prefix"
@@ -110,7 +110,7 @@ class OwnerRootScriptTest(TempCase):
         return subprocess.run([BASH, str(self.SCRIPT), str(qrp)], env=env, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=60)
 
-    def test_installs_budget_and_three_links_create_only_and_is_idempotent(self):
+    def test_installs_budget_and_two_links_create_only_and_is_idempotent(self):
         prefix, release = self.layout()
         result = self.run_script(prefix)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -120,7 +120,7 @@ class OwnerRootScriptTest(TempCase):
         self.assertEqual(os.stat(dest).st_mode & 0o777, 0o444)
         self.assertEqual(os.readlink(release / "tun-probe-status.json"), "/mirror/tun-probe-status.json")
         self.assertEqual(os.readlink(release / "hk-mysql-backup-status.json"), "/mirror/hk-mysql-backup-status.json")
-        self.assertEqual(os.readlink(prefix / self.PROJ), "/mirror/cycle-readings")
+        self.assertFalse((prefix / "Users").exists(), "nothing may be created on the Mac path")
         self.assertEqual(sorted(p.name for p in (prefix / "opt/kayla-ops").iterdir()),
                          ["RESOURCE_BUDGET_V1.json", "current", "releases"])
         again = self.run_script(prefix)
@@ -340,14 +340,13 @@ class StatusFreshTest(TempCase):
         self.assertEqual((t.RULE_TUN, t.RULE_HK, t.RULE_PROJECTION_DIR, t.TUN_MAX_MINUTES, t.HK_MAX_HOURS),
                          ("/opt/kayla-ops/current/tun-probe-status.json",
                           "/opt/kayla-ops/current/hk-mysql-backup-status.json",
-                          "/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6", 20, 27))
+                          "/home/kayla/.local/state/q137-mac-status/cycle-readings", 20, 27))
         if V13_RULES.is_file():
             rules = json.loads(V13_RULES.read_text())
             self.assertEqual(rules["sources"]["tun-probe"]["path"], "../tun-probe-status.json")
             self.assertEqual(rules["sources"]["tun-probe"]["staleMinutes"], t.TUN_MAX_MINUTES)
             self.assertEqual(rules["sources"]["hk-mysql-backup"]["path"], "../hk-mysql-backup-status.json")
             self.assertEqual(rules["sources"]["hk-mysql-backup"]["maxAgeHours"], t.HK_MAX_HOURS)
-            self.assertEqual(rules["checks"]["cycleReadingsFreshness"]["rawProjectionDir"], t.RULE_PROJECTION_DIR)
 
 
 class MacPushStatusTest(TempCase):
@@ -635,6 +634,67 @@ class KnownOwnerDeferredTest(TempCase):
         self.assertEqual(len(alerts), 1)
         self.assertIn("[P1]", alerts[0]["text"])
         self.assertNotIn(MARKER, alerts[0]["text"])
+
+
+@unittest.skipUnless(engine_ready(), "installed V13 engine required")
+class CycleReadingsMappingTest(TempCase):
+    """Finding 6: the successor rules point the raw input at the Linux mirror; the check is unchanged."""
+    MIRROR = "/home/kayla/.local/state/q137-mac-status"
+
+    def setUp(self):
+        super().setUp()
+        self.successor = load("q137_successor_for_mapping", "relay-alert-successor.py")
+        self.transport = load("q137_transport_mapping", "q137-transport.py")
+        self.out = self.root / "succ"
+        self.successor.build(V13_ALERTS, V13_RULES, self.out)
+        self.base = json.loads(V13_RULES.read_text())
+
+    def rules(self, name="config"):
+        return json.loads((self.out / name / "rules.json").read_text())
+
+    def fx(self, rules, rebase):
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(V13_ALERTS))
+        try:
+            old = os.environ.get("ALERTS_HOME")
+            os.environ["ALERTS_HOME"] = str(V13_ALERTS)
+            checks = load("v13_checks_for_mapping", "checks.py", V13_ALERTS)
+        finally:
+            sys.path.remove(str(V13_ALERTS))
+        ctx = types.SimpleNamespace(cfg=rules["checks"], path=lambda p: p.replace(self.MIRROR, str(rebase)))
+        return checks.check_cycle_fx(ctx), checks
+
+    def test_mapping_is_linux_only_and_changes_only_that_value(self):
+        for name in ("config", "config-live"):
+            mapped = self.rules(name)["checks"]
+            self.assertEqual(mapped["cycleReadingsFreshness"]["rawProjectionDir"], self.MIRROR + "/cycle-readings")
+            self.assertNotIn("/Users", json.dumps(mapped["cycleReadingsFreshness"]))
+            self.assertEqual(self.transport.RULE_PROJECTION_DIR, self.MIRROR + "/cycle-readings")
+            restored = json.loads(json.dumps(mapped))
+            restored["cycleReadingsFreshness"]["rawProjectionDir"] = self.base["checks"]["cycleReadingsFreshness"]["rawProjectionDir"]
+            self.assertEqual(restored, self.base["checks"], "only the directory value may change")
+
+    def test_v13_check_reads_the_pushed_projection_fresh_through_the_mapping(self):
+        mirror = self.root / "mirror"
+        raw_files = {"CYCLE_READINGS_PROJECTION_2026-11-30.json": raw(projection_doc(NOW))}
+        self.transport.receive_status(envelope(raw_files), str(mirror), NOW)
+        findings, _ = self.fx(self.rules(), mirror)
+        row = [f for f in findings if f["key"] == "mac/cycle-readings/input/USDCNH_FXCM"]
+        self.assertEqual([(f["active"], f["detail"]["freshness"]) for f in row], [(False, "FRESH")])
+
+    def test_unmapped_base_rules_do_not_see_it(self):
+        mirror = self.root / "mirror"
+        self.transport.receive_status(envelope({"CYCLE_READINGS_PROJECTION_2026-11-30.json": raw(projection_doc(NOW))}),
+                                      str(mirror), NOW)
+        with self.assertRaises(Exception) as caught:
+            self.fx(self.base, mirror)
+        self.assertEqual(getattr(caught.exception, "code", None), "CYCLE_READINGS_RAW_PROJECTION_MISSING")
+
+    def test_mapping_refuses_a_drifted_input(self):
+        drifted = json.loads(json.dumps(self.base))
+        drifted["checks"]["cycleReadingsFreshness"]["rawProjectionDir"] = "/elsewhere"
+        with self.assertRaisesRegex(ValueError, "CYCLE_READINGS_INPUT_DRIFT"):
+            self.successor.map_cycle_readings_input(drifted)
 
 
 if __name__ == "__main__":

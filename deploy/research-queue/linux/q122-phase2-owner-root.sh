@@ -8,14 +8,16 @@
 #    on Linux, which was never installed (the Mac layout has it two levels above
 #    the probe).  Installs the reviewed copy (sha256 pinned in the probe),
 #    root:root 0444, create-only.
-# 2. Findings 6 and 7: makes the three Mac-only alert inputs, pushed by
+# 2. Finding 7: makes tun-probe and hk-mysql-backup, pushed by
 #    q137-mac-snapshot.sh push-status into the kayla-owned mirror, readable at
-#    the exact paths the installed rules resolve (symlinks, create-only):
+#    the paths the rules resolve (two symlinks, create-only):
 #      <release>/tun-probe-status.json            -> MIRROR/tun-probe-status.json
 #      <release>/hk-mysql-backup-status.json      -> MIRROR/hk-mysql-backup-status.json
-#      /Users/kaylame/.../ASHARE_V6/ashare_v6     -> MIRROR/cycle-readings
 #    <release> is the root-owned release directory, OUTSIDE its alerts/
-#    inventory, so the V13 alerts hash list is unchanged.
+#    inventory, so the alerts hash list is unchanged.  Finding 6 (cycle-readings)
+#    needs no root path: the successor rules map that input to the Linux mirror
+#    (relay-alert-successor.py map_cycle_readings_input); nothing is created on
+#    the Mac path /Users/... on this host.
 #
 # Test seams (never used in production): Q122_ROOT_PREFIX re-roots every
 # absolute path; Q122_ALLOW_NONROOT=1 is honoured only together with a prefix.
@@ -25,7 +27,6 @@ QRP_ROOT=${1:?QRP_ROOT}
 PREFIX=${Q122_ROOT_PREFIX:-}
 MIRROR=${Q122_STATUS_MIRROR:-/home/kayla/.local/state/q137-mac-status}
 BUDGET_SHA=619b3d9d30203d23dbdfb12111a9629b4c1e11cc0130214a208b9e5cbe702981
-PROJ=/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6
 
 die() { echo "Q122_OWNER_ROOT_REFUSED:$1" >&2; exit 1; }
 if test "$(id -u)" != 0; then
@@ -63,7 +64,4 @@ link() {  # link TARGET LINKPATH: create-only, an existing correct link is accep
 }
 link "$MIRROR/tun-probe-status.json" "$RELEASE/tun-probe-status.json"
 link "$MIRROR/hk-mysql-backup-status.json" "$RELEASE/hk-mysql-backup-status.json"
-PROJ_PARENT=$PREFIX${PROJ%/*}
-mkdir -p -- "$PROJ_PARENT"
-link "$MIRROR/cycle-readings" "$PREFIX$PROJ"
 echo Q122_PHASE2_OWNER_ROOT_OK

@@ -588,11 +588,12 @@ MAX_PROJECTION = 8 * 1024 * 1024
 PROJECTION_NAME = re.compile(r"^CYCLE_READINGS_PROJECTION_[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$")
 PROJECTION_SUBDIR = "cycle-readings"
 DEFAULT_MIRROR = os.path.expanduser("~/.local/state/q137-mac-status")
-# The paths the installed V13 rules resolve (rules.json sources.tun-probe.path,
-# sources.hk-mysql-backup.path relative to the release, checks.cycleReadingsFreshness.rawProjectionDir).
+# The paths the alert rules resolve: tun-probe / hk-mysql-backup are relative to the
+# root-owned release (rules.json sources.*.path); the successor rules map
+# checks.cycleReadingsFreshness.rawProjectionDir to the Linux mirror (a Linux-only path).
 RULE_TUN = "/opt/kayla-ops/current/tun-probe-status.json"
 RULE_HK = "/opt/kayla-ops/current/hk-mysql-backup-status.json"
-RULE_PROJECTION_DIR = "/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6"
+RULE_PROJECTION_DIR = "/home/kayla/.local/state/q137-mac-status/cycle-readings"
 TUN_MAX_MINUTES = 20      # rules.json sources.tun-probe.staleMinutes
 HK_MAX_HOURS = 27         # rules.json sources.hk-mysql-backup.maxAgeHours
 PROJECTION_MAX_HOURS = 48

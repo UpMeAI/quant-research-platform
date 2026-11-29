@@ -102,6 +102,21 @@ def add_q137_rules(rules):
     }
 
 
+MAC_PROJECTION_DIR = "/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6"
+LINUX_PROJECTION_DIR = "/home/kayla/.local/state/q137-mac-status/cycle-readings"
+
+
+def map_cycle_readings_input(rules):
+    """Point the cycle-readings raw input at the Linux mirror (a Linux-only path).
+
+    Only the directory value changes; the check logic and every other setting are
+    untouched.  The Mac path is refused to be anything else, so drift is loud."""
+    cfg = rules["checks"]["cycleReadingsFreshness"]
+    if cfg.get("rawProjectionDir") != MAC_PROJECTION_DIR:
+        raise ValueError("CYCLE_READINGS_INPUT_DRIFT")
+    cfg["rawProjectionDir"] = LINUX_PROJECTION_DIR
+
+
 KNOWN_DEFERRED_RULE = "five-machine-known-deferred"
 KNOWN_DEFERRED = {"key": "five-machine/mac/MAC_DOWN", "marker": "KNOWN:OWNER_DEFERRED_REMOTE_LOGIN",
                   "recheckOn": "2026-12-07"}
@@ -214,6 +229,7 @@ def build(base_alerts, base_rules, out):
     rules = json.loads((out / "config" / "rules.json").read_text())
     add_q137_rules(rules)
     add_known_deferred_rule(rules)
+    map_cycle_readings_input(rules)
     (out / "config" / "rules.json").write_text(
         json.dumps(rules, ensure_ascii=False, indent=2) + "\n")
     live_rules = promote_q137_rules(rules)
