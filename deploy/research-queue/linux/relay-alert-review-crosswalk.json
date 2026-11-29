@@ -5,6 +5,17 @@
   "b785500FinalSha256": "cb2db14d23c7134cc71a1e60bb6716926e8f2c8ffb67c156dfc2dda3b1192f22",
   "sonnetR3Sha256": "2baeea8efdc40a86c94da9c16de6ea9f1c58fe07448ce65f98ad3432c1ef488f",
   "codexLatestSha256": "2503b082a22f27de7b3948586d80a8dcb1248ecd706b90494ae6fd3fae5f2afa",
+  "sonnetR4Sha256": "64d1b97b0b910cd64fdb90315b5a65ab808a613b88e1cc968931a477efccc9d4",
+  "sonnetR4Findings": {
+    "R4-1": "NO_EGRESS prepares and atomically swaps only inside its writable StateDirectory leaf",
+    "R4-2": "rollback disables and reads back the Linux sender before Mac restoration",
+    "R4-3": "Phase 2 gates credential metadata and real no-incident transport reachability before Mac bootout and after Linux enable",
+    "P2-a": "handoff recovery restores checks and probe timers",
+    "P2-b": "re-entry remains fail-closed and requires fresh create-only state",
+    "P2-c": "LIVE promotion recovery traps EXIT, HUP, INT, and TERM",
+    "P2-d": "R4 rehearsal loads remapped production unit bytes and reports FragmentPath",
+    "P2-e": "five-minute external snapshot and observation prerequisites remain pending"
+  },
   "b785500Findings": {
     "P1-1": "canonical producers and sender retain one live state namespace",
     "P1-2": "quiesced authority-first LIVE transaction with rollback",

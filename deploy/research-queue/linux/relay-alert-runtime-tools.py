@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create-only #137 runtime artifacts; no credential or network access."""
+"""Create-only #137 artifacts plus secret-silent Phase-2 transport gates."""
 import argparse
 import ctypes
 import hashlib
@@ -11,12 +11,72 @@ import shutil
 import stat
 import subprocess
 import sys
+import http.client
+import ssl
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 
 
 MAX_STATE_BYTES = 8 * 1024 * 1024
 MAX_STATE_FILES = 4096
 MAX_FINAL_SNAPSHOT_AGE = timedelta(minutes=5)
+FEISHU_KEYS = frozenset(("FEISHU_ALERT_WEBHOOK_URL", "FEISHU_ALERT_SIGN_SECRET"))
+
+
+def _credential_document(path):
+    parent, name = _parent_fd(path)
+    try:
+        raw = _read(parent, name, maximum=16384)
+        row = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    finally:
+        os.close(parent)
+    if row.st_gid != os.getegid():
+        raise ValueError("CREDENTIAL_OWNER_MODE_INVALID")
+    values = {}
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("CREDENTIAL_FORMAT_INVALID") from exc
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise ValueError("CREDENTIAL_FORMAT_INVALID")
+        key, value = line.split("=", 1)
+        if key in values or not key or not value:
+            raise ValueError("CREDENTIAL_FORMAT_INVALID")
+        values[key] = value
+    if set(values) != FEISHU_KEYS:
+        raise ValueError("CREDENTIAL_KEYS_INVALID")
+    return values
+
+
+def credential_gate(path):
+    _credential_document(path)
+    return "CREDENTIALS_PRESENT"
+
+
+def transport_health(path, timeout=10):
+    """Reach the real webhook over verified TLS without posting a message."""
+    values = _credential_document(path)
+    parsed = urllib.parse.urlsplit(values["FEISHU_ALERT_WEBHOOK_URL"])
+    if (parsed.scheme != "https" or parsed.hostname != "open.feishu.cn" or
+            not parsed.path.startswith("/open-apis/bot/v2/hook/") or
+            parsed.username is not None or parsed.password is not None):
+        raise ValueError("TRANSPORT_URL_INVALID")
+    connection = http.client.HTTPSConnection(
+        parsed.hostname, parsed.port or 443,
+        timeout=timeout, context=ssl.create_default_context())
+    try:
+        target = parsed.path + (("?" + parsed.query) if parsed.query else "")
+        connection.request("HEAD", target, headers={"User-Agent": "q137-health/1"})
+        response = connection.getresponse()
+        response.read(4096)
+        if response.status >= 500:
+            raise ValueError("TRANSPORT_UNHEALTHY")
+    finally:
+        connection.close()
+    return "TRANSPORT_REACHABLE_NO_INCIDENT"
 
 
 def empty_agent_state():
@@ -578,6 +638,10 @@ def main(argv=None):
     rec.add_argument("source"); rec.add_argument("dest")
     private = sub.add_parser("prepare-no-egress-state")
     private.add_argument("source"); private.add_argument("dest")
+    credentials = sub.add_parser("credential-gate")
+    credentials.add_argument("path")
+    transport = sub.add_parser("transport-health")
+    transport.add_argument("path")
     rel = sub.add_parser("release-marker-create")
     rel.add_argument("path"); rel.add_argument("manifest"); rel.add_argument("dry_config")
     rel.add_argument("live_config"); rel.add_argument("env")
@@ -607,6 +671,10 @@ def main(argv=None):
             result = final_reconcile(args.source, args.dest)
         elif args.command == "prepare-no-egress-state":
             result = prepare_no_egress_state(args.source, args.dest)
+        elif args.command == "credential-gate":
+            result = credential_gate(args.path)
+        elif args.command == "transport-health":
+            result = transport_health(args.path)
         elif args.command == "release-marker-create":
             result = marker_create(args.path, {
                 "schema": "Q137_RELEASE_READY_V1", "manifestSha256": sha256_file(args.manifest),

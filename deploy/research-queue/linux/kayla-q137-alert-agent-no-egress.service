@@ -6,10 +6,10 @@ After=kayla-q137-alert-checks.service
 [Service]
 Type=oneshot
 EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
-Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress
+Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress/state
 ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
-ExecStartPre=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_runtime_tools.py prepare-no-egress-state %h/.local/state/kayla-alerts %h/.local/state/kayla-alerts-q137-no-egress
-ExecStart=/usr/bin/env ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress /usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/agent.py run --dry-run
+ExecStartPre=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_runtime_tools.py prepare-no-egress-state %h/.local/state/kayla-alerts %h/.local/state/kayla-alerts-q137-no-egress/state
+ExecStart=/usr/bin/env ALERTS_STATE=%h/.local/state/kayla-alerts-q137-no-egress/state /usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/agent.py run --dry-run
 TimeoutStartSec=90
 NoNewPrivileges=true
 PrivateTmp=true
@@ -18,4 +18,4 @@ ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
 StateDirectory=kayla-alerts-q137-no-egress
 StateDirectoryMode=0700
-ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress
+ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress/state

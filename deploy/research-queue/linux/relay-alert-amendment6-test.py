@@ -484,7 +484,7 @@ class Amendment6Test(unittest.TestCase):
 
     def test_full_runbook_rehearsal_reproduces_v13_and_checks_zero_mutation(self):
         text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
-        for token in ("releases/v13", ".config/systemd/user", "/etc/systemd/user",
+        for token in ("releases/v13", "PATH_PREFIX", "FragmentPath",
                       "pointer-state-create", "final-reconcile", "sender-authority-promote",
                       "--workload", "ROLLBACK=PASS", "PRODUCTION_MUTATION=ZERO"):
             self.assertIn(token, text)
@@ -596,6 +596,10 @@ class Amendment6Test(unittest.TestCase):
             *(f"P2-{i}" for i in range(1, 10))})
         self.assertEqual(set(doc["codexLatestFindings"]), {
             *(f"P1-{i}" for i in range(1, 4)), *(f"P2-{i}" for i in range(1, 8))})
+        self.assertEqual(doc["sonnetR4Sha256"],
+                         "64d1b97b0b910cd64fdb90315b5a65ab808a613b88e1cc968931a477efccc9d4")
+        self.assertEqual(set(doc["sonnetR4Findings"]), {
+            *(f"R4-{i}" for i in range(1, 4)), *(f"P2-{c}" for c in "abcde")})
 
 
 if __name__ == "__main__":

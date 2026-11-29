@@ -3,7 +3,9 @@
 This recipe is for Claude only after exact-head review returns P0/P1/P2=0/0/0.
 Codex does not execute it. External transport, natural cycles and sender
 readbacks remain pending; this never creates `RUNNER_READY` or changes Mac, HK,
-Feishu, Daybreak, or QRP authority.
+Feishu incidents, Daybreak, or QRP authority. Phase 2 performs only the
+authority-required secret-silent credential metadata check and a no-incident
+real transport reachability probe.
 
 The external Phase-1 producer must use the successor's create-only
 `runner-ready-create READY RELEASE CONFIG` command. The exact schema is
@@ -36,6 +38,7 @@ READY=/home/kayla/.config/kayla-alerts/RUNNER_READY
 Q137_READY=/home/kayla/.config/kayla-alerts/Q137_RELEASE_READY
 AUTH=/home/kayla/.config/kayla-alerts/SENDER_AUTHORITY
 ENV=/home/kayla/.config/kayla-alerts/q137-alert-release.env
+FEISHU_ENV=/home/kayla/.config/ops-alerts/feishu.env
 POINTER_STATE=/home/kayla/.config/kayla-alerts/Q137_POINTER_STATE
 FINAL_STATE=/home/kayla/.local/state/kayla-alerts
 READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK.json
@@ -111,6 +114,8 @@ failure window. Only NO_EGRESS uses a private state copy.
 
 ```sh
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"
 OLD_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
 OLD_CONFIG=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" config)
 handoff_recovery() {
@@ -120,6 +125,7 @@ handoff_recovery() {
   sudo ln -s "$OLD_CONFIG" /opt/kayla-ops/config/.q137-handoff-config-rollback
   sudo mv -Tf /opt/kayla-ops/config/.q137-handoff-config-rollback /opt/kayla-ops/config/current
   systemctl --user daemon-reload
+  systemctl --user start kayla-alert-checks.timer kayla-five-machine-probe.timer
   systemctl --user start kayla-alert-agent.timer
   test "$(systemctl --user is-active kayla-alert-agent.timer)" = active
 }
@@ -150,6 +156,8 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
   "$READBACK" "$MAC_SENDER_OBSERVATION" --agent-timer kayla-alert-agent.timer
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-create \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$READBACK" --mode NO_EGRESS
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"
 trap - EXIT HUP INT TERM
 ```
 
@@ -188,7 +196,7 @@ promotion_rollback() {
     "$AUTH" --suffix "$PROMOTION_SUFFIX"
   systemctl --user start kayla-alert-agent.timer
 }
-trap promotion_rollback EXIT
+trap promotion_rollback EXIT HUP INT TERM
 systemctl --user stop kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
@@ -208,7 +216,7 @@ test "$(systemctl --user is-active "relay-linux.timer")" = active
 systemctl --user enable --now trl-registrar-linux.timer
 test "$(systemctl --user is-enabled "trl-registrar-linux.timer")" = enabled
 test "$(systemctl --user is-active "trl-registrar-linux.timer")" = active
-trap - EXIT
+trap - EXIT HUP INT TERM
 ```
 
 Observe first natural cycles only; do not synthesize production alerts.
@@ -228,7 +236,8 @@ test "$(systemctl --user is-enabled "trl-registrar-linux.timer")" = disabled
 test "$(systemctl --user is-active "trl-registrar-linux.timer" || true)" = inactive
 ROLLBACK_SUFFIX=$(printf '%x' "$(date -u +%s)")
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$AUTH" "$ROLLBACK_SUFFIX"
-systemctl --user stop kayla-alert-agent.timer
+systemctl --user disable --now kayla-alert-agent.timer
+test "$(systemctl --user is-enabled "kayla-alert-agent.timer")" = disabled
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
 OLD_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
