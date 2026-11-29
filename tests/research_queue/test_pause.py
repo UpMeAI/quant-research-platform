@@ -24,7 +24,7 @@ class Sensors:
     def nvme_read_await_ms_20min(self): return self.v["nvme_await_ms"]
     def lane1_free_gib(self): return self.v["lane1_free_gib"]
     def disk_free_gib(self): return self.v["disk_free_gib"]
-    def pm2_recent_restart(self): return self.v["pm2_restart"]
+    def pm2_recent_restart(self, seen=None): return self.v["pm2_restart"]
 
 
 class Windows(unittest.TestCase):

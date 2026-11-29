@@ -1,0 +1,11 @@
+# Every 60 s at :30 (the producer ticks at :00 and the pause authority at :05). The brake reads a snapshot older than 180 s as UNKNOWN.
+[Unit]
+Description=Research queue pm2 snapshot for owner %i, every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:30
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

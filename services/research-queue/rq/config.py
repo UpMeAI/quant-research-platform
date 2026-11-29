@@ -40,6 +40,7 @@ class Config:
     node_bin: str = "node"                        # the trusted validator / stager runs in a short-lived node process of the consumer user
     agent_cli: str = None                         # default: services/research-queue-agent/cli.js next to this package (read-only code)
     spool_dir: str = None                         # HK only: the agent spool (pause file); the consumer-side client and rq-agent-drain.sh use it
+    pm2_snapshot_paths: list = None               # HK only, tests override; default pause.PM2_SNAPSHOT_PATHS (written by rq-pm2-snap@<owner>.service)
 
     def __post_init__(self):
         if self.host not in HOSTS:
@@ -90,6 +91,14 @@ def build_manifest(cfg):
     return actual_environment(cfg)
 
 
-def verify_environment(manifest, cfg):
+# HK `pause-tick` is the root pause authority: it freezes system units (systemctl freeze, no polkit/sudo on HK), so it runs as root
+# against the research-queue install manifest. Only its identity differs; code, schema, python and executable are checked as usual.
+# Every other command keeps the manifest identity (ops-coord C1 (b), 2026-11-29).
+ROOT_IDENTITY_COMMANDS = {("HK", "pause-tick"): {"user": "root", "home": "/root"}}
+
+
+def verify_environment(manifest, cfg, command=None):
     actual = actual_environment(cfg)
-    return ["%s: manifest %r != actual %r" % (k, manifest.get(k), actual[k]) for k in actual if manifest.get(k) != actual[k]]
+    expected = dict(manifest)
+    expected.update(ROOT_IDENTITY_COMMANDS.get((cfg.host, command), {}))
+    return ["%s: manifest %r != actual %r" % (k, expected.get(k), actual[k]) for k in actual if expected.get(k) != actual[k]]
