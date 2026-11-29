@@ -54,6 +54,7 @@ class PersistentSelfAudit(unittest.TestCase):
     def test_missing_target_or_rule_is_canonical_infra_self_finding(self):
         q = load_product()
         rules = {"rules": {spec["rule"]: {} for spec in q.SPECS.values()}}
+        rules["rules"]["qrp-alert-self-audit"] = {}
 
         def runner(args, _stdin, _timeout):
             unit = args[3]
@@ -66,17 +67,25 @@ class PersistentSelfAudit(unittest.TestCase):
 
         healthy = q.audit(runner, rules)
         self.assertEqual(healthy["key"], "infra/self/q137-alert-wiring")
+        self.assertEqual(healthy["rule"], "qrp-alert-self-audit")
         self.assertIs(healthy["active"], False)
         rules["rules"].pop("qrp-relay-runtime")
-        self.assertIs(q.audit(runner, rules)["active"], True)
+        missing_one = q.audit(runner, rules)
+        self.assertIs(missing_one["active"], True)
+        self.assertEqual(missing_one["rule"], "qrp-alert-self-audit")
+        rules["rules"].pop("qrp-trl-registrar-runtime")
+        missing_both = q.audit(runner, rules)
+        self.assertIs(missing_both["active"], True)
+        self.assertEqual(missing_both["rule"], "qrp-alert-self-audit")
 
         def missing_target(args, stdin, timeout):
             rc, out, err = runner(args, stdin, timeout)
             if args[3].startswith("relay-alert@"):
                 out = "LoadState=not-found\n"
             return rc, out, err
-        self.assertIs(q.audit(missing_target, {"rules": {
-            spec["rule"]: {} for spec in q.SPECS.values()}})["active"], True)
+        target_rules = {spec["rule"]: {} for spec in q.SPECS.values()}
+        target_rules["qrp-alert-self-audit"] = {}
+        self.assertIs(q.audit(missing_target, {"rules": target_rules})["active"], True)
 
 
 if __name__ == "__main__":
