@@ -21,6 +21,16 @@ Before rendering, installation must refuse unless all of these checks pass:
 - the release record binds the exact commit, tree-manifest SHA-256, and the
   source PR acceptance. Any mismatch refuses installation.
 
+P1 also requires the reviewed `p1.config.json` to be installed create-only as
+`/home/kayla/.config/rut1-input-copy/p1.json`, owned by the runtime user and
+mode `0444`.  Its exact bytes and SHA-256 are part of the release record.  The
+only accepted JSON field is the required timezone-aware ISO instant
+`p1Deadline`; there is no default and the config cannot change a source,
+target, form, date window, or any other copy behavior.  Missing, linked,
+oversized, malformed, or extended config refuses before a transfer.  A new
+deadline date gets its own attempt directory and receipt; the sealed 11-28
+receipt is never replaced.
+
 Render both service templates into a new private staging directory. Reject a
 rendered file if it still contains `@QRP_REVIEWED_SHA@` or `/code/current`.
 Record each rendered unit's SHA-256, install those exact bytes, read them back,

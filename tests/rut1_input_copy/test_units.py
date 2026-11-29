@@ -42,12 +42,22 @@ class UnitTest(unittest.TestCase):
         service = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p1.service").read_text()
         timer = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p1.timer").read_text()
         self.assertIn("--phase p1", service)
+        self.assertIn(
+            "--config /home/kayla/.config/rut1-input-copy/p1.json",
+            service,
+        )
         self.assertIn("TimeoutStartSec=9000", service)
         self.assertIn("Nice=19", service)
         self.assertIn("IOSchedulingClass=idle", service)
         self.assert_user_manager_owns_identity(service)
         self.assert_uses_installed_qrp_tree(service)
-        self.assertIn("OnCalendar=2026-11-28 05:00:00 Asia/Shanghai", timer)
+        calendar_lines = [
+            line for line in timer.splitlines() if line.startswith("OnCalendar=")
+        ]
+        self.assertEqual(
+            ["OnCalendar=2026-12-02 05:00:00 Asia/Shanghai"],
+            calendar_lines,
+        )
 
     def test_p2_timer_has_exact_half_hour_window(self):
         service = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p2.service").read_text()
@@ -73,6 +83,17 @@ class UnitTest(unittest.TestCase):
             "SHA-256",
         ):
             self.assertIn(required, install)
+
+    def test_p1_config_is_deadline_only_and_install_is_create_only(self):
+        config = (ROOT / "deploy" / "rut1-input-copy" / "p1.config.json").read_text()
+        self.assertEqual(
+            {"p1Deadline": "2026-12-02T07:30:00+08:00"},
+            __import__("json").loads(config),
+        )
+        install = (ROOT / "deploy" / "rut1-input-copy" / "INSTALL.md").read_text()
+        self.assertIn("installed create-only", install)
+        self.assertIn("mode `0444`", install)
+        self.assertIn("there is no default", install)
 
     def test_repointing_current_cannot_change_rendered_unit_target(self):
         template = (ROOT / "deploy" / "rut1-input-copy" / "research-rut1-input-copy-p1.service").read_text()

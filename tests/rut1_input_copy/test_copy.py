@@ -1,6 +1,7 @@
 import datetime as dt
 import fcntl
 import hashlib
+import inspect
 import json
 import os
 import pathlib
@@ -16,6 +17,9 @@ from rut1copy import copy, forms
 CST = dt.timezone(dt.timedelta(hours=8))
 P1_NOW = dt.datetime(2026, 11, 28, 5, 0, tzinfo=CST)
 P2_NOW = dt.datetime(2026, 12, 5, 15, 0, tzinfo=CST)
+P1_LEGACY_CONFIG = {"p1Deadline": "2026-11-28T07:30:00+08:00"}
+P1_RETRY_NOW = dt.datetime(2026, 12, 2, 5, 0, tzinfo=CST)
+P1_RETRY_CONFIG = {"p1Deadline": "2026-12-02T07:30:00+08:00"}
 
 
 def sha(data):
@@ -109,10 +113,28 @@ class CopyTest(unittest.TestCase):
         self.temp.cleanup()
 
     def run_phase_case(self, phase, runner, now, **kwargs):
+        if phase == "p1":
+            kwargs.setdefault("config", P1_LEGACY_CONFIG)
         return copy.run_phase(
             phase, base=self.base, runner=runner, clock=lambda: now,
             free_bytes=copy.MIN_FREE_AFTER_BYTES + copy.EXPECTED_BYTES[phase] + 1,
             run_id=f"test-{phase}", **kwargs)
+
+    def run_p1_config_case(self, config, runner, now=P1_RETRY_NOW, **kwargs):
+        call = {
+            "base": self.base,
+            "runner": runner,
+            "clock": lambda: now,
+            "free_bytes": copy.MIN_FREE_AFTER_BYTES + copy.EXPECTED_BYTES["p1"] + 1,
+            "run_id": kwargs.pop("run_id", "retry-p1"),
+            **kwargs,
+        }
+        # On the red commit the production function has no config parameter;
+        # invoking the old path proves that its frozen 11-28 deadline rejects
+        # the otherwise valid 12-02 attempt.
+        if "config" in inspect.signature(copy.run_phase).parameters:
+            call["config"] = config
+        return copy.run_phase("p1", **call)
 
     def status_path(self):
         return self.base / "research" / "rut1-input-copy.status.json"
@@ -137,13 +159,116 @@ class CopyTest(unittest.TestCase):
         self.assertTrue((target / "us-1m" / "2026-11-27" / "SHA256SUMS").is_file())
         self.assertTrue((target / "decision-inputs" / "us-v5" / "2026-11-27.jsonl.gz").is_file())
         self.assertTrue((target / "fills" / "US_V5_FILLS_E3_V2.json").is_file())
-        receipt = json.loads((target / "RUT1_INPUT_COPY_RECEIPT_V1.json").read_text())
+        self.assertEqual(
+            target / "RUT1_INPUT_COPY_RECEIPT_V1.p1-2026-11-28.json",
+            result.receipt,
+        )
+        receipt = json.loads(result.receipt.read_text())
         self.assertEqual(("RUT1_INPUT_COPY_RECEIPT_V1", "p1", "COMPLETE"),
                          (receipt["schema"], receipt["phase"], receipt["result"]))
-        self.assertEqual(0o444, (target / "RUT1_INPUT_COPY_RECEIPT_V1.json").stat().st_mode & 0o777)
+        self.assertEqual(0o444, result.receipt.stat().st_mode & 0o777)
         status = json.loads(self.status_path().read_text())
         self.assertEqual((0, "p1", "COMPLETE", P1_NOW.isoformat()),
                          (status["rc"], status["phase"], status["result"], status["lastOkAt"]))
+
+    def test_p1_retry_uses_required_config_deadline_and_keyed_receipt(self):
+        runner = FixtureRunner()
+        result = self.run_p1_config_case(P1_RETRY_CONFIG, runner)
+        self.assertEqual((0, "COMPLETE"), (result.code, result.reason))
+        self.assertEqual(
+            "RUT1_INPUT_COPY_RECEIPT_V1.p1-2026-12-02.json",
+            result.receipt.name,
+        )
+        receipt = json.loads(result.receipt.read_text())
+        self.assertEqual("p1-2026-12-02", receipt["attemptKey"])
+        self.assertEqual(P1_RETRY_CONFIG["p1Deadline"], receipt["deadline"])
+
+    def test_p1_missing_or_invalid_deadline_refuses_before_transfer(self):
+        invalid = (
+            None,
+            {},
+            {"p1Deadline": "not-an-instant"},
+            {"p1Deadline": "2026-12-02T07:30:00"},
+            {"p1Deadline": "2026-12-02T07:30:00+08:00", "target": "/tmp"},
+        )
+        for index, config in enumerate(invalid):
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as td:
+                self.base = pathlib.Path(td) / "overseas"
+                self.base.mkdir()
+                runner = FixtureRunner()
+                result = self.run_p1_config_case(
+                    config, runner, run_id=f"invalid-{index}")
+                self.assertEqual((3, "CONFIG_REFUSED"), (result.code, result.reason))
+                self.assertEqual([], runner.calls)
+                self.assertFalse((self.base / "data" / "rut1-s8parity").exists())
+
+    def test_p1_config_path_is_regular_bounded_and_nofollow(self):
+        config_path = pathlib.Path(self.temp.name) / "p1.json"
+        config_path.write_text(json.dumps(P1_RETRY_CONFIG))
+        runner = FixtureRunner()
+        result = copy.run_phase(
+            "p1", base=self.base, runner=runner, clock=lambda: P1_RETRY_NOW,
+            free_bytes=copy.MIN_FREE_AFTER_BYTES + copy.EXPECTED_BYTES["p1"] + 1,
+            run_id="config-file", config_path=config_path,
+        )
+        self.assertEqual((0, "COMPLETE"), (result.code, result.reason))
+
+        for name in ("missing", "symlink", "fifo", "oversized"):
+            with self.subTest(path=name), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                self.base = root / "overseas"
+                self.base.mkdir()
+                candidate = root / "config.json"
+                if name == "symlink":
+                    actual = root / "actual.json"
+                    actual.write_text(json.dumps(P1_RETRY_CONFIG))
+                    candidate.symlink_to(actual)
+                elif name == "fifo":
+                    os.mkfifo(candidate)
+                elif name == "oversized":
+                    candidate.write_bytes(b" " * (copy.CONFIG_MAX_BYTES + 1))
+                refused_runner = FixtureRunner()
+                refused = copy.run_phase(
+                    "p1", base=self.base, runner=refused_runner,
+                    clock=lambda: P1_RETRY_NOW,
+                    free_bytes=copy.MIN_FREE_AFTER_BYTES + copy.EXPECTED_BYTES["p1"] + 1,
+                    run_id=f"config-{name}", config_path=candidate,
+                )
+                self.assertEqual((3, "CONFIG_REFUSED"),
+                                 (refused.code, refused.reason))
+                self.assertEqual([], refused_runner.calls)
+
+    def test_p1_configured_deadline_still_aborts_after_cutoff(self):
+        runner = FixtureRunner()
+        after = dt.datetime(2026, 12, 2, 7, 31, tzinfo=CST)
+        result = self.run_p1_config_case(P1_RETRY_CONFIG, runner, now=after)
+        self.assertEqual((5, "DEADLINE"), (result.code, result.reason))
+        self.assertEqual([], runner.calls)
+        self.assertEqual(
+            "RUT1_INPUT_COPY_RECEIPT_V1.p1-2026-12-02.json",
+            result.receipt.name,
+        )
+
+    def test_p1_retry_preserves_legacy_receipt_and_same_date_is_once_only(self):
+        legacy = (
+            self.base / "data" / "rut1-s8parity.staging" / "legacy-20261128"
+            / "RUT1_INPUT_COPY_RECEIPT_V1.json"
+        )
+        legacy.parent.mkdir(parents=True)
+        legacy_bytes = b'{"schema":"RUT1_INPUT_COPY_RECEIPT_V1","result":"ABORTED"}\n'
+        legacy.write_bytes(legacy_bytes)
+
+        first = self.run_p1_config_case(P1_RETRY_CONFIG, FixtureRunner())
+        self.assertEqual((0, "COMPLETE"), (first.code, first.reason))
+        self.assertEqual(legacy_bytes, legacy.read_bytes())
+        first_receipt = first.receipt.read_bytes()
+
+        refused_runner = FixtureRunner(rc=126)
+        second = self.run_p1_config_case(P1_RETRY_CONFIG, refused_runner)
+        self.assertEqual((0, "ALREADY_COMPLETE"), (second.code, second.reason))
+        self.assertEqual([], refused_runner.calls)
+        self.assertEqual(first_receipt, second.receipt.read_bytes())
+        self.assertEqual(legacy_bytes, legacy.read_bytes())
 
     def test_sha_mismatch_moves_nothing(self):
         result = self.run_phase_case("p1", FixtureRunner(bad_sha=True), P1_NOW)
@@ -156,7 +281,7 @@ class CopyTest(unittest.TestCase):
         result = copy.run_phase(
             "p1", base=self.base, runner=FixtureRunner(), clock=lambda: next(times),
             free_bytes=copy.MIN_FREE_AFTER_BYTES + copy.EXPECTED_BYTES["p1"] + 1,
-            run_id="deadline")
+            run_id="deadline", config=P1_LEGACY_CONFIG)
         self.assertEqual(5, result.code)
         self.assertTrue(result.receipt.is_file())
         self.assertEqual("ABORTED", json.loads(result.receipt.read_text())["result"])
@@ -211,6 +336,17 @@ class CopyTest(unittest.TestCase):
         self.assertEqual(79, receipt["copies"]["raw"]["dataFiles"])
         self.assertNotIn("marker", json.dumps(receipt).lower())
 
+    def test_p2_malformed_existing_copy_receipt_remains_a_conflict(self):
+        target = self.base / "data" / "rut1-s8parity-b" / "alpaca-1m"
+        target.mkdir(parents=True)
+        existing = target / "RUT1_INPUT_COPY_RECEIPT_V1.json"
+        original = b'{"schema":"BROKEN","result":"PARTIAL"}\n'
+        existing.write_bytes(original)
+        runner = FixtureRunner()
+        result = self.run_phase_case("p2", runner, P2_NOW)
+        self.assertEqual((4, "CONFLICT"), (result.code, result.reason))
+        self.assertEqual(original, existing.read_bytes())
+
     def test_gate_refusal_is_exit_three(self):
         result = self.run_phase_case("p1", FixtureRunner(rc=126), P1_NOW)
         self.assertEqual((3, "GATE_REFUSED"), (result.code, result.reason))
@@ -227,7 +363,8 @@ class CopyTest(unittest.TestCase):
     def test_disk_floor_refuses_before_runner(self):
         runner = FixtureRunner()
         result = copy.run_phase("p1", base=self.base, runner=runner, clock=lambda: P1_NOW,
-                                free_bytes=copy.MIN_FREE_AFTER_BYTES, run_id="disk")
+                                free_bytes=copy.MIN_FREE_AFTER_BYTES, run_id="disk",
+                                config=P1_LEGACY_CONFIG)
         self.assertEqual((3, "DISK_FLOOR"), (result.code, result.reason))
         self.assertEqual([], runner.calls)
 
@@ -316,7 +453,8 @@ class CopyTest(unittest.TestCase):
                 status_path = self.seed_ok_status()
                 result = copy.run_phase(
                     "p1", base=self.base, runner=runner, clock=lambda: P1_NOW,
-                    free_bytes=free, run_id=f"failure-{name}")
+                    free_bytes=free, run_id=f"failure-{name}",
+                    config=P1_LEGACY_CONFIG)
                 self.assertEqual((rc, reason), (result.code, result.reason))
                 status = json.loads(status_path.read_text())
                 self.assertEqual("2026-11-27T01:02:03+08:00", status["lastOkAt"])
