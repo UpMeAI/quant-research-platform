@@ -258,32 +258,104 @@ def prepare_no_egress_state(source, dest):
     """Refresh a private agent state tree without ever writing the live tree."""
     source = pathlib.Path(source)
     dest = pathlib.Path(dest)
-    if (not source.is_absolute() or not dest.is_absolute() or source == dest or
-            source.is_symlink() or not source.is_dir() or dest.is_symlink()):
+    if not source.is_absolute() or not dest.is_absolute() or source == dest:
         raise ValueError("NO_EGRESS_STATE_PATH_INVALID")
-    total = 0
-    count = 0
-    for path in source.rglob("*"):
-        if path.is_symlink() or (not path.is_dir() and not path.is_file()):
-            raise ValueError("NO_EGRESS_STATE_ENTRY_INVALID")
-        if path.is_file():
-            count += 1
-            total += path.stat().st_size
-            if count > MAX_STATE_FILES or total > MAX_STATE_BYTES:
-                raise ValueError("NO_EGRESS_STATE_OVERSIZE")
-    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = dest.parent / (".q137-no-egress-" + secrets.token_hex(12))
-    old = dest.parent / (".q137-no-egress-old-" + secrets.token_hex(12))
+    source_parent, source_name = _parent_fd(source)
+    dest_parent, dest_name = _parent_fd(dest, create=True)
+    tmp = ".q137-no-egress-" + secrets.token_hex(12)
+
+    def copy_tree(src_fd, dst_fd, budget):
+        for name in sorted(os.listdir(src_fd)):
+            row = os.stat(name, dir_fd=src_fd, follow_symlinks=False)
+            mode = stat.S_IMODE(row.st_mode)
+            if stat.S_ISDIR(row.st_mode):
+                os.mkdir(name, mode & 0o700 or 0o700, dir_fd=dst_fd)
+                child_src = os.open(name, os.O_RDONLY | os.O_DIRECTORY |
+                                    getattr(os, "O_NOFOLLOW", 0), dir_fd=src_fd)
+                child_dst = os.open(name, os.O_RDONLY | os.O_DIRECTORY |
+                                    getattr(os, "O_NOFOLLOW", 0), dir_fd=dst_fd)
+                try:
+                    copy_tree(child_src, child_dst, budget)
+                    os.fsync(child_dst)
+                finally:
+                    os.close(child_src); os.close(child_dst)
+            elif stat.S_ISREG(row.st_mode):
+                budget[0] += 1; budget[1] += row.st_size
+                if budget[0] > MAX_STATE_FILES or budget[1] > MAX_STATE_BYTES:
+                    raise ValueError("NO_EGRESS_STATE_OVERSIZE")
+                src = os.open(name, os.O_RDONLY | os.O_NONBLOCK |
+                              getattr(os, "O_NOFOLLOW", 0), dir_fd=src_fd)
+                out = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                              getattr(os, "O_NOFOLLOW", 0), mode & 0o700 or 0o600,
+                              dir_fd=dst_fd)
+                try:
+                    if not stat.S_ISREG(os.fstat(src).st_mode):
+                        raise ValueError("NO_EGRESS_STATE_ENTRY_INVALID")
+                    remaining = row.st_size
+                    while remaining:
+                        chunk = os.read(src, min(65536, remaining))
+                        if not chunk:
+                            raise ValueError("NO_EGRESS_STATE_SHORT_READ")
+                        view = memoryview(chunk)
+                        while view:
+                            view = view[os.write(out, view):]
+                        remaining -= len(chunk)
+                    os.fsync(out)
+                finally:
+                    os.close(src); os.close(out)
+            else:
+                raise ValueError("NO_EGRESS_STATE_ENTRY_INVALID")
+
+    def remove_tree(parent_fd, name):
+        tree = os.open(name, os.O_RDONLY | os.O_DIRECTORY |
+                       getattr(os, "O_NOFOLLOW", 0), dir_fd=parent_fd)
+        try:
+            for child in os.listdir(tree):
+                row = os.stat(child, dir_fd=tree, follow_symlinks=False)
+                if stat.S_ISDIR(row.st_mode):
+                    remove_tree(tree, child)
+                elif stat.S_ISREG(row.st_mode):
+                    os.unlink(child, dir_fd=tree)
+                else:
+                    raise ValueError("NO_EGRESS_STATE_ENTRY_INVALID")
+        finally:
+            os.close(tree)
+        os.rmdir(name, dir_fd=parent_fd)
+
+    source_fd = None
     try:
-        shutil.copytree(source, tmp, symlinks=False)
-        if dest.exists():
-            os.rename(dest, old)
-        os.rename(tmp, dest)
-        if old.exists():
-            shutil.rmtree(old)
+        source_fd = os.open(source_name, os.O_RDONLY | os.O_DIRECTORY |
+                            getattr(os, "O_NOFOLLOW", 0), dir_fd=source_parent)
+        os.mkdir(tmp, 0o700, dir_fd=dest_parent)
+        tmp_fd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY |
+                         getattr(os, "O_NOFOLLOW", 0), dir_fd=dest_parent)
+        try:
+            copy_tree(source_fd, tmp_fd, [0, 0])
+            os.fsync(tmp_fd)
+        finally:
+            os.close(tmp_fd)
+        try:
+            row = os.stat(dest_name, dir_fd=dest_parent, follow_symlinks=False)
+        except FileNotFoundError:
+            _rename_noreplace(dest_parent, tmp, dest_name)
+            tmp = None
+        else:
+            if not stat.S_ISDIR(row.st_mode):
+                raise ValueError("NO_EGRESS_STATE_PATH_INVALID")
+            _rename_exchange(dest_parent, tmp, dest_name)
+            remove_tree(dest_parent, tmp)
+            tmp = None
+        os.fsync(dest_parent)
     finally:
-        if tmp.exists():
-            shutil.rmtree(tmp)
+        if source_fd is not None:
+            os.close(source_fd)
+        os.close(source_parent)
+        if tmp is not None:
+            try:
+                remove_tree(dest_parent, tmp)
+            except FileNotFoundError:
+                pass
+        os.close(dest_parent)
     return "PREPARED"
 
 
@@ -295,6 +367,18 @@ def marker_create(path, doc):
     finally:
         os.close(parent)
     return "CREATED"
+
+
+def runner_ready_create(path, release, config):
+    """Create the one Phase-1 READY in the exact schema consumed by guards."""
+    release = pathlib.Path(release)
+    config = pathlib.Path(config)
+    if (not release.is_absolute() or not config.is_absolute() or
+            not release.is_dir() or not config.is_dir() or
+            release.is_symlink() or config.is_symlink()):
+        raise ValueError("RUNNER_READY_INPUT_INVALID")
+    return marker_create(path, {"schema": "KAYLA_ALERT_RUNNER_READY_V1",
+                                "release": str(release), "config": str(config)})
 
 
 def _load_json(path, maximum=65536):
@@ -314,22 +398,32 @@ def pointer_state_create(path, release_link, config_link):
         link = pathlib.Path(value)
         if not link.is_absolute() or not link.is_symlink():
             raise ValueError("CURRENT_POINTER_NOT_SYMLINK:" + key)
+        target_text = os.readlink(link)
         target = pathlib.Path(os.path.realpath(link, strict=True))
-        if not target.is_absolute() or not target.is_dir():
+        if (not target_text or "\x00" in target_text or not target.is_absolute() or
+                not target.is_dir()):
             raise ValueError("CURRENT_POINTER_TARGET_INVALID:" + key)
         targets[key + "Link"] = str(link)
-        targets[key + "Target"] = str(target)
+        targets[key + "Target"] = target_text
+        targets[key + "Resolved"] = str(target)
     return marker_create(path, {"schema": "Q137_POINTER_STATE_V1", **targets})
 
 
 def pointer_target(path, key):
     doc = _load_json(path)
-    required = {"schema", "releaseLink", "releaseTarget", "configLink", "configTarget"}
+    required = {"schema", "releaseLink", "releaseTarget", "releaseResolved",
+                "configLink", "configTarget", "configResolved"}
     if set(doc) != required or doc["schema"] != "Q137_POINTER_STATE_V1" or key not in ("release", "config"):
         raise ValueError("POINTER_STATE_INVALID")
     target = doc[key + "Target"]
-    if (not isinstance(target, str) or not pathlib.Path(target).is_absolute() or
-            not pathlib.Path(target).is_dir()):
+    if not isinstance(target, str) or not target or "\x00" in target:
+        raise ValueError("POINTER_TARGET_INVALID")
+    link = pathlib.Path(doc[key + "Link"])
+    resolved = pathlib.Path(doc[key + "Resolved"])
+    candidate = pathlib.Path(target) if pathlib.Path(target).is_absolute() else link.parent / target
+    if (not link.is_absolute() or not resolved.is_absolute() or
+            pathlib.Path(os.path.realpath(candidate, strict=True)) != resolved or
+            not resolved.is_dir()):
         raise ValueError("POINTER_TARGET_INVALID")
     return target
 
@@ -487,6 +581,8 @@ def main(argv=None):
     rel = sub.add_parser("release-marker-create")
     rel.add_argument("path"); rel.add_argument("manifest"); rel.add_argument("dry_config")
     rel.add_argument("live_config"); rel.add_argument("env")
+    ready = sub.add_parser("runner-ready-create")
+    ready.add_argument("path"); ready.add_argument("release"); ready.add_argument("config")
     auth = sub.add_parser("sender-authority-create")
     auth.add_argument("path"); auth.add_argument("final_state"); auth.add_argument("readback")
     auth.add_argument("--mode", choices=("NO_EGRESS",), required=True)
@@ -518,6 +614,8 @@ def main(argv=None):
                 "liveConfigSha256": sha256_file(args.live_config),
                 "envSha256": sha256_file(args.env),
             })
+        elif args.command == "runner-ready-create":
+            result = runner_ready_create(args.path, args.release, args.config)
         elif args.command == "sender-authority-create":
             result = marker_create(args.path, _authority_document(
                 args.mode, args.final_state, args.readback))

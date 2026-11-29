@@ -168,8 +168,9 @@ class Amendment6Test(unittest.TestCase):
     def test_workloads_are_not_silently_guarded_by_sender_maintenance(self):
         for name in ("relay-linux.service", "trl-registrar-linux.service"):
             text = (ROOT / name).read_text()
-            self.assertNotIn("q137-alert-release.env", text)
-            self.assertNotIn("q137_guard.py", text)
+            self.assertIn("q137-alert-release.env", text)
+            self.assertIn("q137_guard.py --workload", text)
+            self.assertNotIn("SENDER_AUTHORITY", text)
             self.assertIn("OnFailure=relay-alert@%n", text)
 
     def test_successor_contains_timers_and_dry_and_live_configs(self):
@@ -190,7 +191,7 @@ class Amendment6Test(unittest.TestCase):
 
     def test_runtime_tools_produce_readback_promotion_and_pointer_state(self):
         text = (ROOT / "relay-alert-runtime-tools.py").read_text()
-        for command in ("sender-readback-create", "sender-authority-promote",
+        for command in ("runner-ready-create", "sender-readback-create", "sender-authority-promote",
                         "pointer-state-create", "pointer-target"):
             self.assertIn(command, text)
         runbook = (ROOT / "relay-alert-runbook.md").read_text()
@@ -198,6 +199,23 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("sender-authority-promote", runbook)
         self.assertIn("pointer-state-create", runbook)
         self.assertIn("pointer-target", runbook)
+
+    def test_runner_ready_has_one_create_only_producer_and_runner_env_keys_are_frozen(self):
+        tools = load("q137_runner_ready_a6", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            release = root / "release"; config = root / "config"
+            release.mkdir(); config.mkdir()
+            ready = root / "RUNNER_READY"
+            self.assertEqual(tools.runner_ready_create(ready, release, config), "CREATED")
+            self.assertEqual(json.loads(ready.read_text()), {
+                "schema": "KAYLA_ALERT_RUNNER_READY_V1",
+                "release": str(release), "config": str(config)})
+            with self.assertRaises(ValueError):
+                tools.runner_ready_create(ready, release, config)
+        runbook = (ROOT / "relay-alert-runbook.md").read_text()
+        for key in ("MAIN_MAC_SSH_TARGET", "MAIN_MAC_SSH_KEY", "QRP_DATA_DIR"):
+            self.assertIn(key, runbook)
 
     def test_no_egress_state_copy_does_not_mutate_live_state(self):
         tools = load("q137_runtime_private_a6", "relay-alert-runtime-tools.py")
@@ -428,6 +446,14 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("Q137_ALERT_NO_EGRESS_SERVICE", text)
         self.assertIn("agent.py run --dry-run", text)
 
+    def test_full_runbook_rehearsal_reproduces_v13_and_checks_zero_mutation(self):
+        text = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
+        for token in ("releases/v13", ".config/systemd/user", "/etc/systemd/user",
+                      "pointer-state-create", "final-reconcile", "sender-authority-promote",
+                      "--workload", "ROLLBACK=PASS", "PRODUCTION_MUTATION=ZERO"):
+            self.assertIn(token, text)
+        self.assertIn("enable --runtime --now", text)
+
     def test_integration_uses_shipped_final_reconcile(self):
         text = (ROOT / "relay-alert-integration-test.py").read_text()
         self.assertNotIn("Q137_RUNTIME_TOOLS", text)
@@ -456,7 +482,7 @@ class Amendment6Test(unittest.TestCase):
         live = text.split("## Deterministic LIVE promotion", 1)[1].split(
             "## Rollback", 1)[0]
         source = live.index('set -a; . "$ENV"; set +a')
-        guard = live.index('python3 -I "$RELEASE/tools/q137_guard.py"')
+        guard = live.index('python3 -I "$RELEASE/tools/q137_guard.py" --workload')
         self.assertLess(source, guard)
 
     def test_workloads_fail_closed_on_exact_pair_without_sender_coupling(self):

@@ -5,6 +5,14 @@ Codex does not execute it. External transport, natural cycles and sender
 readbacks remain pending; this never creates `RUNNER_READY` or changes Mac, HK,
 Feishu, Daybreak, or QRP authority.
 
+The external Phase-1 producer must use the successor's create-only
+`runner-ready-create READY RELEASE CONFIG` command. The exact schema is
+`KAYLA_ALERT_RUNNER_READY_V1` with absolute regular-directory `release` and
+`config` fields. This Phase-3 recipe only consumes it and never replaces it.
+The separately Owner-placed `runner.env` has exactly the names
+`MAIN_MAC_SSH_TARGET`, `MAIN_MAC_SSH_KEY`, and `QRP_DATA_DIR`; values remain
+external and are never printed or hashed here.
+
 ## Bound inputs and staging
 
 Set every value from the reviewed manifest/transport. `CONFIG_DRY_ID` and
@@ -21,7 +29,6 @@ test -n "$RELEASE_ID"; test -n "$CONFIG_DRY_ID"; test -n "$CONFIG_LIVE_ID"
 test -n "$MANIFEST_SHA"; test -n "$DRY_CONFIG_SHA"; test -n "$LIVE_CONFIG_SHA"
 test -n "$QRP_ROOT"; test -n "$QRP_HEAD"; test -n "$FINAL_STATE_SNAPSHOT"
 test -n "$REVIEWED_SUCCESSOR"; test -d "$REVIEWED_SUCCESSOR"; test ! -L "$REVIEWED_SUCCESSOR"
-test -n "$MAC_SENDER_OBSERVATION"; test -f "$MAC_SENDER_OBSERVATION"
 RELEASE=/opt/kayla-ops/releases/$RELEASE_ID
 CONFIG_DRY=/opt/kayla-ops/config/releases/$CONFIG_DRY_ID
 CONFIG_LIVE=/opt/kayla-ops/config/releases/$CONFIG_LIVE_ID
@@ -32,6 +39,7 @@ ENV=/home/kayla/.config/kayla-alerts/q137-alert-release.env
 POINTER_STATE=/home/kayla/.config/kayla-alerts/Q137_POINTER_STATE
 FINAL_STATE=/home/kayla/.local/state/kayla-alerts
 READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK.json
+USER_UNIT_DIR=/home/kayla/.config/systemd/user
 test -f "$READY" && test ! -L "$READY"
 test -d "$FINAL_STATE" && test ! -L "$FINAL_STATE"
 test ! -e "$RELEASE"; test ! -e "$CONFIG_DRY"; test ! -e "$CONFIG_LIVE"
@@ -49,10 +57,10 @@ sudo cp -a --no-preserve=ownership "$REVIEWED_SUCCESSOR"/. "$RELEASE"/
 sudo install -o root -g root -m 0644 "$RELEASE/config/rules.json" "$CONFIG_DRY/rules.json"
 sudo install -o root -g root -m 0644 "$RELEASE/config-live/rules.json" "$CONFIG_LIVE/rules.json"
 for unit in relay-alert@.service kayla-q137-alert-checks.service kayla-q137-alert-agent-no-egress.service; do
-  sudo install -o root -g root -m 0644 "$RELEASE/systemd/$unit" /etc/systemd/user/
+  install -o kayla -g kayla -m 0644 "$RELEASE/systemd/$unit" "$USER_UNIT_DIR/"
 done
 for unit in relay-linux.service trl-registrar-linux.service relay-linux.timer trl-registrar-linux.timer; do
-  sudo install -o root -g root -m 0644 "$RELEASE/q137-units/$unit" /etc/systemd/user/
+  install -o kayla -g kayla -m 0644 "$RELEASE/q137-units/$unit" "$USER_UNIT_DIR/"
 done
 systemctl --user daemon-reload
 systemctl --user disable --now relay-linux.timer
@@ -84,22 +92,38 @@ test "$(stat -c '%U:%G:%a' "$ENV")" = kayla:kayla:600
 python3 -I "$RELEASE/tools/q137_runtime_audit.py" audit-runtime \
   "$ENV" "$RELEASE" "$CONFIG_DRY" "$CONFIG_LIVE" "$MANIFEST_SHA" \
   "$DRY_CONFIG_SHA" "$LIVE_CONFIG_SHA" "$QRP_ROOT" "$QRP_HEAD"
-systemd-analyze --user verify /etc/systemd/user/relay-alert@.service \
-  /etc/systemd/user/kayla-q137-alert-checks.service \
-  /etc/systemd/user/kayla-q137-alert-agent-no-egress.service \
-  /etc/systemd/user/relay-linux.service /etc/systemd/user/relay-linux.timer \
-  /etc/systemd/user/trl-registrar-linux.service /etc/systemd/user/trl-registrar-linux.timer
+systemd-analyze --user verify "$USER_UNIT_DIR"/relay-alert@.service \
+  "$USER_UNIT_DIR"/kayla-q137-alert-checks.service \
+  "$USER_UNIT_DIR"/kayla-q137-alert-agent-no-egress.service \
+  "$USER_UNIT_DIR"/relay-linux.service "$USER_UNIT_DIR"/relay-linux.timer \
+  "$USER_UNIT_DIR"/trl-registrar-linux.service "$USER_UNIT_DIR"/trl-registrar-linux.timer
 ```
 
-## Quiesced final reconcile and dry-run publication
+## Serialized Phase 2 handoff and dry-run publication
 
-Begin only after external Mac bootout evidence says zero Mac senders and no
-invocation in flight. Quiesce every canonical state producer and the sender
-before the atomic final-state exchange. The reviewed successor keeps checks,
-five-machine probe and sender on this same live namespace; only NO_EGRESS uses
-a private copy.
+This block is the Phase-2 handoff, not a later Phase-3 overwrite. Begin only
+immediately after external Mac bootout evidence says zero Mac senders and no
+invocation in flight. The Mac snapshot is published before the Linux sender is
+ever enabled. If Phase 2 already enabled Linux, stop: never replay the older Mac
+snapshot over Linux incident history. The recovery trap starts the prior Linux
+sender/config on every abort after Mac=0, so there is no unbounded zero-sender
+failure window. Only NO_EGRESS uses a private state copy.
 
 ```sh
+test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
+OLD_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
+OLD_CONFIG=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" config)
+handoff_recovery() {
+  set +e
+  sudo ln -s "$OLD_RELEASE" /opt/kayla-ops/.q137-handoff-release-rollback
+  sudo mv -Tf /opt/kayla-ops/.q137-handoff-release-rollback /opt/kayla-ops/current
+  sudo ln -s "$OLD_CONFIG" /opt/kayla-ops/config/.q137-handoff-config-rollback
+  sudo mv -Tf /opt/kayla-ops/config/.q137-handoff-config-rollback /opt/kayla-ops/config/current
+  systemctl --user daemon-reload
+  systemctl --user start kayla-alert-agent.timer
+  test "$(systemctl --user is-active kayla-alert-agent.timer)" = active
+}
+trap handoff_recovery EXIT HUP INT TERM
 systemctl --user stop kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
@@ -118,13 +142,15 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" release-marker-create \
   "$Q137_READY" "$RELEASE/MANIFEST.json" "$CONFIG_DRY/rules.json" \
   "$CONFIG_LIVE/rules.json" "$ENV"
 systemctl --user start kayla-alert-checks.timer kayla-five-machine-probe.timer
-systemctl --user start kayla-alert-agent.timer
+systemctl --user enable --now kayla-alert-agent.timer
 test "$(systemctl --user is-enabled "kayla-alert-agent.timer")" = enabled
 test "$(systemctl --user is-active "kayla-alert-agent.timer")" = active
+test -n "$MAC_SENDER_OBSERVATION"; test -f "$MAC_SENDER_OBSERVATION"
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
   "$READBACK" "$MAC_SENDER_OBSERVATION" --agent-timer kayla-alert-agent.timer
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-create \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$READBACK" --mode NO_EGRESS
+trap - EXIT HUP INT TERM
 ```
 
 The no-egress agent writes only `kayla-alerts-q137-no-egress`; its dry-run cannot
@@ -162,18 +188,20 @@ promotion_rollback() {
     "$AUTH" --suffix "$PROMOTION_SUFFIX"
   systemctl --user start kayla-alert-agent.timer
 }
+trap promotion_rollback EXIT
 systemctl --user stop kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
-trap promotion_rollback EXIT
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-promote \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$LIVE_READBACK" "$Q137_READY" \
   "$CONFIG_LIVE/rules.json" --suffix "$PROMOTION_SUFFIX"
 sudo ln -s "$CONFIG_LIVE" /opt/kayla-ops/config/.q137-live-new
 sudo mv -Tf /opt/kayla-ops/config/.q137-live-new /opt/kayla-ops/config/current
-python3 -I "$RELEASE/tools/q137_guard.py"
+set -a; . "$ENV"; set +a
+python3 -I "$RELEASE/tools/q137_guard.py" --workload
 systemctl --user start kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer")" = active
+python3 -I "$RELEASE/tools/q137_guard.py"
 systemctl --user enable --now relay-linux.timer
 test "$(systemctl --user is-enabled "relay-linux.timer")" = enabled
 test "$(systemctl --user is-active "relay-linux.timer")" = active

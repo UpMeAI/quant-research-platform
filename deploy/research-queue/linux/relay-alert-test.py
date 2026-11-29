@@ -24,7 +24,7 @@ class AlertUnits(unittest.TestCase):
             self.assertIn("OnFailure=relay-alert@%n", unit)
             self.assertNotIn("research-queue-alert@", unit)
             self.assertIn("relay-alert-guard.py", (HERE / "relay-alert@.service").read_text())
-            self.assertNotIn("q137_guard.py", unit)
+            self.assertIn("q137_guard.py --workload", unit)
             self.assertIn("ConditionPathExists=%E/kayla-alerts/RUNNER_READY", unit)
 
 

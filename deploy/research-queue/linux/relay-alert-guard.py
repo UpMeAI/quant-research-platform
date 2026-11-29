@@ -72,7 +72,7 @@ def _read_regular_0600(path, maximum=65536):
     return doc
 
 
-def validate_documents(release, authority):
+def validate_release_document(release):
     if set(release) != {"schema", "manifestSha256", "dryRunConfigSha256",
                         "liveConfigSha256", "envSha256"}:
         raise ValueError("RELEASE_MARKER_FIELDS_INVALID")
@@ -82,6 +82,11 @@ def validate_documents(release, authority):
             not _digest(release["liveConfigSha256"]) or
             not _digest(release["envSha256"])):
         raise ValueError("RELEASE_MARKER_INVALID")
+    return release
+
+
+def validate_documents(release, authority):
+    validate_release_document(release)
     required = {"schema", "macSenders", "linuxSenders", "agentTimerEnabled",
                 "mode", "finalStateSha256", "senderReadbackSha256"}
     if set(authority) != required:
@@ -116,13 +121,13 @@ def agent_timer_enabled(unit):
     return active.returncode == 0 and active.stdout.strip() == "active"
 
 
-def validated_context():
+def _validated_pair(require_live=False):
     step = "environment"
     required = (
         "Q137_ALERT_CURRENT", "Q137_ALERT_CONFIG_CURRENT", "Q137_ALERT_EXPECTED_RELEASE",
         "Q137_ALERT_EXPECTED_DRY_CONFIG", "Q137_ALERT_EXPECTED_LIVE_CONFIG",
         "Q137_ALERT_RUNNER_READY", "Q137_ALERT_RELEASE_READY",
-        "Q137_ALERT_SENDER_AUTHORITY", "Q137_ALERT_EXPECTED_MANIFEST_SHA256",
+        "Q137_ALERT_EXPECTED_MANIFEST_SHA256",
         "Q137_ALERT_EXPECTED_DRY_CONFIG_SHA256", "Q137_ALERT_EXPECTED_LIVE_CONFIG_SHA256",
         "Q137_ALERT_ENV_FILE", "Q137_ALERT_AGENT_TIMER_UNIT",
         "Q137_ALERT_MANIFEST_FILE", "Q137_ALERT_CONFIG_FILE",
@@ -139,9 +144,15 @@ def validated_context():
             raise ValueError("CURRENT_IDENTITY_MISMATCH")
         step = "release-marker"
         release = _read_regular_0600(os.environ["Q137_ALERT_RELEASE_READY"])
-        step = "sender-authority"
-        authority = _read_regular_0600(os.environ["Q137_ALERT_SENDER_AUTHORITY"])
-        mode = validate_documents(release, authority)
+        validate_release_document(release)
+        if require_live:
+            mode = "LIVE"
+        else:
+            if not os.environ.get("Q137_ALERT_SENDER_AUTHORITY"):
+                raise ValueError("ENVIRONMENT_INCOMPLETE")
+            step = "sender-authority"
+            authority = _read_regular_0600(os.environ["Q137_ALERT_SENDER_AUTHORITY"])
+            mode = validate_documents(release, authority)
         expected_config = os.environ[
             "Q137_ALERT_EXPECTED_DRY_CONFIG" if mode == "NO_EGRESS" else
             "Q137_ALERT_EXPECTED_LIVE_CONFIG"]
@@ -159,23 +170,18 @@ def validated_context():
             raise ValueError("CONFIG_IDENTITY_MISMATCH")
         step = "manifest-content"
         if hashlib.sha256(_read_regular_bytes(
-                os.environ["Q137_ALERT_MANIFEST_FILE"], 4 * 1024 * 1024, False)).hexdigest() != release["manifestSha256"]:
+                os.path.join(os.environ["Q137_ALERT_EXPECTED_RELEASE"], "MANIFEST.json"),
+                4 * 1024 * 1024, False)).hexdigest() != release["manifestSha256"]:
             raise ValueError("MANIFEST_CONTENT_MISMATCH")
         step = "config-content"
         if hashlib.sha256(_read_regular_bytes(
-                os.environ["Q137_ALERT_CONFIG_FILE"], 4 * 1024 * 1024, False)).hexdigest() != marker_config_sha:
+                os.path.join(expected_config, "rules.json"), 4 * 1024 * 1024,
+                False)).hexdigest() != marker_config_sha:
             raise ValueError("CONFIG_CONTENT_MISMATCH")
         step = "env-content"
         env_raw = _read_regular_bytes(os.environ["Q137_ALERT_ENV_FILE"])
         if hashlib.sha256(env_raw).hexdigest() != release["envSha256"]:
             raise ValueError("ENV_IDENTITY_MISMATCH")
-        step = "agent-timer"
-        if not agent_timer_enabled(os.environ["Q137_ALERT_AGENT_TIMER_UNIT"]):
-            raise ValueError("AGENT_TIMER_NOT_ENABLED")
-        # NO_EGRESS is enforced by all successor rules/sources being dryRun.
-        # LIVE is a separate runtime authority marker created only after handoff.
-        if mode not in ("NO_EGRESS", "LIVE"):
-            raise ValueError("MODE_INVALID")
         return ValidationContext(mode=mode, manifest_sha256=release["manifestSha256"],
                                  config_sha256=marker_config_sha,
                                  env_sha256=release["envSha256"])
@@ -184,9 +190,31 @@ def validated_context():
         raise
 
 
-def main():
+def validated_workload_context():
+    """Validate exact LIVE release/config plus READY, independent of sender."""
+    return _validated_pair(require_live=True)
+
+
+def validated_context():
+    context = _validated_pair()
     try:
-        validated_context()
+        if not agent_timer_enabled(os.environ["Q137_ALERT_AGENT_TIMER_UNIT"]):
+            raise ValueError("AGENT_TIMER_NOT_ENABLED")
+        return context
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        setattr(exc, "q137_step", "agent-timer")
+        raise
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        if argv == ["--workload"]:
+            validated_workload_context()
+        elif not argv:
+            validated_context()
+        else:
+            raise ValueError("ARGUMENT_INVALID")
     except ValueError as exc:
         print("Q137_GUARD_REFUSED:" + getattr(exc, "q137_step", "environment") + ":" + str(exc), file=sys.stderr)
         return 78

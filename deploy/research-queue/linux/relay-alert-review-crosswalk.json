@@ -3,6 +3,8 @@
   "sonnetR2Sha256": "a2826d5860e24df789137edd45bece87db735f1dcd942ccfe3bac5cc055a2ab4",
   "codexFinalSha256": "1ebfc014a0f93d7d20e83354db2ef76f50392dc9524b31ffd20c3f52abfdff25",
   "b785500FinalSha256": "cb2db14d23c7134cc71a1e60bb6716926e8f2c8ffb67c156dfc2dda3b1192f22",
+  "sonnetR3Sha256": "2baeea8efdc40a86c94da9c16de6ea9f1c58fe07448ce65f98ad3432c1ef488f",
+  "codexLatestSha256": "2503b082a22f27de7b3948586d80a8dcb1248ecd706b90494ae6fd3fae5f2afa",
   "b785500Findings": {
     "P1-1": "canonical producers and sender retain one live state namespace",
     "P1-2": "quiesced authority-first LIVE transaction with rollback",
@@ -23,5 +25,41 @@
     "P2-5": "weaker superseded helpers removed",
     "P2-6": "executable sender readback and LIVE producer",
     "P2-7": "divergence dedupe is episode scoped"
+  },
+  "sonnetR2P2Findings": {
+    "P2-1": "enabled inactive never-run is NOT_APPLICABLE",
+    "P2-2": "isolated rehearsal executes production-derived unit semantics",
+    "P2-3": "candidate manifest binds current trigger bytes",
+    "P2-4": "workload guard is limited to exact pair plus READY",
+    "P2-5": "runtime formats and external runner.env ownership remain explicit",
+    "P2-6": "production units contain no scratch permission",
+    "P2-7": "superseded helpers are absent",
+    "P2-8": "LIVE marker producer is executable",
+    "P2-9": "divergence dedupe is episode scoped"
+  },
+  "sonnetR3Findings": {
+    "M1": "production writable paths and StateDirectory match canonical/private state",
+    "M2": "effective user unit directory follows real V13 precedence; rollback never guesses agent path",
+    "M3": "Mac snapshot is serialized before first Linux sender enable and never replays after Phase 2",
+    "M4": "handoff and LIVE transactions install recovery traps; guard sources bound env",
+    "M5": "relay and registrar enforce exact LIVE release/config pair plus READY",
+    "P2-a": "Mac observation is acquired immediately before readback consumption",
+    "P2-b": "pointer records preserve literal relative symlink text",
+    "P2-c": "R2 nine-P2 accounting is explicit",
+    "P2-d": "runner.env key names are frozen; Owner values remain external",
+    "P2-e": "RUNNER_READY schema and create-only producer are frozen",
+    "P2-f": "private state copy is fd-relative no-follow and atomically published"
+  },
+  "codexLatestFindings": {
+    "P1-1": "Phase-2 serialization prevents Linux incident-history overwrite",
+    "P1-2": "all sender-stop paths have deterministic recovery and sourced guard env",
+    "P1-3": "workloads retain exact release/config pair guard",
+    "P2-1": "latest Sonnet and Codex provenance is bound",
+    "P2-2": "real V13 inventory plus isolated full rehearsal are required evidence",
+    "P2-3": "fresh Mac observations are consumed adjacent to validation",
+    "P2-4": "literal pointer text is restored byte-exactly",
+    "P2-5": "runner.env key names are frozen while credential values remain pending",
+    "P2-6": "RUNNER_READY has one schema-bound create-only producer",
+    "P2-7": "private state preparation is descriptor-safe"
   }
 }

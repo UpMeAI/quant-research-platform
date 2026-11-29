@@ -153,6 +153,7 @@ def build(base_alerts, base_rules, out):
         ("trl-registrar-linux.timer", "q137-units/trl-registrar-linux.timer"),
         ("relay-alert-runbook.md", "RUNBOOK.md"),
         ("relay-alert-isolated-systemd-test.sh", "tests/relay-alert-isolated-systemd-test.sh"),
+        ("relay-alert-runbook-rehearsal.sh", "tests/relay-alert-runbook-rehearsal.sh"),
     ):
         _copy(HERE / source, out / target, source.endswith(".py"))
     checks = out / "alerts" / "checks.py"
