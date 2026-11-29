@@ -115,6 +115,20 @@ const OPERATOR_NOTES = Object.freeze({
 });
 
 /**
+ * 读数清单两种形状：字符串（round-runner 传的 dslSpaceOf 输出）→ 只写名字；
+ * 对象 {name, dataset_id, pit_available_at}（完整空间）→ 名字、数据集、可得时点。
+ * 其他形状、混合形状 → READING_SHAPE_UNKNOWN（不静默丢）。
+ */
+function readingLines(readings) {
+  need(readings.length > 0, 'READING_SHAPE_UNKNOWN', 'empty');
+  const isName = (r) => typeof r === 'string' && r.length > 0;
+  const isFull = (r) => isObj(r) && isName(r.name) && isName(r.dataset_id) && isName(r.pit_available_at);
+  if (readings.every(isName)) return ['Readings (name):', ...readings.map((r) => `- ${r}`)];
+  need(readings.every(isFull), 'READING_SHAPE_UNKNOWN', readings.map((r, i) => (isName(r) || isFull(r) ? null : `#${i}:${isObj(r) ? Object.keys(r).join('|') : typeof r}`)).filter(Boolean).slice(0, 3).join(','));
+  return ['Readings (name; dataset; when a value becomes available):', ...readings.map((r) => `- ${r.name}; ${r.dataset_id}; ${r.pit_available_at}`)];
+}
+
+/**
  * 提示词：纯函数，同样的输入 → 同样的字节。
  * @param {{view: object, space: object, mechanisms: object[], holdingPeriod: number, n: number, miningSegment: {from: string, to: string}, config: object}} o
  * @returns {{messages: {role: string, content: string}[], sha256: string, version: string}}
@@ -140,8 +154,7 @@ function buildPrompt({ view, space, mechanisms, holdingPeriod, n, miningSegment,
     `Constants allowed: ${space.constants.join(', ')}`,
     `Windows allowed (n): ${space.lookbacks.join(', ')}`,
     '',
-    'Readings (name; dataset; when a value becomes available):',
-    ...space.readings.map((r) => `- ${r.name}; ${r.dataset_id}; ${r.pit_available_at}`),
+    ...readingLines(space.readings),
     '',
     `Each formula is scored on daily data from ${miningSegment.from} to ${miningSegment.to}: the mean daily rank correlation (after industry and size neutralization) between its value and the stock's return over the following ${holdingPeriod} trading days.`,
     '',
