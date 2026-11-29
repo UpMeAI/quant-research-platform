@@ -822,7 +822,8 @@ class SonnetR6Test(unittest.TestCase):
         self.assertLess(delivery.index("Q137_SWITCH_AT_MISSING"), readback)
         self.assertIn('"ValueError:FIRST_LIVE_DELIVERY_FAILED")', delivery)
         rehearsal = (ROOT / "relay-alert-runbook-rehearsal.sh").read_text()
-        self.assertNotIn("SWITCH_AT=", rehearsal)
+        import re
+        self.assertIsNone(re.search(r"(^|[\s;(])SWITCH_AT=", rehearsal, re.M))
         self.assertNotIn(" SWITCH_AT\n", rehearsal)
         self.assertNotIn("REHEARSAL_DELIVERY_OK SWITCH_AT", rehearsal)
         for token in ("DELIVERY_REFUSES_WITHOUT_SWITCH_AT=PASS",

@@ -200,7 +200,7 @@ run_block() {  # SCRIPT -> rc; transcript in SCRIPT.log
   ( export RELEASE CONFIG_DRY CONFIG_LIVE POINTER_STATE FINAL_STATE FINAL_STATE_SNAPSHOT \
       Q137_READY AUTH ENV FEISHU_ENV READBACK MAC_SENDER_OBSERVATION LIVE_MAC_SENDER_OBSERVATION \
       USER_UNIT_DIR MANIFEST_SHA DRY_CONFIG_SHA LIVE_CONFIG_SHA QRP_ROOT QRP_HEAD \
-      REHEARSAL_TRANSPORT_RC REHEARSAL_DELIVERY_OK SWITCH_AT
+      REHEARSAL_TRANSPORT_RC REHEARSAL_DELIVERY_OK
     exec sh -eu "$1" ) >"$1.log" 2>&1
   block_rc=$?
   set -e
@@ -234,7 +234,9 @@ MANIFEST_SHA=$(sha256sum "$RELEASE/MANIFEST.json" | awk '{print $1}')
 DRY_CONFIG_SHA=$(sha256sum "$CONFIG_DRY/rules.json" | awk '{print $1}')
 LIVE_CONFIG_SHA=$(sha256sum "$CONFIG_LIVE/rules.json" | awk '{print $1}')
 FINAL_STATE=$state; FINAL_STATE_SNAPSHOT=; READBACK=; MAC_SENDER_OBSERVATION=
-LIVE_MAC_SENDER_OBSERVATION=; REHEARSAL_TRANSPORT_RC=1; REHEARSAL_DELIVERY_OK=false; SWITCH_AT=
+LIVE_MAC_SENDER_OBSERVATION=; REHEARSAL_TRANSPORT_RC=1; REHEARSAL_DELIVERY_OK=false
+# The switch time is never exported: blocks read the handoff's create-only marker.
+switch_marker=$markers/Q137_SWITCH_AT
 # The executed blocks must still carry every command the R4 rehearsal re-typed.
 for command in pointer-state-create create-env audit-runtime final-reconcile \
     release-marker-create sender-readback-create sender-authority-create \
@@ -271,7 +273,7 @@ check_restored_mac_branch() {  # SCRIPT NAME
   expect "$(systemctl --user is-active "$agent.timer" || :)" inactive "$2-active" "$1"
   expect "$(readlink "$ops/current")" releases/v13 "$2-release" "$1"
   expect "$(readlink "$cfg/current")" releases/v13 "$2-config" "$1"
-  test ! -e "$AUTH"; test ! -e "$Q137_READY"
+  test ! -e "$AUTH"; test ! -e "$Q137_READY"; test ! -e "$switch_marker"
   expect "$(systemctl --user is-active "$obs_checks.timer")" active "$2-observers" "$1"
 }
 
@@ -289,6 +291,14 @@ expect "$(systemctl --user is-active "$obs_checks.timer")" active HANDOFF_SIGNAL
 expect "$(systemctl --user is-active "$obs_probe.timer")" active HANDOFF_SIGNAL-probe "$script"
 test ! -e "$state/.q137-final-reconcile"
 printf 'HANDOFF_SIGNAL_RECOVERY=PASS\nHANDOFF_RECOVERY=PASS runbook-handoff_recovery\n'
+# The re-runnable delivery block refuses (exit 2, no Mac restore) without a marker.
+test ! -e "$switch_marker"
+script=$(build delivery-no-marker "$retreat" "@## Post-switch first natural delivery readback")
+run_block "$script"; expect "$block_rc" 2 DELIVERY_NO_MARKER "$script"
+grep -q '^Q137_SWITCH_AT_MISSING$' "$script.log"
+if grep -q 'Q137_RESTORE_MAC_SENDER_REQUIRED' "$script.log"; then echo WRONG_RESTORE >&2; exit 1; fi
+expect "$(systemctl --user is-active "$agent.timer")" active DELIVERY_NO_MARKER-agent "$script"
+printf 'DELIVERY_REFUSES_WITHOUT_SWITCH_AT=PASS\n'
 
 # S2: post-enable credential/transport gate fails -> restore_mac_recovery.
 quiesce_agent
@@ -323,9 +333,16 @@ expect "$(readlink "$ops/current")" "$RELEASE" HANDOFF_FORWARD-release "$script"
 expect "$(readlink "$cfg/current")" "$CONFIG_DRY" HANDOFF_FORWARD-config "$script"
 expect "$(systemctl --user is-enabled "$agent.timer")" enabled-runtime HANDOFF_FORWARD-enabled "$script"
 grep -q '"mode":"NO_EGRESS"' "$AUTH"
-printf 'FORWARD_HANDOFF=PASS\n'
-# First-delivery readback outcomes 3 (pending) and 0 (ok) on seeded copies.
-SWITCH_AT=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)
+test "$(stat -c %a "$switch_marker")" = 600
+printf 'FORWARD_HANDOFF=PASS switch-marker=%s\n' "$(cat "$switch_marker")"
+# Without the retreat function the delivery block refuses instead of exit 127.
+script=$(build delivery-no-retreat "@## Post-switch first natural delivery readback")
+run_block "$script"; expect "$block_rc" 2 DELIVERY_NO_RETREAT "$script"
+grep -q '^Q137_RETREAT_FUNCTION_UNDEFINED$' "$script.log"
+expect "$(systemctl --user is-enabled "$agent.timer")" enabled-runtime DELIVERY_NO_RETREAT-sender "$script"
+printf 'DELIVERY_REFUSES_WITHOUT_RETREAT=PASS\n'
+# First-delivery readback outcomes 3 (pending) and 0 (ok) on seeded copies,
+# with the switch time read from the handoff's marker by the block itself.
 FINAL_STATE=$root/delivery-pending; mkdir -p "$FINAL_STATE"
 script=$(build delivery-pending "$retreat" "@## Post-switch first natural delivery readback")
 run_block "$script"; expect "$block_rc" 3 DELIVERY_PENDING "$script"
@@ -393,6 +410,23 @@ promotion_aborted() {
   grep -q '"mode":"NO_EGRESS"' "$AUTH"
   mv "$live_readback" "$root/live-readback-$1.json"
 }
+# Without a first natural delivery OK the promotion block refuses before any
+# change (the rehearsal agent has no credential, so it cannot deliver).
+sleep 2; wait_agent_idle
+LIVE_MAC_SENDER_OBSERVATION=$markers/mac-live-refused.json; mac_observation "$LIVE_MAC_SENDER_OBSERVATION"
+script=$(build promotion-refused "$promotion")
+run_block "$script"; expect "$block_rc" 1 PROMOTION_REFUSED "$script"
+grep -q '^Q137_PROMOTION_REQUIRES_FIRST_DELIVERY_OK$' "$script.log"
+test ! -e "$live_readback"
+expect "$(readlink "$cfg/current")" "$CONFIG_DRY" PROMOTION_REFUSED-config "$script"
+expect "$(systemctl --user is-active "$agent.timer")" active PROMOTION_REFUSED-agent "$script"
+grep -q '"mode":"NO_EGRESS"' "$AUTH"
+printf 'PROMOTION_REFUSED_WITHOUT_FIRST_DELIVERY=PASS\n'
+# Stand-in for the natural first delivery: an ok live row at the marker time,
+# placed first so it is the earliest attempt.
+{ printf '{"at":"%s","mode":"live","kind":"digest","level":"P3","keys":["rehearsal"],"ok":true,"transport":"direct","error":null,"text":"rehearsal"}\n' \
+    "$(sed 's/Z$/+00:00/' "$switch_marker")"; cat "$state/messages.jsonl" 2>/dev/null || :; } >"$root/messages.seeded"
+cat "$root/messages.seeded" >"$state/messages.jsonl"
 promote exit 1 false; promotion_aborted exit
 printf 'PROMOTION_EXIT_RECOVERY=PASS\n'
 promote signal 143 'kill -TERM $$'; promotion_aborted signal

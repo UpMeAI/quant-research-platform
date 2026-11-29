@@ -6,6 +6,13 @@
   "sonnetR3Sha256": "2baeea8efdc40a86c94da9c16de6ea9f1c58fe07448ce65f98ad3432c1ef488f",
   "codexLatestSha256": "2503b082a22f27de7b3948586d80a8dcb1248ecd706b90494ae6fd3fae5f2afa",
   "sonnetR4Sha256": "64d1b97b0b910cd64fdb90315b5a65ab808a613b88e1cc968931a477efccc9d4",
+  "sonnetR6Sha256": "85c0d46d91e3831d2f1456114a05b1bee1dc0b233761ccc907bcef1a3522bda0",
+  "sonnetR6Findings": {
+    "P2-1": "LIVE promotion block requires delivery-readback rc 0 (fail closed) before any quiesce or authority change",
+    "P2-2": "handoff writes SWITCH_AT to a create-only 0600 marker; the delivery block reads it, refuses with exit 2 when the marker or retreat function is missing or the readback errors, and restores Mac only on FIRST_LIVE_DELIVERY_FAILED; the rehearsal never exports SWITCH_AT",
+    "P2-3": "README and runbook state that ProtectSystem/ProtectHome/ReadWritePaths/PrivateTmp are not enforced on this host and that no-egress rests on seccomp AF_UNIX plus --dry-run",
+    "P2-4": "Restore Mac re-reads Linux zero senders, proves the Mac job present exactly once and records a create-only Q137_SENDER_COUNT_V1 macSenders=1 linuxSenders=0"
+  },
   "sonnetR5Sha256": "4d8da1d287987ee209ecaa18b4a6647f7d2a3ecdea27de33b5df1fb2672a1a41",
   "sonnetR5Findings": {
     "R5-1": "no-egress unit drops the redundant StateDirectory-leaf ReadWritePaths; prepare-no-egress-state refuses to RENAME_EXCHANGE a mount point; rehearsal remaps %S consistently, keeps real StateDirectory semantics, probes sandbox enforcement and records systemd-analyze security",

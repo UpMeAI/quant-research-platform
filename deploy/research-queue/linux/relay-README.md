@@ -66,6 +66,17 @@ copy and never advances live sender state. Divergence/watchlist records use one 
 with bounded count/bytes. The transient
 Linux harness runs OnFailure → scoped checks → the real canonical agent with a
 scratch `dry-run` MODE and AF_UNIX-only service sandbox.
+
+Host sandbox limit (measured 2026-11-29 on the Linux V6 host, Ubuntu 24.04,
+systemd 255, `kernel.apparmor_restrict_unprivileged_userns=1`): the user
+manager cannot build the mount namespace for user units, so the units'
+`ProtectSystem`, `ProtectHome`, `ReadWritePaths` and `PrivateTmp` lines are
+not enforced on this host (a write outside the RW paths succeeded). Keep them
+only as defense in depth. NO_EGRESS rests on seccomp
+`RestrictAddressFamilies=AF_UNIX` (enforced; an `AF_INET` socket is refused)
+plus `agent.py run --dry-run`; live-state isolation rests on `ALERTS_STATE`
+and on `prepare-no-egress-state` writing only under its StateDirectory.
+
 The trigger's manifest-bound dispatcher rechecks the guard and routes by the
 create-only authority mode: `NO_EGRESS` invokes the canonical agent with
 `--dry-run` inside an AF_UNIX-only unit, while `LIVE` alone may invoke the
