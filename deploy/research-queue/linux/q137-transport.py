@@ -9,9 +9,12 @@
   shadow-reconcile SNAPSHOT DEST
                                Phase-1 rehearsal: publish the Mac agent state
                                create-only into a NEW Linux shadow directory
-  dedupe-check BEFORE_STATE RUN_DIR
-                               prove one no-egress dry-run engine pass over the
-                               reconciled state re-keys, re-opens and sends nothing
+  step5-verdict SNAPSHOT RUN_DIR --engine-rc N --now ISO --rules RULES
+                               Phase-1 Step-5 rule over one no-egress dry-run
+                               engine pass (exit 0 PASS[_WITH_LINUX_FINDINGS],
+                               1 FAIL, 4 STALE_INPUT); writes RUN_DIR/FINDINGS.json
+  hk7a-build RAW OUT / verify-hk7a READBACK RAW
+                               Q122_HK7A_READBACK_V1 producer helper / Step-3 gate
 
 A PHASE2_FINAL bundle yields FINAL_STATE_SNAPSHOT.json in the exact
 Q137_FINAL_STATE_SNAPSHOT_V1 schema consumed by relay-alert-runtime-tools.py
@@ -312,26 +315,147 @@ def _load_state(path):
     return doc
 
 
-def dedupe_check(before, run_dir):
-    """Compare Mac state BEFORE with one no-egress dry-run engine pass in RUN_DIR.
+def _load_shadow_snapshot(path):
+    parent, name = TOOLS._parent_fd(path)
+    try:
+        doc = _json(_read_member(parent, name, MAX_STATE_BYTES), "SHADOW_SNAPSHOT")
+    finally:
+        os.close(parent)
+    if (not isinstance(doc, dict) or set(doc) != {
+            "schema", "capturedAt", "macSenderAbsent", "transportReceiptSha256", "agentState"} or
+            doc["schema"] != "Q137_PHASE1_SHADOW_SNAPSHOT_V1" or doc["macSenderAbsent"] is not False or
+            not _is_hex64(doc["transportReceiptSha256"])):
+        raise ValueError("SHADOW_SNAPSHOT_INVALID")
+    TOOLS._validate_agent_state(doc["agentState"])
+    try:
+        captured = datetime.fromisoformat(doc["capturedAt"].replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        raise ValueError("SHADOW_SNAPSHOT_TIME_INVALID") from None
+    if captured.tzinfo is None:
+        raise ValueError("SHADOW_SNAPSHOT_TIME_INVALID")
+    return doc, captured.astimezone(timezone.utc)
 
-    Refuses when an open Mac incident is re-keyed (a new open key with the same
-    rule and source), re-opened (firstSeenAt changed), or when the pass wrote
-    any message at all: live, a re-send of a Mac key, or any other dry-run send.
+
+class Step5Stale(Exception):
+    pass
+
+
+CST = timezone(timedelta(hours=8))
+
+
+def _parse_utc(value, code):
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        raise ValueError(code) from None
+    if parsed.tzinfo is None:
+        raise ValueError(code)
+    return parsed.astimezone(timezone.utc)
+
+
+def _unreported(key, before, after_inc, after_history):
+    """True when this pass did not report Mac-open incident KEY."""
+    if key in after_inc:
+        row = after_inc[key]
+        return (row.get("absentRuns", 0) > before[key].get("absentRuns", 0) or
+                (row.get("status") == "closing" and row.get("closeReason") == "NOT_REPORTED"))
+    recovered = any(isinstance(h, dict) and h.get("key") == key and
+                    h.get("closeReason") not in (None, "NOT_REPORTED")
+                    for h in after_history)
+    return not recovered
+
+
+def step5_verdict(snapshot, run_dir, engine_rc, now, rules_path):
+    """Phase-1 Step-5 rule (R2 review answer (a)).
+
+    FAIL (ValueError STEP5_FAIL:*): engine exit != 0; any row mode != dry-run;
+    a re-key signature; a Mac firstSeenAt change; an ALERT/BATCH/new held alert
+    for a key the Mac already sent; a RESEND before its cadence is due.
+    Step5Stale: the shadow capture is older than 5 min at engine start.
+    Otherwise returns the findings list (empty = PASS); each finding blocks
+    Phase 2 until dispositioned.  New held entries are classified exactly like
+    the message they defer (alert -> ALERT, recovery -> RECOVERY), so the
+    verdict does not depend on quiet hours.
     """
-    old = _load_state(before)["incidents"]
+    now = _parse_utc(now, "STEP5_NOW_INVALID")
+    if engine_rc != 0:
+        raise ValueError("STEP5_FAIL:ENGINE_EXIT_NONZERO")
+    snap, captured = _load_shadow_snapshot(snapshot)
+    if now - captured > MAX_AGE or captured > now + MAX_SKEW:
+        raise Step5Stale("STEP5_STALE_INPUT")
+    rules = _load_json_regular(rules_path)
+    agent = rules["agent"]
+    resend = agent["p1Resend"]
+    dedupe = timedelta(hours=agent["p2DedupeHours"])
+    before = snap["agentState"]
+    mac = before["incidents"]
+    mac_open = {k: r for k, r in mac.items() if r["status"] == "open"}
+    mac_sent = {k for k, r in mac.items() if r.get("sentAt")}
     run = pathlib.Path(run_dir)
-    new = _load_state(run / "agent-state.json")["incidents"]
-    mac_open = {key: row for key, row in old.items() if row["status"] == "open"}
-    identity = {(row["rule"], row["source"]) for row in mac_open.values()}
+    after = _load_state(run / "agent-state.json")
+    new = after["incidents"]
+    rows = _message_rows(run / "messages.jsonl")
+    if any(row.get("mode") != "dry-run" for row in rows):
+        raise ValueError("STEP5_FAIL:LIVE_SEND_IN_DRY_RUN")
     for key in sorted(new):
         row = new[key]
-        if key not in old and row["status"] == "open" and (row["rule"], row["source"]) in identity:
-            raise ValueError("DUPLICATE_INCIDENT_REKEYED:" + key)
-    for key in sorted(mac_open):
-        if key in new and new[key]["firstSeenAt"] != mac_open[key]["firstSeenAt"]:
-            raise ValueError("MAC_INCIDENT_REOPENED:" + key)
-    parent, name = TOOLS._parent_fd(run / "messages.jsonl")
+        if key in mac or row.get("status") != "open":
+            continue
+        for mkey, mrow in mac_open.items():
+            if ((mrow["rule"], mrow["source"]) == (row["rule"], row["source"]) and
+                    _unreported(mkey, mac, new, after["history"])):
+                raise ValueError("STEP5_FAIL:DUPLICATE_INCIDENT_REKEYED:" + key)
+    for key in sorted(mac):
+        if key in new and new[key]["firstSeenAt"] != mac[key]["firstSeenAt"]:
+            raise ValueError("STEP5_FAIL:MAC_INCIDENT_REOPENED:" + key)
+    items = [(row.get("kind"), list(row["keys"])) for row in rows]
+    for key in sorted(set(after["held"]) - set(before["held"])):
+        entry = after["held"][key]
+        kind = entry.get("kind") if isinstance(entry, dict) else None
+        items.append(("RECOVERY" if kind == "recovery" else "ALERT", [key]))
+    findings = []
+    today = now.astimezone(CST).date().isoformat()
+    for kind, keys in items:
+        if kind == "DIGEST":
+            findings.append(("DIGEST_DUE" if before.get("lastDigestDate") != today else "DIGEST_REPEAT",
+                             kind, ""))
+            continue
+        for key in keys:
+            if kind in ("ALERT", "BATCH"):
+                if key in mac_sent:
+                    raise ValueError("STEP5_FAIL:MAC_SENT_REALERT:" + key)
+                findings.append(("LINUX_NEW" if key not in mac else "MAC_UNSENT_WOULD_SEND", kind, key))
+            elif kind == "RESEND" and key in mac_sent:
+                inc = mac[key]
+                last = _parse_utc(inc.get("lastSentAt") or inc["sentAt"], "STEP5_LAST_SENT_INVALID")
+                if inc["level"] == "P1":
+                    gap = timedelta(minutes=resend["firstMinutes"] if inc["resendCount"] < resend["firstCount"]
+                                    else resend["thenMinutes"])
+                else:
+                    gap = dedupe
+                if last + gap - timedelta(seconds=20) > now:
+                    raise ValueError("STEP5_FAIL:RESEND_BEFORE_DUE:" + key)
+                findings.append(("DUE_RESEND", kind, key))
+            elif kind == "RECOVERY" and key in mac_open:
+                findings.append(("MAC_KEY_RECOVERY", kind, key))
+            else:
+                findings.append(("LINUX_NEW" if key not in mac else "OTHER", kind, key))
+    return findings
+
+
+def _load_json_regular(path, maximum=MAX_STATE_BYTES):
+    parent, name = TOOLS._parent_fd(path)
+    try:
+        doc = _json(TOOLS._read(parent, name, maximum=maximum, require_0600=False), "RULES")
+    finally:
+        os.close(parent)
+    if not isinstance(doc, dict) or not isinstance(doc.get("agent"), dict):
+        raise ValueError("RULES_INVALID")
+    return doc
+
+
+def _message_rows(path):
+    parent, name = TOOLS._parent_fd(path)
     try:
         try:
             raw = TOOLS._read(parent, name, maximum=MAX_STATE_BYTES, require_0600=False)
@@ -346,16 +470,97 @@ def dedupe_check(before, run_dir):
             if not isinstance(row, dict) or not isinstance(row.get("keys"), list):
                 raise ValueError("MESSAGE_INVALID")
             rows.append(row)
-    for row in rows:
-        if row.get("mode") != "dry-run":
-            raise ValueError("LIVE_SEND_IN_DRY_RUN")
-    for row in rows:
-        if set(row["keys"]) & set(mac_open):
-            raise ValueError("MAC_INCIDENT_WOULD_RESEND")
-    if rows:
-        raise ValueError("DRY_RUN_WOULD_SEND:%d" % len(rows))
-    after_open = sum(1 for row in new.values() if row["status"] == "open")
-    return "NO_DUPLICATE macOpen=%d afterOpen=%d messages=0" % (len(mac_open), after_open)
+    return rows
+
+
+HK7A_COMMAND = (
+    "date -u +%Y-%m-%dT%H:%M:%SZ; p=$(readlink -f /opt/linux-gate/allowlist.current); "
+    "stat -c '%n %a %U:%G' \"$p\"; sha256sum \"$p\"; "
+    "jq -c '{version,mode,routes:[.routes[]|select(.id==\"R-17A-FACT-PACK-WRITE\" or "
+    ".id==\"R-17B-QUEUE-OUTBOX-READ\" or .id==\"R-17-TS-SHADOW-S-STATUS\")|"
+    "{id,enabled,sha256:.action.sha256}]}' \"$p\"")
+HK7A_EXPECTED = {
+    "schema": "Q122_HK7A_READBACK_V1",
+    "host": "smartflow-vps",
+    "command": HK7A_COMMAND,
+    "allowlistCurrentTarget": "allowlist.phase1-rut1-ts-alert.v1.137-7a.json",
+    "allowlistSha256": "fbc7ba4b9f3277972f018c1d7ff133cd1284a0d07ffbf35d8441e93d55a7d0d5",
+    "mode": "enforce",
+    "R17A": False,
+    "R17B": False,
+    "tsStatusVerbSha256": "22cac311bb4a51f21ca36a0b46e7f649a8d494376a096a28800e2c3fd052c3bc",
+}
+
+
+def hk7a_from_raw(raw):
+    """Derive the readback document from the exact raw output of HK7A_COMMAND."""
+    try:
+        lines = raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        raise ValueError("HK7A_RAW_INVALID") from None
+    if len(lines) != 4:
+        raise ValueError("HK7A_RAW_INVALID")
+    observed = lines[0]
+    _parse_utc(observed, "HK7A_RAW_INVALID")
+    stat_parts = lines[1].split(" ")
+    sum_parts = lines[2].split("  ")
+    if (len(stat_parts) != 3 or stat_parts[1:] != ["444", "root:root"] or len(sum_parts) != 2 or
+            sum_parts[1] != stat_parts[0] or not _is_hex64(sum_parts[0]) or
+            not stat_parts[0].startswith("/opt/linux-gate/")):
+        raise ValueError("HK7A_RAW_INVALID")
+    doc = _json(lines[3].encode(), "HK7A_RAW")
+    routes = {r.get("id"): r for r in doc.get("routes", []) if isinstance(r, dict)}
+    if set(routes) != {"R-17A-FACT-PACK-WRITE", "R-17B-QUEUE-OUTBOX-READ", "R-17-TS-SHADOW-S-STATUS"}:
+        raise ValueError("HK7A_RAW_INVALID")
+    ts = routes["R-17-TS-SHADOW-S-STATUS"]
+    if ts.get("enabled") is not True:
+        raise ValueError("HK7A_TS_STATUS_NOT_ENABLED")
+    return {"schema": "Q122_HK7A_READBACK_V1", "observedAt": observed, "host": "smartflow-vps",
+            "command": HK7A_COMMAND,
+            "allowlistCurrentTarget": os.path.basename(stat_parts[0]),
+            "allowlistSha256": sum_parts[0], "mode": doc.get("mode"),
+            "R17A": routes["R-17A-FACT-PACK-WRITE"].get("enabled"),
+            "R17B": routes["R-17B-QUEUE-OUTBOX-READ"].get("enabled"),
+            "tsStatusVerbSha256": ts.get("sha256"),
+            "rawSha256": hashlib.sha256(raw).hexdigest()}
+
+
+def hk7a_build(raw_path, out_path):
+    parent, name = TOOLS._parent_fd(raw_path)
+    try:
+        raw = _read_member(parent, name, 65536)
+    finally:
+        os.close(parent)
+    TOOLS.marker_create(out_path, hk7a_from_raw(raw))
+    return "HK7A_READBACK_CREATED"
+
+
+def verify_hk7a(path, raw_path, now=None):
+    now = now or datetime.now(timezone.utc)
+    parent, name = TOOLS._parent_fd(path)
+    try:
+        doc = _json(_read_member(parent, name, 65536), "HK7A_READBACK")
+    finally:
+        os.close(parent)
+    parent, name = TOOLS._parent_fd(raw_path)
+    try:
+        raw = _read_member(parent, name, 65536)
+    finally:
+        os.close(parent)
+    keys = set(HK7A_EXPECTED) | {"observedAt", "rawSha256"}
+    if not isinstance(doc, dict) or set(doc) != keys:
+        raise ValueError("Q122_HK_NOT_EXACT_7A:KEYS")
+    for key, value in HK7A_EXPECTED.items():
+        if doc[key] != value or type(doc[key]) is not type(value):
+            raise ValueError("Q122_HK_NOT_EXACT_7A:" + key)
+    if doc["rawSha256"] != hashlib.sha256(raw).hexdigest():
+        raise ValueError("Q122_HK_NOT_EXACT_7A:rawSha256")
+    if hk7a_from_raw(raw) != doc:
+        raise ValueError("Q122_HK_NOT_EXACT_7A:RAW_MISMATCH")
+    observed = _parse_utc(doc["observedAt"], "Q122_HK_NOT_EXACT_7A:observedAt")
+    if not (now - timedelta(seconds=3600) <= observed <= now + timedelta(seconds=60)):
+        raise ValueError("Q122_HK_NOT_EXACT_7A:observedAt")
+    return "Q122_HK_EXACT_7A"
 
 
 def main(argv=None):
@@ -367,19 +572,40 @@ def main(argv=None):
     obs.add_argument("path"); obs.add_argument("--expect", type=int, required=True)
     shadow = sub.add_parser("shadow-reconcile")
     shadow.add_argument("source"); shadow.add_argument("dest")
-    dedupe = sub.add_parser("dedupe-check")
-    dedupe.add_argument("before"); dedupe.add_argument("run_dir")
+    verdict = sub.add_parser("step5-verdict")
+    verdict.add_argument("snapshot"); verdict.add_argument("run_dir")
+    verdict.add_argument("--engine-rc", type=int, required=True)
+    verdict.add_argument("--now", required=True); verdict.add_argument("--rules", required=True)
+    hkb = sub.add_parser("hk7a-build")
+    hkb.add_argument("raw"); hkb.add_argument("out")
+    hkv = sub.add_parser("verify-hk7a")
+    hkv.add_argument("path"); hkv.add_argument("raw")
     args = parser.parse_args(argv)
     try:
         if args.command == "receive":
             result = receive(args.entry)
         elif args.command == "verify-observation":
             result = verify_observation(args.path, args.expect)
-        elif args.command == "dedupe-check":
-            result = dedupe_check(args.before, args.run_dir)
+        elif args.command == "step5-verdict":
+            try:
+                findings = step5_verdict(args.snapshot, args.run_dir, args.engine_rc,
+                                         args.now, args.rules)
+            except Step5Stale as exc:
+                print(str(exc), file=sys.stderr)
+                return 4
+            doc = [{"class": c, "kind": k, "key": key} for c, k, key in findings]
+            TOOLS.marker_create(str(pathlib.Path(args.run_dir) / "FINDINGS.json"),
+                                {"schema": "Q122_STEP5_FINDINGS_V1", "findings": doc})
+            for row in doc:
+                print("FINDING %s %s %s" % (row["class"], row["kind"], row["key"]))
+            result = "PASS_WITH_LINUX_FINDINGS:%d" % len(doc) if doc else "PASS"
+        elif args.command == "hk7a-build":
+            result = hk7a_build(args.raw, args.out)
+        elif args.command == "verify-hk7a":
+            result = verify_hk7a(args.path, args.raw)
         else:
             result = shadow_reconcile(args.source, args.dest)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         print(type(exc).__name__ + ":" + str(exc), file=sys.stderr)
         return 1
     print(result)

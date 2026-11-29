@@ -18,7 +18,7 @@ Channel (reviewed in this PR):
 - Mac: `deploy/research-queue/mac/q137-mac-snapshot.sh` (`observe`,
   `snapshot`, `push`); read-only on the Mac.
 - Linux: `deploy/research-queue/linux/q137-transport.py` (`receive`,
-  `verify-observation`, `shadow-reconcile`, `dedupe-check`), plus the existing
+  `verify-observation`, `shadow-reconcile`, `step5-verdict`, `verify-hk7a`), plus the existing
   `relay-alert-runtime-tools.py runner-ready-create` / `marker-retire`.
 
 A Phase-1 bundle is `PHASE1_REHEARSAL`: it never claims `macSenderAbsent`,
@@ -32,11 +32,20 @@ is not run here.
 ## Inputs
 
 - `QRP_ROOT` / `QRP_HEAD`: the Linux QRP checkout at the reviewed head
-  (Linux path, e.g. `/home/kayla/qrp-q137`).
+  (Linux path, e.g. `/home/kayla/qrp-q137`). Every Linux block that runs a
+  QRP tool takes both and re-checks `git rev-parse HEAD` first.
 - `MAC_SCRIPT`: the same reviewed head's `q137-mac-snapshot.sh` on the Mac.
-- `HK7A_READBACK`: a Linux file written by the coordinator's existing
-  read-only HK gate re-read, first line exactly `HK_GATE_EXACT_7A`, at most
-  60 minutes old when Step 3 starts. Step 3 refuses without it.
+- `HK_DIR`: a new Linux directory holding `HK7A_READBACK.json` and
+  `HK7A_READBACK.raw`, produced by ops-coord on the Mac with the reviewed
+  `deploy/research-queue/mac/q122-hk7a-readback.sh OUT_DIR HK_DIR` (one
+  read-only `ssh -n smartflow-vps`; copies create-only to Linux). Step 3
+  runs `verify-hk7a`: schema `Q122_HK7A_READBACK_V1`, every field equal to
+  the #132 ADDENDUM_7 7a identity (target
+  `allowlist.phase1-rut1-ts-alert.v1.137-7a.json`, sha256 `fbc7ba4b…`, mode
+  `enforce`, R17A/R17B disabled, TS status verb sha256 `22cac311…`), the raw
+  output sha and re-derivation, 0600/owner, and `now − 3600 s ≤ observedAt ≤
+  now + 60 s` from the content. Any mismatch is `Q122_HK_NOT_EXACT_7A`, no
+  READY.
 
 ## Owner / root steps (not performed here)
 
@@ -147,21 +156,20 @@ count is ambiguous and goes to Rollback.
 
 ## Step 3 — READY and the two non-sender timers
 
-Gated on the HK exact-7a re-read. Timers are enabled only after
+Gated on the exact HK 7a readback. Timers are enabled only after
 `runner-ready-create` succeeded and READY reads back.
 
 ```sh
-/bin/bash -euo pipefail -s -- "$HK7A_READBACK" "$Q122_TOOLS" <<'Q122_STEP3'
-HK=${1:?HK7A_READBACK}; TOOLS=${2:?Q122_TOOLS}
-test -f "$HK" && test ! -L "$HK"
-test "$(head -n 1 "$HK")" = HK_GATE_EXACT_7A
-test $(( $(date +%s) - $(stat -c %Y "$HK") )) -le 3600
+/bin/bash -euo pipefail -s -- "$QRP_ROOT" "$QRP_HEAD" "$HK_DIR" <<'Q122_STEP3'
+QRP_ROOT=${1:?QRP_ROOT}; QRP_HEAD=${2:?QRP_HEAD}; HK=${3:?HK_DIR}
+test "$QRP_HEAD" = "$(/usr/bin/git -C "$QRP_ROOT" rev-parse HEAD)"
+T=$QRP_ROOT/deploy/research-queue/linux
+python3 -I "$T/q137-transport.py" verify-hk7a "$HK/HK7A_READBACK.json" "$HK/HK7A_READBACK.raw"
 RELEASE=$(readlink -f /opt/kayla-ops/current)
 CONFIG=$(readlink -f /opt/kayla-ops/config/current)
 READY=$HOME/.config/kayla-alerts/RUNNER_READY
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
-python3 -I "$TOOLS/relay-alert-runtime-tools.py" runner-ready-create \
-  "$READY" "$RELEASE" "$CONFIG"
+python3 -I "$T/relay-alert-runtime-tools.py" runner-ready-create "$READY" "$RELEASE" "$CONFIG"
 test -f "$READY" && test ! -L "$READY"
 test "$(stat -c '%U:%a' "$READY")" = kayla:600
 for u in kayla-five-machine-probe kayla-alert-checks; do
@@ -175,49 +183,86 @@ echo Q122_STEP3_OK
 Q122_STEP3
 ```
 
-`Q122_TOOLS` is `$QRP_ROOT/deploy/research-queue/linux` (Linux path); Step 3
-and Rollback refuse when it is empty.
-
 ## Step 4 — two natural cycles
 
-No manual `systemctl start` of a service. After each natural run of both
-timers (checks 300 s, probe 600 s):
+No manual `systemctl start` of a service. Run the block once after the first
+natural run of both units (`CYCLE=1`, records the exit timestamps
+create-only) and once after a later natural run (`CYCLE=2`, requires strictly
+newer timestamps). A never-run oneshot has an empty `ExecMainExitTimestamp`
+and is refused, so the block cannot pass before the natural runs happen.
 
 ```sh
-/bin/bash -euo pipefail -s <<'Q122_STEP4'
+/bin/bash -euo pipefail -s -- "$RUN1" "$CYCLE" <<'Q122_STEP4'
+RUN1=${1:?RUN1}; CYCLE=${2:?CYCLE}
+REC=$HOME/.local/state/q122-step4-$RUN1
+case "$CYCLE" in 1|2) ;; *) exit 1 ;; esac
+now_line=""
 for u in kayla-alert-checks kayla-five-machine-probe; do
-  systemctl --user show "$u.service" -p Result -p ExecMainStatus -p ExecMainExitTimestamp
   test "$(systemctl --user show "$u.service" -p Result --value)" = success
+  test "$(systemctl --user show "$u.service" -p ExecMainStatus --value)" = 0
+  ts=$(systemctl --user show "$u.service" -p ExecMainExitTimestampMonotonic --value)
+  test -n "$ts" && test "$ts" -gt 0
+  now_line="$now_line $u=$ts"
 done
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(systemctl --user is-active kayla-alert-agent.service || true)" = inactive
 test ! -e "$HOME/.local/state/kayla-alerts/messages.jsonl"
-echo Q122_STEP4_CYCLE_OK
+if test "$CYCLE" = 1; then
+  ( umask 077; set -C; printf '%s\n' "$now_line" >"$REC" )
+else
+  test -f "$REC" && test ! -L "$REC"
+  for pair in $(cat "$REC"); do
+    u=${pair%%=*}; first=${pair#*=}
+    ts=$(systemctl --user show "$u.service" -p ExecMainExitTimestampMonotonic --value)
+    test "$ts" -gt "$first"
+  done
+fi
+echo "Q122_STEP4_CYCLE${CYCLE}_OK"
 Q122_STEP4
 ```
 
-Pass = two distinct `ExecMainExitTimestamp` values per unit with
-`Result=success`, the agent disabled/inactive, and no Linux `messages.jsonl`
-(no Feishu call). A missing/stale/unreadable source must stay distinct in the
-checks output, never healthy.
+Pass = `Q122_STEP4_CYCLE1_OK` then `Q122_STEP4_CYCLE2_OK` (two distinct natural
+exits per unit, each `Result=success`, `ExecMainStatus=0`), the agent
+disabled/inactive, and no Linux `messages.jsonl` (no Feishu call). A
+missing/stale/unreadable source stays distinct in the checks output, never
+healthy.
 
-## Step 5 — deterministic no-duplicate replay proof
+## Step 5 — deterministic replay verdict
 
-After the two cycles, repeat Step 2 (Mac and Linux blocks) with a new `RUN`
-so the Mac state is fresh, then run the installed V13 Engine once in
-`--dry-run` over a private copy of that shadow state plus the Linux checks
-just produced. The engine runs in a transient user unit with
-`RestrictAddressFamilies=AF_UNIX` (no egress; enforced on this host) and
-`ALERTS_STATE` pointing at the private copy, so neither the live tree nor
-Feishu is touched. `dedupe-check` refuses if any Mac-open incident is re-keyed
-(new open key with the same rule and source) or re-opened (changed
-`firstSeenAt`), or if the pass wrote any message (live, a Mac re-send, or any
-other dry-run send).
+After the two cycles, repeat Step 2 (Mac and Linux blocks) with a new `RUN`,
+then run this block at once. It copies that fresh shadow state plus the Linux
+checks just produced into a private directory and runs the installed V13
+Engine once with `--dry-run` in a transient user unit with
+`RestrictAddressFamilies=AF_UNIX` (no egress; enforced on this host),
+`ALERTS_STATE` = the private copy and `ALERTS_NOW` = the engine start time
+(so the checker uses the engine's exact clock). Neither the live tree nor
+Feishu is touched. `step5-verdict` applies the reviewed rule:
+
+- **FAIL → Rollback** (exit 1): engine exit ≠ 0; any row `mode ≠ dry-run`; a
+  re-key signature (a new open key whose `(rule, source)` matches a Mac-open
+  key this pass did not report); a Mac `firstSeenAt` change; an `ALERT`, a
+  `BATCH` line or a new held alert for a key the Mac already sent; a `RESEND`
+  of a Mac key before its cadence is due (`lastSentAt + gap − 20 s > now`, P1
+  `firstMinutes`/`thenMinutes` by `resendCount`, else `p2DedupeHours`).
+- **STALE_INPUT** (exit 4): the shadow `capturedAt` is more than 5 min older
+  than the engine start. Repeat Step 2 + Step 5 once with a new `RUN`; a
+  second STALE_INPUT is a deterministic failure → Rollback.
+- **PASS_WITH_LINUX_FINDINGS** (exit 0): Phase 1 continues. Every finding
+  (`LINUX_NEW`, `MAC_UNSENT_WOULD_SEND`, `MAC_KEY_RECOVERY`, `DUE_RESEND`,
+  `DIGEST_DUE`, `DIGEST_REPEAT`, `OTHER`) is printed and written to
+  `$P/FINDINGS.json`; each one blocks Phase 2 until it has a written
+  disposition.
+- **PASS** (exit 0): no findings.
+
+New held entries are classified exactly like the message they defer, so the
+verdict does not depend on quiet hours.
 
 ```sh
-/bin/bash -euo pipefail -s -- "$QRP_ROOT" "$RUN" <<'Q122_STEP5'
-QRP_ROOT=${1:?QRP_ROOT}; RUN=${2:?RUN}
+/bin/bash -euo pipefail -s -- "$QRP_ROOT" "$QRP_HEAD" "$RUN" <<'Q122_STEP5'
+QRP_ROOT=${1:?QRP_ROOT}; QRP_HEAD=${2:?QRP_HEAD}; RUN=${3:?RUN}
+test "$QRP_HEAD" = "$(/usr/bin/git -C "$QRP_ROOT" rev-parse HEAD)"
 T=$QRP_ROOT/deploy/research-queue/linux
+SNAP=$HOME/.local/state/q137-inbox/bundle-$RUN/PHASE1_SHADOW_SNAPSHOT.json
 SHADOW=$HOME/.local/state/kayla-alerts-q122-shadow-$RUN
 A=$(readlink -f /opt/kayla-ops/current)/alerts
 RULES=$(readlink -f /opt/kayla-ops/config/current)/rules.json
@@ -226,26 +271,39 @@ test ! -e "$P"
 install -d -m 0700 "$P"
 install -m 0600 "$SHADOW/agent-state.json" "$P/agent-state.json"
 cp -R "$HOME/.local/state/kayla-alerts/checks" "$P/checks"
+NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+set +e
 systemd-run --user --quiet --wait --pipe --collect -p RestrictAddressFamilies=AF_UNIX \
-  -E ALERTS_HOME="$A" -E ALERTS_RULES_FILE="$RULES" -E ALERTS_STATE="$P" \
+  -E ALERTS_HOME="$A" -E ALERTS_RULES_FILE="$RULES" -E ALERTS_STATE="$P" -E ALERTS_NOW="$NOW" \
   /usr/bin/python3 -I "$A/agent.py" run --dry-run </dev/null
-python3 -I "$T/q137-transport.py" dedupe-check "$SHADOW/agent-state.json" "$P"
+ENGINE_RC=$?
+python3 -I "$T/q137-transport.py" step5-verdict "$SNAP" "$P" \
+  --engine-rc "$ENGINE_RC" --now "$NOW" --rules "$RULES"
+VERDICT_RC=$?
+set -e
+case "$VERDICT_RC" in
+  0) ;;
+  4) echo Q122_STEP5_STALE_INPUT_REPEAT_ONCE >&2; exit 4 ;;
+  *) echo Q122_STEP5_FAIL_ROLLBACK >&2; exit 1 ;;
+esac
 du -sb "$HOME/.local/state/kayla-alerts"
 echo Q122_STEP5_OK
 Q122_STEP5
 ```
 
-Any refusal is a Phase-1 failure: go to Rollback and keep `$P` as evidence.
+Keep `$P` (state, messages, `FINDINGS.json`) as evidence in every outcome.
 
 ## Rollback (any failure, ambiguous sender count or new deterministic failure)
 
 `RUNNER_READY` is retired only after every Linux alert unit is proven
 inactive within a bounded wait; otherwise the block stops with READY
-untouched and escalates.
+untouched and escalates. The tools path is pinned to the reviewed head.
 
 ```sh
-/bin/bash -euo pipefail -s -- "$Q122_TOOLS" <<'Q122_ROLLBACK'
-TOOLS=${1:?Q122_TOOLS}
+/bin/bash -euo pipefail -s -- "$QRP_ROOT" "$QRP_HEAD" <<'Q122_ROLLBACK'
+QRP_ROOT=${1:?QRP_ROOT}; QRP_HEAD=${2:?QRP_HEAD}
+test "$QRP_HEAD" = "$(/usr/bin/git -C "$QRP_ROOT" rev-parse HEAD)"
+T=$QRP_ROOT/deploy/research-queue/linux
 systemctl --user disable --now kayla-alert-checks.timer kayla-five-machine-probe.timer
 systemctl --user stop kayla-alert-checks.service kayla-five-machine-probe.service
 inactive() {
@@ -263,7 +321,7 @@ done
 test "$ok" = yes || { echo Q122_LINUX_INACTIVITY_UNPROVEN_READY_KEPT >&2; exit 1; }
 READY=$HOME/.config/kayla-alerts/RUNNER_READY
 if test -e "$READY"; then
-  python3 -I "$TOOLS/relay-alert-runtime-tools.py" marker-retire "$READY" "$(printf '%x' "$(date -u +%s)")"
+  python3 -I "$T/relay-alert-runtime-tools.py" marker-retire "$READY" "$(printf '%x' "$(date -u +%s)")"
 fi
 test ! -e "$READY"
 echo Q122_ROLLBACK_OK
@@ -271,5 +329,16 @@ Q122_ROLLBACK
 ```
 
 `marker-retire` keeps a hard-link archive; nothing is deleted. Shadow states,
-dedupe copies, inbox entries, receipts and logs are preserved as evidence. The
-Mac sender is never touched in Phase 1.
+replay copies, inbox entries, receipts, findings and logs are preserved as
+evidence. The Mac sender is never touched in Phase 1.
+
+## Phase-2 prerequisites recorded here (not fixed by this runbook)
+
+- `tun-probe`: `rules.json` `sources.tun-probe.path = ../tun-probe-status.json`
+  resolves under the V13 release on Linux, where the file does not exist, so
+  `mac/check-stale/tun-probe` opens (P2, not dry-run). Needs a disposition
+  (Linux source path, retired, or dryRun) before Phase 2.
+- `hk-mysql-backup`: `../hk-mysql-backup-status.json` is missing on Linux;
+  the source goes `ok:false`/frozen with no stale incident, so the Mac-open
+  `mac/cron/hk-mysql-backup` would neither resend nor close. Needs a
+  disposition before Phase 2.

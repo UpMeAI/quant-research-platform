@@ -7,6 +7,7 @@ ssh are fakes and every path is under a private temporary directory.
 """
 import fcntl
 import hashlib
+import re
 import importlib.util
 import json
 import os
@@ -393,51 +394,146 @@ def write_private(path, doc):
     path.chmod(0o600)
 
 
-class DedupeCheckTest(unittest.TestCase):
-    """P1-2: replaying Mac state through the engine must not re-key or re-send."""
+RULES = {"agent": {"p1Resend": {"firstMinutes": 30, "firstCount": 3, "thenMinutes": 120},
+                   "p2DedupeHours": 6}}
+NOW = datetime(2026, 11, 30, 4, 0, tzinfo=timezone.utc)
+
+
+def sent(row, at, resends=0):
+    return dict(row, sentAt=iso(at), lastSentAt=iso(at), resendCount=resends)
+
+
+class Step5VerdictTest(unittest.TestCase):
+    """R2-P1-1/P1-2: the Step-5 rule of review answer (a)."""
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.td.name)
-        self.transport = load("q137_transport_dedupe", "q137-transport.py")
-        self.before = self.root / "before.json"
-        write_private(self.before, agent_state(2))
+        self.transport = load("q137_transport_step5", "q137-transport.py")
+        self.rules = self.root / "rules.json"
+        self.rules.write_text(json.dumps(RULES))
         self.run_dir = self.root / "run"
         self.run_dir.mkdir(mode=0o700)
+        self.before = agent_state(2)
+        for key in self.before["incidents"]:
+            self.before["incidents"][key] = sent(self.before["incidents"][key], NOW - timedelta(hours=1))
 
     def tearDown(self):
         self.td.cleanup()
 
-    def check(self, after, rows=()):
-        write_private(self.run_dir / "agent-state.json", after)
-        if rows:
-            (self.run_dir / "messages.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-        return self.transport.dedupe_check(str(self.before), str(self.run_dir))
+    def verdict(self, after, rows=(), captured=None, rc=0, now=NOW):
+        snap = self.root / "snap.json"
+        if snap.exists():
+            snap.unlink()
+        write_private(snap, {"schema": "Q137_PHASE1_SHADOW_SNAPSHOT_V1",
+                             "capturedAt": iso(captured or NOW - timedelta(minutes=1)),
+                             "macSenderAbsent": False, "transportReceiptSha256": "e" * 64,
+                             "agentState": self.before})
+        state = self.run_dir / "agent-state.json"
+        if state.exists():
+            state.unlink()
+        write_private(state, after)
+        (self.run_dir / "messages.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return self.transport.step5_verdict(str(snap), str(self.run_dir), rc, iso(now), str(self.rules))
 
-    def test_identical_state_and_no_messages_passes(self):
-        self.assertEqual(self.check(agent_state(2)), "NO_DUPLICATE macOpen=2 afterOpen=2 messages=0")
+    def after(self):
+        return json.loads(json.dumps(self.before))
 
-    def test_rekeyed_mac_incident_refused(self):
-        after = agent_state(2)
-        row = dict(after["incidents"]["mac/test/0"], key="mac/test/0-linux")
-        after["incidents"]["mac/test/0-linux"] = row
-        with self.assertRaisesRegex(ValueError, "DUPLICATE_INCIDENT_REKEYED:mac/test/0-linux"):
-            self.check(after)
+    def row(self, kind, keys, mode="dry-run"):
+        return {"mode": mode, "kind": kind, "keys": keys}
 
-    def test_reopened_mac_incident_refused(self):
-        after = agent_state(2)
-        after["incidents"]["mac/test/1"]["firstSeenAt"] = "later"
-        with self.assertRaisesRegex(ValueError, "MAC_INCIDENT_REOPENED:mac/test/1"):
-            self.check(after)
+    def new_incident(self, after, key, like="mac/test/0"):
+        after["incidents"][key] = dict(self.before["incidents"][like], key=key, sentAt=None,
+                                       lastSentAt=None, firstSeenAt="new")
 
-    def test_any_would_send_message_refused(self):
-        dry = {"mode": "dry-run", "kind": "ALERT", "keys": ["mac/test/0"]}
-        with self.assertRaisesRegex(ValueError, "MAC_INCIDENT_WOULD_RESEND"):
-            self.check(agent_state(2), [dry])
-        with self.assertRaisesRegex(ValueError, "DRY_RUN_WOULD_SEND"):
-            self.check(agent_state(2), [dict(dry, keys=["linux/new"])])
+    def test_identical_pass(self):
+        self.assertEqual(self.verdict(self.after()), [])
+
+    def test_new_sibling_with_still_reported_mac_keys_is_a_finding_not_rekey(self):
+        after = self.after()
+        self.new_incident(after, "mac/test/new")
+        findings = self.verdict(after, [self.row("ALERT", ["mac/test/new"])])
+        self.assertEqual(findings, [("LINUX_NEW", "ALERT", "mac/test/new")])
+
+    def test_rekey_signature_unreported_sibling_plus_new_key(self):
+        after = self.after()
+        after["incidents"]["mac/test/0"]["absentRuns"] = 1
+        self.new_incident(after, "mac/test/0-linux")
+        with self.assertRaisesRegex(ValueError, "STEP5_FAIL:DUPLICATE_INCIDENT_REKEYED:mac/test/0-linux"):
+            self.verdict(after)
+        removed = self.after()
+        del removed["incidents"]["mac/test/1"]
+        self.new_incident(removed, "mac/test/1-linux")
+        with self.assertRaisesRegex(ValueError, "DUPLICATE_INCIDENT_REKEYED:mac/test/1-linux"):
+            self.verdict(removed)
+        recovered = self.after()
+        del recovered["incidents"]["mac/test/1"]
+        recovered["history"].append(dict(self.before["incidents"]["mac/test/1"], closeReason="RECOVERED"))
+        self.new_incident(recovered, "mac/test/1-linux")
+        self.assertEqual(self.verdict(recovered), [])
+
+    def test_fail_conditions(self):
+        with self.assertRaisesRegex(ValueError, "ENGINE_EXIT_NONZERO"):
+            self.verdict(self.after(), rc=1)
         with self.assertRaisesRegex(ValueError, "LIVE_SEND_IN_DRY_RUN"):
-            self.check(agent_state(2), [dict(dry, mode="live")])
+            self.verdict(self.after(), [self.row("DIGEST", [], mode="live")])
+        reopened = self.after()
+        reopened["incidents"]["mac/test/1"]["firstSeenAt"] = "later"
+        with self.assertRaisesRegex(ValueError, "MAC_INCIDENT_REOPENED:mac/test/1"):
+            self.verdict(reopened)
+        with self.assertRaisesRegex(ValueError, "MAC_SENT_REALERT:mac/test/0"):
+            self.verdict(self.after(), [self.row("ALERT", ["mac/test/0"])])
+        with self.assertRaisesRegex(ValueError, "MAC_SENT_REALERT:mac/test/1"):
+            self.verdict(self.after(), [self.row("BATCH", ["mac/test/1"])])
+        held = self.after()
+        held["held"]["mac/test/0"] = {"key": "mac/test/0", "kind": "alert"}
+        with self.assertRaisesRegex(ValueError, "MAC_SENT_REALERT:mac/test/0"):
+            self.verdict(held)
+
+    def test_resend_cadence(self):
+        # P1 sent 1 h ago, resendCount 0 -> 30 min gap is due: finding.
+        self.assertEqual(self.verdict(self.after(), [self.row("RESEND", ["mac/test/0"])]),
+                         [("DUE_RESEND", "RESEND", "mac/test/0")])
+        self.before["incidents"]["mac/test/0"] = sent(self.before["incidents"]["mac/test/0"],
+                                                      NOW - timedelta(minutes=10))
+        with self.assertRaisesRegex(ValueError, "RESEND_BEFORE_DUE:mac/test/0"):
+            self.verdict(self.after(), [self.row("RESEND", ["mac/test/0"])])
+
+    def test_stale_input_is_distinct(self):
+        with self.assertRaises(self.transport.Step5Stale):
+            self.verdict(self.after(), captured=NOW - timedelta(minutes=6))
+
+    def test_findings_and_quiet_hours_equivalence(self):
+        day = self.after()
+        self.new_incident(day, "linux/x")
+        night = json.loads(json.dumps(day))
+        night["held"]["linux/x"] = {"key": "linux/x", "kind": "alert"}
+        self.assertEqual(self.verdict(day, [self.row("ALERT", ["linux/x"])]),
+                         self.verdict(night))
+        self.assertEqual(self.verdict(self.after(), [self.row("RECOVERY", ["mac/test/0"])]),
+                         [("MAC_KEY_RECOVERY", "RECOVERY", "mac/test/0")])
+        held = self.after()
+        held["held"]["mac/test/0"] = {"key": "mac/test/0", "kind": "recovery"}
+        self.assertEqual(self.verdict(held), [("MAC_KEY_RECOVERY", "RECOVERY", "mac/test/0")])
+        self.before["lastDigestDate"] = "2026-11-29"
+        self.assertEqual(self.verdict(self.after(), [self.row("DIGEST", [])]),
+                         [("DIGEST_DUE", "DIGEST", "")])
+
+    def test_cli_exit_codes_and_findings_file(self):
+        after = self.after()
+        self.new_incident(after, "linux/x")
+        self.verdict(after, [self.row("ALERT", ["linux/x"])])
+        snap = self.root / "snap.json"
+        cmd = [sys.executable, "-I", str(ROOT / "q137-transport.py"), "step5-verdict", str(snap),
+               str(self.run_dir), "--engine-rc", "0", "--now", iso(NOW), "--rules", str(self.rules)]
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("FINDING LINUX_NEW ALERT linux/x", result.stdout)
+        self.assertIn("PASS_WITH_LINUX_FINDINGS:1", result.stdout)
+        doc = json.loads((self.run_dir / "FINDINGS.json").read_text())
+        self.assertEqual(doc["findings"], [{"class": "LINUX_NEW", "kind": "ALERT", "key": "linux/x"}])
+        late = [c if c != iso(NOW) else iso(NOW + timedelta(minutes=10)) for c in cmd]
+        self.assertEqual(subprocess.run(late, capture_output=True).returncode, 4)
 
 
 V13_AGENT = pathlib.Path("/opt/kayla-ops/current/alerts/agent.py")
@@ -446,9 +542,10 @@ V13_RULES = pathlib.Path("/opt/kayla-ops/config/current/rules.json")
 
 @unittest.skipUnless(IS_LINUX and V13_AGENT.is_file() and os.path.exists("/usr/bin/systemd-run"),
                      "installed V13 engine and user systemd required")
-class RealEngineDedupeTest(unittest.TestCase):
-    """Runs the installed V13 Engine in --dry-run inside a transient user unit
-    with RestrictAddressFamilies=AF_UNIX (no egress), on private temp state."""
+class RealEngineStep5Test(unittest.TestCase):
+    """Installed V13 Engine, --dry-run, transient user unit with
+    RestrictAddressFamilies=AF_UNIX (no egress), private temp state, fixed
+    ALERTS_NOW for a deterministic day/night verdict."""
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
@@ -458,48 +555,134 @@ class RealEngineDedupeTest(unittest.TestCase):
     def tearDown(self):
         self.td.cleanup()
 
-    def engine(self, state_dir):
+    def engine(self, state_dir, now):
         env = ["-E", "ALERTS_HOME=%s" % V13_AGENT.parent, "-E", "ALERTS_RULES_FILE=%s" % V13_RULES,
-               "-E", "ALERTS_STATE=%s" % state_dir]
+               "-E", "ALERTS_STATE=%s" % state_dir, "-E", "ALERTS_NOW=%s" % iso(now)]
         result = subprocess.run(
             ["/usr/bin/systemd-run", "--user", "--quiet", "--wait", "--pipe", "--collect",
              "-p", "RestrictAddressFamilies=AF_UNIX", *env,
              "/usr/bin/python3", "-I", str(V13_AGENT), "run", "--dry-run"],
             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.returncode
 
-    def fresh(self, name, state):
-        path = self.root / name
-        path.mkdir(mode=0o700)
-        write_private(path / "agent-state.json", state)
-        return path
+    def replay(self, state, now, name):
+        snap = self.root / (name + "-snap.json")
+        write_private(snap, {"schema": "Q137_PHASE1_SHADOW_SNAPSHOT_V1",
+                             "capturedAt": iso(now - timedelta(minutes=1)), "macSenderAbsent": False,
+                             "transportReceiptSha256": "e" * 64, "agentState": state})
+        run = self.root / name
+        run.mkdir(mode=0o700)
+        write_private(run / "agent-state.json", state)
+        rc = self.engine(run, now)
+        return self.transport.step5_verdict(str(snap), str(run), rc, iso(now), str(V13_RULES.resolve()))
 
-    def test_engine_replay_of_reconciled_state_has_no_duplicate(self):
-        seed = self.root / "seed"
+    def seed(self, now, name):
+        seed = self.root / name
         seed.mkdir(mode=0o700)
-        self.engine(seed)  # first run opens incidents (stale sources) and dry-sends
+        self.assertEqual(self.engine(seed, now), 0)
         state = json.loads((seed / "agent-state.json").read_text())
         self.assertTrue(any(i["status"] == "open" for i in state["incidents"].values()))
-        before = self.root / "before.json"
-        write_private(before, state)
-        replay = self.fresh("replay", state)
-        self.engine(replay)
-        self.assertTrue(self.transport.dedupe_check(str(before), str(replay)).startswith("NO_DUPLICATE"))
+        return state
 
-    def test_engine_detects_rekeyed_incident(self):
-        seed = self.root / "seed"
-        seed.mkdir(mode=0o700)
-        self.engine(seed)
-        state = json.loads((seed / "agent-state.json").read_text())
+    def test_replay_verdict_is_pass_by_day_and_by_night(self):
+        verdicts = []
+        for name, at in (("day", datetime(2026, 11, 30, 4, 0, tzinfo=timezone.utc)),
+                         ("night", datetime(2026, 11, 30, 16, 30, tzinfo=timezone.utc))):
+            state = self.seed(at, name + "-seed")
+            verdicts.append(self.replay(state, at + timedelta(minutes=5), name))
+        self.assertEqual(verdicts, [[], []])
+
+    def test_engine_rekey_is_refused_with_rekey_code_only(self):
+        at = datetime(2026, 11, 30, 4, 0, tzinfo=timezone.utc)
+        state = self.seed(at, "seed")
         key = sorted(k for k, i in state["incidents"].items() if i["status"] == "open")[0]
-        aliased = dict(state["incidents"].pop(key), key=key + "-mac-alias")
-        state["incidents"][key + "-mac-alias"] = aliased
-        before = self.root / "before.json"
-        write_private(before, state)
-        replay = self.fresh("replay", state)
-        self.engine(replay)
-        with self.assertRaisesRegex(ValueError, "DUPLICATE_INCIDENT_REKEYED|DRY_RUN_WOULD_SEND"):
-            self.transport.dedupe_check(str(before), str(replay))
+        state["incidents"][key + "-mac-alias"] = dict(state["incidents"].pop(key), key=key + "-mac-alias")
+        with self.assertRaisesRegex(ValueError, "^STEP5_FAIL:DUPLICATE_INCIDENT_REKEYED:" + re.escape(key) + "$"):
+            self.replay(state, at + timedelta(minutes=5), "rekey")
+
+
+HK_RAW_OK = (
+    "2026-11-30T03:59:00Z\n"
+    "/opt/linux-gate/allowlist.phase1-rut1-ts-alert.v1.137-7a.json 444 root:root\n"
+    "fbc7ba4b9f3277972f018c1d7ff133cd1284a0d07ffbf35d8441e93d55a7d0d5  "
+    "/opt/linux-gate/allowlist.phase1-rut1-ts-alert.v1.137-7a.json\n"
+    '{"version":"phase1-rut1-ts-alert-v1.137-7a","mode":"enforce","routes":['
+    '{"id":"R-17A-FACT-PACK-WRITE","enabled":false,"sha256":"1"},'
+    '{"id":"R-17B-QUEUE-OUTBOX-READ","enabled":false,"sha256":"2"},'
+    '{"id":"R-17-TS-SHADOW-S-STATUS","enabled":true,'
+    '"sha256":"22cac311bb4a51f21ca36a0b46e7f649a8d494376a096a28800e2c3fd052c3bc"}]}\n')
+
+
+class HK7AReadbackTest(unittest.TestCase):
+    """R2-P2-2: Q122_HK7A_READBACK_V1 producer and exact Step-3 gate."""
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.td.name)
+        self.transport = load("q137_transport_hk7a", "q137-transport.py")
+        self.now = datetime(2026, 11, 30, 4, 0, tzinfo=timezone.utc)
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def build(self, raw, name="r"):
+        raw_path = self.root / (name + ".raw")
+        raw_path.write_text(raw); raw_path.chmod(0o600)
+        out = self.root / (name + ".json")
+        self.transport.hk7a_build(str(raw_path), str(out))
+        return out, raw_path
+
+    def test_exact_7a_passes_and_freshness_comes_from_content(self):
+        out, raw = self.build(HK_RAW_OK)
+        self.assertEqual(self.transport.verify_hk7a(str(out), str(raw), self.now), "Q122_HK_EXACT_7A")
+        with self.assertRaisesRegex(ValueError, "Q122_HK_NOT_EXACT_7A:observedAt"):
+            self.transport.verify_hk7a(str(out), str(raw), self.now + timedelta(hours=2))
+        with self.assertRaisesRegex(ValueError, "Q122_HK_NOT_EXACT_7A:observedAt"):
+            self.transport.verify_hk7a(str(out), str(raw), self.now - timedelta(minutes=5))
+
+    def test_any_field_drift_refused(self):
+        for name, bad in (("sha", HK_RAW_OK.replace("fbc7ba4b", "00000000")),
+                          ("r17a", HK_RAW_OK.replace('WRITE","enabled":false', 'WRITE","enabled":true')),
+                          ("mode", HK_RAW_OK.replace('"enforce"', '"audit"')),
+                          ("verb", HK_RAW_OK.replace("22cac311", "22cac312"))):
+            out, raw = self.build(bad, name)
+            with self.assertRaisesRegex(ValueError, "Q122_HK_NOT_EXACT_7A"):
+                self.transport.verify_hk7a(str(out), str(raw), self.now)
+
+    def test_tampered_document_or_raw_refused(self):
+        out, raw = self.build(HK_RAW_OK)
+        doc = json.loads(out.read_text())
+        doc["observedAt"] = "2026-11-30T03:59:30Z"
+        out.unlink(); write_private(out, doc)
+        with self.assertRaisesRegex(ValueError, "Q122_HK_NOT_EXACT_7A:RAW_MISMATCH"):
+            self.transport.verify_hk7a(str(out), str(raw), self.now)
+        out2, raw2 = self.build(HK_RAW_OK, "r2")
+        raw2.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "SOURCE_OWNER_MODE_INVALID"):
+            self.transport.verify_hk7a(str(out2), str(raw2), self.now)
+
+    def test_producer_runs_one_read_only_command(self):
+        (self.root / "fx").mkdir()
+        fx = Fixture(self.root / "fx")
+        hk = fx.bin / "hk-ssh"
+        log = self.root / "hk-cmd.log"
+        hk.write_text('#!/bin/sh\nfor a; do last=$a; done\nprintf %%s "$last" > %s\ncat %s\n'
+                      % (log, self.root / "canned.raw"))
+        hk.chmod(0o755)
+        (self.root / "canned.raw").write_text(HK_RAW_OK)
+        env = dict(fx.env(), Q137_SSH=str(hk))
+        out = self.root / "hk-out"
+        result = subprocess.run([BASH, str(ROOT.parent / "mac" / "q122-hk7a-readback.sh"), str(out)],
+                                env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.read_text(), self.transport.HK7A_COMMAND)
+        doc = json.loads((out / "HK7A_READBACK.json").read_text())
+        self.assertEqual(doc["observedAt"], "2026-11-30T03:59:00Z")
+        self.assertEqual(os.stat(out / "HK7A_READBACK.json").st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(out / "HK7A_READBACK.raw").st_mode & 0o777, 0o600)
+        again = subprocess.run([BASH, str(ROOT.parent / "mac" / "q122-hk7a-readback.sh"), str(out)],
+                               env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertIn("Q122_HK7A_REFUSED:OUT_EXISTS", again.stderr)
 
 
 if __name__ == "__main__":
