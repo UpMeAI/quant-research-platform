@@ -36,6 +36,8 @@ const adapter = require('../data-adapter');
 const OPTIONS = Object.freeze({
   generate: ['out', 'lane', 'lane-adapter', 'tail', 'seed', 'cap', 'holdout-ref', 'holdout-sha256', 'resume', 'generator', 'opened-at', 'min-names-per-day', 'llm-poll-ms', 'llm-wait-seconds'],
   'llm-init': ['out'],
+  'selection-v2-replay': ['out', 'round', 'lane', 'lane-adapter', 'tail'],
+  'tradability-audit': ['out', 'round', 'lane', 'lane-adapter', 'tail', 'formulas-json'],
   score: ['out', 'round', 'lane', 'lane-adapter', 'tail', 'prior-live', 'holdout', 'scored-at', 'closed-at', 'min-names-per-day', 'factor-series', 'field-exclusions', 'field-exclusions-sha256', 'require-arrival-chain'],
   mechanisms: ['out', 'round', 'register'],
   'mechanism-requests': ['out', 'week'],
@@ -70,6 +72,19 @@ const required = (o, keys) => { for (const k of keys) if (!o[k]) throw new runne
 function main(argv) {
   const { cmd, o } = parseArgs(argv);
   const registeredBy = process.env.QRP_PRODUCT_MILESTONE_AUTHORITY;
+  if (cmd === 'selection-v2-replay' || cmd === 'tradability-audit') {
+    // F2（LOOP_1130）：只读、只报告。验证折面板只读；轮的清单、选择记录、台账一字不写；报告写进 <out>/reports/，stdout 一行 JSON。
+    required(o, ['out', 'round', 'lane', 'tail']);
+    const { outDir } = runner.start({ outDir: o.out });
+    const sources = sourcesOf(o);
+    const report = cmd === 'selection-v2-replay' ? runner.replaySelectionV2({ roundId: o.round, sources })
+      : runner.tradabilityAuditFamily({ roundId: o.round, sources, formulas: o['formulas-json'] ? JSON.parse(o['formulas-json']) : null });
+    const fs = require('fs'); const path = require('path');
+    const dir = path.join(outDir, 'reports'); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${cmd}.${o.round.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+    fs.writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+    return { command: cmd, round_id: o.round, report: file, ...(report.counts ? { counts: report.counts } : { candidates: report.candidates.length }) };
+  }
   if (cmd === 'llm-init') {
     required(o, ['out']);
     const { outDir } = runner.start({ outDir: o.out });

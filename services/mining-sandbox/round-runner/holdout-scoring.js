@@ -101,7 +101,7 @@ function longOnly(values, panel, H, days) {
     const gross = keep.length ? mean(keep.map(ret).filter(isNum)) : 0;
     const b = mean(bench.map(ret).filter(isNum));
     if (!isNum(gross) || !isNum(b)) { held = keep; continue; }
-    periods.push({ t, net: gross - cost, bench: b, held: keep.length });
+    periods.push({ t, net: gross - cost, bench: b, held: keep.length, gross, cost }); // gross / cost：只加字段，net 不变（MINING_VALIDATION_SELECTION_V2 的多空差用）
     for (let s = t; s < t + H; s += 1) {
       const step = (js) => mean(js.filter((j) => ex[s][j] > 0 && ex[s + 1][j] > 0).map((j) => ex[s + 1][j] / ex[s][j] - 1));
       const p = keep.length ? step(keep) : 0; const q = step(bench);

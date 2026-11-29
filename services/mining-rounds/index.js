@@ -102,9 +102,11 @@ function checkSelectionRule(rule) {
   need(rule !== undefined && rule !== null, 'MINE_ROUND_SELECTION_RULE_REQUIRED');
   const okFolds = isObj(rule) && Array.isArray(rule.folds) && rule.folds.length > 0 && rule.folds.every((f, k) => isObj(f) && f.fold === k + 1 && DATE.test(f.from || '') && DATE.test(f.to || '')
     && f.from <= f.to && (k === 0 || rule.folds[k - 1].to < f.from));
-  need(isObj(rule) && rule.schema === 'VALIDATION_SELECTION_V1' && okFolds && typeof rule.mean_ic_gt === 'number' && Number.isFinite(rule.mean_ic_gt)
+  const v2 = isObj(rule) && rule.schema === 'MINING_VALIDATION_SELECTION_V2'; // F2（LOOP_1130）：V2 = V1 的字段 + net_of_cost / dedup / cap
+  need(isObj(rule) && (rule.schema === 'VALIDATION_SELECTION_V1' || v2) && okFolds && typeof rule.mean_ic_gt === 'number' && Number.isFinite(rule.mean_ic_gt)
     && typeof rule.mining_score_gt === 'number' && Number.isFinite(rule.mining_score_gt) && Number.isInteger(rule.positive_folds_min)
-    && rule.positive_folds_min >= 1 && rule.positive_folds_min <= rule.folds.length, 'MINE_ROUND_SELECTION_RULE_INVALID', JSON.stringify(rule).slice(0, 200));
+    && rule.positive_folds_min >= 1 && rule.positive_folds_min <= rule.folds.length
+    && (!v2 || require('../mining-sandbox/round-runner/selection-v2').extraFieldsValid(rule)), 'MINE_ROUND_SELECTION_RULE_INVALID', JSON.stringify(rule).slice(0, 200));
   return JSON.parse(JSON.stringify(rule));
 }
 const monthCst = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 7);
@@ -307,7 +309,7 @@ function recordSelection(roundId, sel = {}, { recordedAt = null } = {}) {
     && t.rule_config && t.rule_config.attempt === undefined && t.metrics && typeof t.metrics.mining_segment_score === 'number').map((t) => t.mining.candidate_id));
   for (const id of sel.selected) need(scored.has(id), 'MINE_ROUND_SELECTION_CANDIDATE_INVALID', `${roundId}:${id}`);
   const body = { schema: SELECTION_SCHEMA, round_id: roundId, market: r.market, manifest_sha256: manifestSha(r), selection_sha256: sel.selection_sha256,
-    selected: [...sel.selected], evaluated: sel.evaluated, rule: sel.rule || null, recorded_at: recordedAt || now() };
+    selected: [...sel.selected], evaluated: sel.evaluated, rule: sel.rule || null, ...(sel.rule_sha256 ? { rule_sha256: sel.rule_sha256, not_selected: sel.not_selected || {} } : {}), recorded_at: recordedAt || now() };
   const rec = { ...body, record_hash: trials.recordHash(body) };
   const v = validateRecord(rec, SELECTION_SCHEMA);
   need(v.ok, 'MINE_ROUND_SCHEMA_INVALID', v.problems.join(','));
