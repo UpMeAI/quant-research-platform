@@ -15,6 +15,13 @@
                                1 FAIL, 4 STALE_INPUT); writes RUN_DIR/FINDINGS.json
   hk7a-build RAW OUT / verify-hk7a READBACK RAW
                                Q122_HK7A_READBACK_V1 producer helper / Step-3 gate
+  receive-status [MIRROR]      (stdin: Q137_MAC_STATUS_PUSH_V1 envelope) verify
+                               and atomically install the Mac-only alert inputs
+                               (tun-probe, hk-mysql-backup, newest cycle-readings
+                               projection) into the Linux mirror; never older
+  status-fresh [--tun P --hk P --projection-dir D]
+                               Phase-2 gate: all three inputs read fresh through
+                               the exact paths the Linux alert rules resolve
 
 A PHASE2_FINAL bundle yields FINAL_STATE_SNAPSHOT.json in the exact
 Q137_FINAL_STATE_SNAPSHOT_V1 schema consumed by relay-alert-runtime-tools.py
@@ -31,7 +38,10 @@ import hashlib
 import importlib.util
 import json
 import os
+import base64
+import binascii
 import pathlib
+import re
 import secrets
 import stat
 import sys
@@ -570,6 +580,188 @@ def verify_hk7a(path, raw_path, now=None):
     return "Q122_HK_EXACT_7A"
 
 
+# ---- Mac-only alert inputs (Phase-2 prerequisite, findings 6 and 7) ----
+STATUS_SCHEMA = "Q137_MAC_STATUS_PUSH_V1"
+STATUS_SMALL = {"tun-probe-status.json": "tun-probe", "hk-mysql-backup-status.json": "hk-mysql-backup"}
+MAX_SMALL = 64 * 1024
+MAX_PROJECTION = 8 * 1024 * 1024
+PROJECTION_NAME = re.compile(r"^CYCLE_READINGS_PROJECTION_[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$")
+PROJECTION_SUBDIR = "cycle-readings"
+DEFAULT_MIRROR = os.path.expanduser("~/.local/state/q137-mac-status")
+# The paths the installed V13 rules resolve (rules.json sources.tun-probe.path,
+# sources.hk-mysql-backup.path relative to the release, checks.cycleReadingsFreshness.rawProjectionDir).
+RULE_TUN = "/opt/kayla-ops/current/tun-probe-status.json"
+RULE_HK = "/opt/kayla-ops/current/hk-mysql-backup-status.json"
+RULE_PROJECTION_DIR = "/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6"
+TUN_MAX_MINUTES = 20      # rules.json sources.tun-probe.staleMinutes
+HK_MAX_HOURS = 27         # rules.json sources.hk-mysql-backup.maxAgeHours
+PROJECTION_MAX_HOURS = 48
+
+
+def _status_stamp(name, doc, now):
+    """Return the producer timestamp of one status document (validated)."""
+    if not isinstance(doc, dict):
+        raise ValueError("STATUS_DOC_INVALID:" + name)
+    if name == "tun-probe-status.json":
+        field = "at"
+        if not isinstance(doc.get("state"), str):
+            raise ValueError("STATUS_DOC_INVALID:" + name)
+    elif name == "hk-mysql-backup-status.json":
+        field = "at"
+        if not isinstance(doc.get("status"), str) or not isinstance(doc.get("day"), str):
+            raise ValueError("STATUS_DOC_INVALID:" + name)
+    else:
+        field = "generatedAt"
+        if doc.get("schemaVersion") != "CYCLE_READINGS_PROJECTION_V1" or not isinstance(doc.get("inputs"), list):
+            raise ValueError("STATUS_DOC_INVALID:" + name)
+    stamp = _parse_utc(doc.get(field), "STATUS_TIME_INVALID:" + name)
+    if stamp > now + MAX_SKEW:
+        raise ValueError("STATUS_TIME_INVALID:" + name)
+    return stamp
+
+
+def receive_status(raw, mirror=None, now=None):
+    """Verify one Q137_MAC_STATUS_PUSH_V1 envelope, then install every file
+    atomically (temp + rename).  Nothing is installed when any member is invalid;
+    a document older than the one already mirrored is refused; identical bytes
+    are a no-op."""
+    now = now or datetime.now(timezone.utc)
+    mirror = mirror or DEFAULT_MIRROR
+    env = _json(raw, "STATUS_ENVELOPE")
+    if (not isinstance(env, dict) or set(env) != {"schema", "pushedAt", "files"} or
+            env["schema"] != STATUS_SCHEMA or not isinstance(env["files"], dict) or not env["files"]):
+        raise ValueError("STATUS_ENVELOPE_INVALID")
+    _time(env["pushedAt"], "STATUS_ENVELOPE", now)
+    staged = []
+    for name in sorted(env["files"]):
+        item = env["files"][name]
+        small = name in STATUS_SMALL
+        if not (small or PROJECTION_NAME.match(name)):
+            raise ValueError("STATUS_NAME_REFUSED:" + name)
+        if not isinstance(item, dict) or set(item) != {"sha256", "b64"} or not _is_hex64(item["sha256"]):
+            raise ValueError("STATUS_MEMBER_INVALID:" + name)
+        try:
+            body = base64.b64decode(item["b64"], validate=True)
+        except (binascii.Error, TypeError, ValueError):
+            raise ValueError("STATUS_MEMBER_INVALID:" + name) from None
+        if len(body) > (MAX_SMALL if small else MAX_PROJECTION) or not body:
+            raise ValueError("STATUS_MEMBER_SIZE:" + name)
+        if hashlib.sha256(body).hexdigest() != item["sha256"]:
+            raise ValueError("STATUS_SHA_MISMATCH:" + name)
+        stamp = _status_stamp(name, _json(body, "STATUS_MEMBER"), now)
+        staged.append((name, body, stamp))
+    root = pathlib.Path(mirror)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        root_fd = os.open(root, flags)
+    except OSError:
+        raise ValueError("STATUS_MIRROR_INVALID") from None
+    results = []
+    try:
+        row = os.fstat(root_fd)
+        if row.st_uid != os.geteuid() or stat.S_IMODE(row.st_mode) & 0o022:
+            raise ValueError("STATUS_MIRROR_OWNER_MODE_INVALID")
+        plan = []
+        for name, body, stamp in staged:
+            sub = root_fd
+            if name not in STATUS_SMALL:
+                try:
+                    os.mkdir(PROJECTION_SUBDIR, 0o700, dir_fd=root_fd)
+                except FileExistsError:
+                    pass
+                sub = os.open(PROJECTION_SUBDIR, flags, dir_fd=root_fd)
+            try:
+                current = _read_existing(sub, name)
+                if current is not None:
+                    if current == body:
+                        plan.append((name, None, sub != root_fd))
+                        continue
+                    try:
+                        old = _status_stamp(name, _json(current, "STATUS_MIRROR"), now)
+                    except ValueError:
+                        old = None  # an unreadable mirror member is replaced, never trusted
+                    if old is not None and stamp < old:
+                        raise ValueError("STATUS_OLDER_THAN_MIRROR:" + name)
+                plan.append((name, body, sub != root_fd))
+            finally:
+                if sub != root_fd:
+                    os.close(sub)
+        for name, body, nested in plan:
+            if body is None:
+                results.append(name + "=UNCHANGED")
+                continue
+            sub = os.open(PROJECTION_SUBDIR, flags, dir_fd=root_fd) if nested else root_fd
+            tmp = ".q137-status-" + secrets.token_hex(8)
+            try:
+                TOOLS._create(sub, tmp, body)
+                os.rename(tmp, name, src_dir_fd=sub, dst_dir_fd=sub)
+                os.fsync(sub)
+            finally:
+                if nested:
+                    os.close(sub)
+            results.append(name + "=INSTALLED")
+    finally:
+        os.close(root_fd)
+    return "STATUS_RECEIVED " + " ".join(results)
+
+
+def _read_existing(dir_fd, name):
+    """Bytes of an existing mirror member, None when absent; a symlink, odd
+    mode or foreign owner is refused (the mirror is ours alone)."""
+    try:
+        return TOOLS._read(dir_fd, name, maximum=MAX_PROJECTION)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise ValueError("STATUS_MIRROR_MEMBER_INVALID:" + name) from None
+
+
+def _read_status_file(path):
+    """Read through the path the alert rules use (a symlink is expected here)."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_PROJECTION + 1)
+    except OSError:
+        raise ValueError("STATUS_UNREADABLE:" + str(path)) from None
+    if len(raw) > MAX_PROJECTION:
+        raise ValueError("STATUS_OVERSIZE:" + str(path))
+    return raw
+
+
+def status_fresh(tun=RULE_TUN, hk=RULE_HK, projection_dir=RULE_PROJECTION_DIR, now=None):
+    """Phase-2 gate: tun-probe <= 20 min, hk-mysql-backup <= 27 h, and a newest
+    cycle-readings projection <= 48 h carrying a USDCNH_FXCM input, each read
+    exactly as the Linux alert rules read it.  Raises STATUS_NOT_FRESH:*."""
+    now = now or datetime.now(timezone.utc)
+    out = []
+    for name, path, limit in (("tun-probe-status.json", tun, timedelta(minutes=TUN_MAX_MINUTES)),
+                              ("hk-mysql-backup-status.json", hk, timedelta(hours=HK_MAX_HOURS))):
+        stamp = _status_stamp(name, _json(_read_status_file(path), "STATUS_FILE"), now)
+        age = now - stamp
+        if age > limit:
+            raise ValueError("STATUS_NOT_FRESH:%s:age_s=%d:limit_s=%d" % (STATUS_SMALL[name], age.total_seconds(), limit.total_seconds()))
+        out.append("%s=age_s:%d" % (STATUS_SMALL[name], max(0, age.total_seconds())))
+    newest = None
+    try:
+        names = sorted(n for n in os.listdir(projection_dir) if PROJECTION_NAME.match(n))
+    except OSError:
+        raise ValueError("STATUS_NOT_FRESH:cycle-readings:DIR_UNREADABLE") from None
+    for name in names:
+        doc = _json(_read_status_file(os.path.join(projection_dir, name)), "STATUS_FILE")
+        stamp = _status_stamp(name, doc, now)
+        if newest is None or stamp > newest[0]:
+            newest = (stamp, doc)
+    if newest is None:
+        raise ValueError("STATUS_NOT_FRESH:cycle-readings:RAW_PROJECTION_MISSING")
+    if now - newest[0] > timedelta(hours=PROJECTION_MAX_HOURS):
+        raise ValueError("STATUS_NOT_FRESH:cycle-readings:age_s=%d" % (now - newest[0]).total_seconds())
+    if not any(isinstance(i, dict) and i.get("seriesId") == "USDCNH_FXCM" for i in newest[1]["inputs"]):
+        raise ValueError("STATUS_NOT_FRESH:cycle-readings:USDCNH_INPUT_MISSING")
+    out.append("cycle-readings=age_s:%d" % max(0, (now - newest[0]).total_seconds()))
+    return "STATUS_FRESH " + " ".join(out)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -587,6 +779,12 @@ def main(argv=None):
     hkb.add_argument("raw"); hkb.add_argument("out")
     hkv = sub.add_parser("verify-hk7a")
     hkv.add_argument("path"); hkv.add_argument("raw")
+    rs = sub.add_parser("receive-status")
+    rs.add_argument("mirror", nargs="?", default=None)
+    sf = sub.add_parser("status-fresh")
+    sf.add_argument("--tun", default=RULE_TUN)
+    sf.add_argument("--hk", default=RULE_HK)
+    sf.add_argument("--projection-dir", default=RULE_PROJECTION_DIR)
     args = parser.parse_args(argv)
     try:
         if args.command == "receive":
@@ -610,6 +808,10 @@ def main(argv=None):
             result = hk7a_build(args.raw, args.out)
         elif args.command == "verify-hk7a":
             result = verify_hk7a(args.path, args.raw)
+        elif args.command == "receive-status":
+            result = receive_status(sys.stdin.buffer.read(14 * 1024 * 1024 + 1)[:14 * 1024 * 1024], args.mirror)
+        elif args.command == "status-fresh":
+            result = status_fresh(args.tun, args.hk, args.projection_dir)
         else:
             result = shadow_reconcile(args.source, args.dest)
     except (OSError, ValueError, KeyError, TypeError) as exc:

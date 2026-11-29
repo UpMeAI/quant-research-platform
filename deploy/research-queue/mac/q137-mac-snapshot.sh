@@ -5,6 +5,7 @@
 #   q137-mac-snapshot.sh snapshot OUT_DIR rehearsal
 #   q137-mac-snapshot.sh snapshot OUT_DIR final OBSERVATION_FILE
 #   q137-mac-snapshot.sh push     BUNDLE_DIR|OBSERVATION_FILE
+#   q137-mac-snapshot.sh push-status fast|all
 #
 # observe  runs `launchctl list` exactly once and writes a create-only 0600
 #          Q137_MAC_SENDER_OBSERVATION_V1 file (the exact schema consumed by
@@ -24,6 +25,17 @@
 #          the reviewed Linux receiver, which verifies every sha256 before
 #          accepting.  Nothing on the Mac is changed; launchd is only read.
 #
+# push-status sends the Mac-only alert inputs the Linux alert rules cannot read
+#          from the Mac: tun-probe-status.json and hk-mysql-backup-status.json
+#          (`fast`), plus the newest CYCLE_READINGS_PROJECTION_*.json (`all`).
+#          One Q137_MAC_STATUS_PUSH_V1 envelope (sha256 per member) goes to the
+#          reviewed Linux receiver (`receive-status`) over stdin; the receiver
+#          installs atomically and refuses older-than-mirror documents.  A
+#          missing or unsafe source refuses the whole push (never a partial,
+#          silently thinner one).  Nothing on the Mac is changed.  Run it from
+#          launchd every 5 min (`fast`) and hourly (`all`); see
+#          com.upmeai.q137-status-push-*.plist.template.
+#
 # Never reads, prints or hashes credentials.  bash 3.2 compatible; invoke as
 # `/bin/bash q137-mac-snapshot.sh ...` from any shell (zsh included).
 set -euo pipefail
@@ -37,6 +49,9 @@ LINUX_TARGET=${Q137_LINUX_TARGET:-kayla@192.168.10.135}
 LINUX_KEY=${Q137_LINUX_KEY:-$HOME/.ssh/id_ed25519_linux_research}
 LINUX_INBOX=${Q137_LINUX_INBOX:-/home/kayla/.local/state/q137-inbox}
 LINUX_RECEIVER=${Q137_LINUX_RECEIVER:-}
+STATUS_SRC=${Q137_MAC_STATUS_DIR:-/Users/kaylame/KaylaProject/artifacts/coordinator/ops}
+PROJECTION_SRC=${Q137_MAC_PROJECTION_DIR:-/Users/kaylame/KaylaProject/portfolio-desk/inbox/ASHARE_V6/ashare_v6}
+LINUX_STATUS_MIRROR=${Q137_LINUX_STATUS_MIRROR:-}
 
 die() { echo "Q137_MAC_REFUSED:$1" >&2; exit 1; }
 
@@ -296,6 +311,65 @@ cmd_push() {
   echo "Q137_MAC_PUSHED $dest"
 }
 
+cmd_push_status() {
+  local mode=${1:?PUSH_STATUS_MODE_REQUIRED} envelope
+  case "$mode" in fast|all) ;; *) die USAGE ;; esac
+  test -n "$LINUX_RECEIVER" || die RECEIVER_REQUIRED
+  safe_path "$LINUX_RECEIVER"; safe_path "$STATUS_SRC"; safe_path "$PROJECTION_SRC"
+  if test -n "$LINUX_STATUS_MIRROR"; then safe_path "$LINUX_STATUS_MIRROR"; fi
+  case "$LINUX_TARGET" in *[!A-Za-z0-9._@-]*) die TARGET_UNSAFE ;; esac
+  WORK=$(new_private_tmp)
+  trap 'rm -rf -- "$WORK"' EXIT
+  envelope=$WORK/envelope.json
+  "$PYTHON" -I - "$STATUS_SRC" "$PROJECTION_SRC" "$mode" "$envelope" <<'Q137_STATUS_PY'
+import base64, hashlib, json, os, re, stat, sys
+from datetime import datetime, timezone
+src, proj, mode, out = sys.argv[1:5]
+SMALL = ("tun-probe-status.json", "hk-mysql-backup-status.json")
+NAME = re.compile(r"^CYCLE_READINGS_PROJECTION_[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$")
+def refuse(code):
+    print("Q137_MAC_REFUSED:" + code, file=sys.stderr); sys.exit(1)
+def read_regular(directory, name, maximum):
+    try:
+        dfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dfd)
+    except OSError:
+        refuse("STATUS_SOURCE_MISSING:" + name)
+    try:
+        row = os.fstat(fd)
+        if not stat.S_ISREG(row.st_mode) or row.st_size > maximum or row.st_size == 0:
+            refuse("STATUS_SOURCE_INVALID:" + name)
+        raw = os.read(fd, maximum + 1)
+        if len(raw) > maximum:
+            refuse("STATUS_SOURCE_OVERSIZE:" + name)
+        return raw
+    finally:
+        os.close(fd); os.close(dfd)
+files = {}
+for name in SMALL:
+    files[name] = read_regular(src, name, 64 * 1024)
+if mode == "all":
+    try:
+        names = sorted(n for n in os.listdir(proj) if NAME.match(n))
+    except OSError:
+        refuse("PROJECTION_DIR_UNREADABLE")
+    if not names:
+        refuse("PROJECTION_MISSING")
+    files[names[-1]] = read_regular(proj, names[-1], 8 * 1024 * 1024)
+env = {"schema": "Q137_MAC_STATUS_PUSH_V1",
+       "pushedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+       "files": {n: {"sha256": hashlib.sha256(b).hexdigest(), "b64": base64.b64encode(b).decode("ascii")}
+                 for n, b in files.items()}}
+fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+with os.fdopen(fd, "w") as fh:
+    json.dump(env, fh, sort_keys=True, separators=(",", ":"))
+Q137_STATUS_PY
+  linux_in() { "$SSH" -o BatchMode=yes -o IdentitiesOnly=yes -i "$LINUX_KEY" "$LINUX_TARGET" "$1"; }
+  linux_in "python3 -I '$LINUX_RECEIVER' receive-status $LINUX_STATUS_MIRROR" <"$envelope" ||
+    die REMOTE_STATUS_REFUSED
+  echo "Q137_MAC_STATUS_PUSHED mode=$mode"
+}
+
 main() {
   local command=${1:-}
   test $# -ge 1 && shift
@@ -303,6 +377,7 @@ main() {
     observe) test $# -eq 1 || die USAGE; cmd_observe "$@" ;;
     snapshot) test $# -eq 2 || test $# -eq 3 || die USAGE; cmd_snapshot "$@" ;;
     push) test $# -eq 1 || die USAGE; cmd_push "$@" ;;
+    push-status) test $# -eq 1 || die USAGE; cmd_push_status "$@" ;;
     *) die USAGE ;;
   esac
 }
