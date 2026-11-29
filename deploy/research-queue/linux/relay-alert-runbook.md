@@ -185,8 +185,13 @@ failure window. Only NO_EGRESS uses a private state copy.
 test "$(systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 OLD_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
 OLD_CONFIG=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" config)
+SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
 handoff_recovery() {
   set +e
+  if test -e "$SWITCH_MARKER"; then
+    python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$SWITCH_MARKER" \
+      "$(printf '%x%x' "$(date -u +%s)" "$$")"
+  fi
   sudo ln -s "$OLD_RELEASE" /opt/kayla-ops/.q137-handoff-release-rollback
   sudo mv -Tf /opt/kayla-ops/.q137-handoff-release-rollback /opt/kayla-ops/current
   sudo ln -s "$OLD_CONFIG" /opt/kayla-ops/config/.q137-handoff-config-rollback
@@ -216,7 +221,6 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" release-marker-create \
   "$Q137_READY" "$RELEASE/MANIFEST.json" "$CONFIG_DRY/rules.json" \
   "$CONFIG_LIVE/rules.json" "$ENV"
 systemctl --user start kayla-alert-checks.timer kayla-five-machine-probe.timer
-SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
 SWITCH_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 ( umask 077; set -C; printf '%s\n' "$SWITCH_AT" >"$SWITCH_MARKER" )
 systemctl --user enable --now kayla-alert-agent.timer
@@ -251,7 +255,9 @@ first delivery the Linux sender is mute: restore the Mac sender at once.
 Run it as one script together with the retreat block above (it may be re-run
 in a fresh shell). It reads `SWITCH_AT` from the create-only marker written by
 the handoff and refuses (exit 2, no Mac restore) when the retreat function is
-undefined, the marker is missing or malformed, or the readback itself errors.
+undefined, the marker is missing, stale (no live `SENDER_AUTHORITY`; every
+handoff abort, Mac restore and Rollback retires the marker) or malformed, or
+the readback itself errors.
 Exit codes: 0 delivered, 3 pending, 1 failed delivery (Mac restore started),
 2 refused.
 
@@ -259,6 +265,7 @@ Exit codes: 0 delivered, 3 pending, 1 failed delivery (Mac restore started),
 SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
 command -v restore_mac_recovery >/dev/null 2>&1 || { echo Q137_RETREAT_FUNCTION_UNDEFINED >&2; exit 2; }
 { test -f "$SWITCH_MARKER" && test ! -L "$SWITCH_MARKER"; } || { echo Q137_SWITCH_AT_MISSING >&2; exit 2; }
+test -f "$AUTH" || { echo Q137_SWITCH_AT_STALE >&2; exit 2; }
 SWITCH_AT=$(cat "$SWITCH_MARKER")
 case "$SWITCH_AT" in
   [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
@@ -302,6 +309,7 @@ The block first requires the first natural delivery readback to be OK
 
 ```sh
 SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
+{ test -f "$SWITCH_MARKER" && test -f "$AUTH"; } || { echo Q137_SWITCH_AT_STALE >&2; exit 1; }
 SWITCH_AT=$(cat "$SWITCH_MARKER")
 if ! python3 -I "$RELEASE/tools/q137_runtime_tools.py" delivery-readback "$FINAL_STATE" "$SWITCH_AT"; then
   echo Q137_PROMOTION_REQUIRES_FIRST_DELIVERY_OK >&2
@@ -374,6 +382,10 @@ sudo ln -s "$OLD_CONFIG" /opt/kayla-ops/config/.q137-rollback-current
 sudo mv -Tf /opt/kayla-ops/config/.q137-rollback-current /opt/kayla-ops/config/current
 systemctl --user daemon-reload
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$Q137_READY" "$ROLLBACK_SUFFIX"
+SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
+if test -e "$SWITCH_MARKER"; then
+  python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$SWITCH_MARKER" "$ROLLBACK_SUFFIX"
+fi
 ```
 
 Only after these Linux-inactive readbacks may the separately approved
@@ -390,17 +402,31 @@ senders and Mac zero senders before the bootstrap, then proves exactly one
 sender (Mac job present once, Linux timer still disabled/inactive) and records
 the count create-only.
 
+The whole block is one `/bin/bash -euo pipefail` child process, so it can be
+pasted into the Owner's interactive zsh: any failed check stops that child
+without closing the Owner's shell. The Mac bootstrap runs only after both
+pre-checks pass, and the record is written only after every post-check
+passes. Success prints `Q137_RESTORE_MAC_EXACTLY_ONE_SENDER`; any other ending
+means not restored or not proven, so escalate and do not retry blindly.
+
 ```sh
+/bin/bash -euo pipefail -s -- "$RESTORE_RECORD" <<'Q137_RESTORE_MAC'
+record=${1:?RESTORE_RECORD_REQUIRED}
+test ! -e "$record"
 linux() { ssh -o BatchMode=yes -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519_linux_research" kayla@192.168.10.135 "$@"; }
-test -n "$RESTORE_RECORD"; test ! -e "$RESTORE_RECORD"
+mac_jobs() { local out; out=$(launchctl list); printf '%s\n' "$out" | grep -c 'com.kaylame.coordinator.alert-agent$' || true; }
 test "$(linux systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(linux systemctl --user is-active kayla-alert-agent.timer || true)" = inactive
-test "$(launchctl list | grep -c 'com.kaylame.coordinator.alert-agent$' || true)" = 0
+test "$(mac_jobs)" = 0
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.kaylame.coordinator.alert-agent.plist"
-launchctl print "gui/$(id -u)/com.kaylame.coordinator.alert-agent" | grep -Eq 'state = (running|waiting|not running)'
-test "$(launchctl list | grep -c 'com.kaylame.coordinator.alert-agent$')" = 1
+job=$(launchctl print "gui/$(id -u)/com.kaylame.coordinator.alert-agent")
+grep -Eq 'state = (running|waiting|not running)' <<<"$job"
+post=$(launchctl list)
+test "$(printf '%s\n' "$post" | grep -c 'com.kaylame.coordinator.alert-agent$' || true)" = 1
 test "$(linux systemctl --user is-enabled kayla-alert-agent.timer || true)" = disabled
 test "$(linux systemctl --user is-active kayla-alert-agent.timer || true)" = inactive
 ( umask 077; set -C; printf 'schema=Q137_SENDER_COUNT_V1\nobservedAt=%s\nmacSenders=1\nlinuxSenders=0\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RESTORE_RECORD" )
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$record" )
+echo Q137_RESTORE_MAC_EXACTLY_ONE_SENDER
+Q137_RESTORE_MAC
 ```

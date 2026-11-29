@@ -300,6 +300,25 @@ if grep -q 'Q137_RESTORE_MAC_SENDER_REQUIRED' "$script.log"; then echo WRONG_RES
 expect "$(systemctl --user is-active "$agent.timer")" active DELIVERY_NO_MARKER-agent "$script"
 printf 'DELIVERY_REFUSES_WITHOUT_SWITCH_AT=PASS\n'
 
+# SX: failure after the marker write (enable readback) -> the runbook's
+# handoff_recovery retires the marker.
+quiesce_agent
+FINAL_STATE=$home/.local/state/kayla-alerts-sx; snapshot sx; READBACK=$markers/readback-sx.json
+MAC_SENDER_OBSERVATION=$markers/mac-sx.json; mac_observation "$MAC_SENDER_OBSERVATION"
+REHEARSAL_TRANSPORT_RC=0
+script=$(build handoff-exit-after-marker "$retreat" '+is-active "kayla-alert-agent.timer")" = active|false' "$handoff")
+run_block "$script"; expect "$block_rc" 1 HANDOFF_EXIT_AFTER_MARKER "$script"
+test ! -e "$switch_marker"
+ls "$switch_marker".retired-* >/dev/null
+expect "$(readlink "$ops/current")" releases/v13 HANDOFF_EXIT_AFTER_MARKER-release "$script"
+expect "$(systemctl --user is-active "$agent.timer")" active HANDOFF_EXIT_AFTER_MARKER-agent "$script"
+printf 'HANDOFF_EXIT_AFTER_MARKER_RETIRES_MARKER=PASS\n'
+# Re-entry housekeeping (fail-closed create-only state): the trap kept the prior
+# Linux sender running; disable it and retire this attempt's release marker.
+systemctl --user disable --runtime --now "$agent.timer" >/dev/null 2>&1 || :
+wait_agent_idle
+python3 -I "$tools" marker-retire "$Q137_READY" "$(printf '%x' "$(date -u +%s)")"
+
 # S2: post-enable credential/transport gate fails -> restore_mac_recovery.
 quiesce_agent
 FINAL_STATE=$home/.local/state/kayla-alerts-s2; snapshot s2; READBACK=$markers/readback-s2.json
@@ -449,6 +468,8 @@ expect "$(readlink "$ops/current")" releases/v13 ROLLBACK-release "$script"
 expect "$(readlink "$cfg/current")" releases/v13 ROLLBACK-config "$script"
 test ! -e "$AUTH"; test ! -e "$Q137_READY"
 printf 'ROLLBACK=PASS relative-pointers-restored=yes\n'
+test ! -e "$switch_marker"
+printf 'ROLLBACK_RETIRES_SWITCH_MARKER=PASS\n'
 printf 'RESTORE_MAC_BLOCK=NOT_EXECUTED (Mac-only launchctl; no Mac access in this rehearsal)\n'
 
 # --- Remove the rehearsal StateDirectory through systemd, then digest -----
