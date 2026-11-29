@@ -173,7 +173,7 @@ class RelayAcceptance(unittest.TestCase):
 
     def test_checkout_pin_uses_git_head_and_clean_state(self):
         calls = []
-        state = {"head": "a" * 64, "status": ""}
+        state = {"head": "a" * 40, "status": ""}
 
         class Result:
             returncode = 0
@@ -185,17 +185,40 @@ class RelayAcceptance(unittest.TestCase):
             result.stdout = ((state["head"] if "rev-parse" in argv else state["status"]) + "\n").encode()
             return result
 
-        root = pathlib.Path("/srv/research-lane/qrp/code") / ("a" * 64)
-        relay.verify_qrp_checkout(root, "a" * 64, run=fake, path_check=lambda _p: True)
+        root = pathlib.Path("/srv/research-lane/qrp/code") / ("a" * 40)
+        relay.verify_qrp_checkout(root, "a" * 40, run=fake, path_check=lambda _p: True)
         self.assertEqual(len(calls), 2)
-        state["head"] = "b" * 64
+        state["head"] = "b" * 40
         with self.assertRaisesRegex(relay.RelayError, "QRP_PIN_INVALID"):
-            relay.verify_qrp_checkout(root, "a" * 64, run=fake, path_check=lambda _p: True)
-        state.update(head="a" * 64, status=" M tracked.py")
+            relay.verify_qrp_checkout(root, "a" * 40, run=fake, path_check=lambda _p: True)
+        state.update(head="a" * 40, status=" M tracked.py")
         with self.assertRaisesRegex(relay.RelayError, "QRP_PIN_INVALID"):
-            relay.verify_qrp_checkout(root, "a" * 64, run=fake, path_check=lambda _p: True)
+            relay.verify_qrp_checkout(root, "a" * 40, run=fake, path_check=lambda _p: True)
         with self.assertRaisesRegex(relay.RelayError, "QRP_PIN_INVALID"):
-            relay.verify_qrp_checkout(root, "b" * 64, run=fake, path_check=lambda _p: True)
+            relay.verify_qrp_checkout(root, "b" * 40, run=fake, path_check=lambda _p: True)
+
+    def test_checkout_pin_accepts_only_full_lowercase_git_sha1(self):
+        valid = "a" * 40
+
+        class Result:
+            returncode = 0
+            stdout = b""
+
+        def fake(argv, **_kwargs):
+            result = Result()
+            result.stdout = ((valid if "rev-parse" in argv else "") + "\n").encode()
+            return result
+
+        root = pathlib.Path("/srv/research-lane/qrp/code") / valid
+        relay.verify_qrp_checkout(root, valid, run=fake, path_check=lambda _p: True)
+        for invalid in ("a" * 39, "a" * 41, "a" * 64, "A" * 40, "g" * 40, "8e4d801"):
+            with self.subTest(pin=invalid), self.assertRaisesRegex(relay.RelayError, "QRP_PIN_INVALID"):
+                relay.verify_qrp_checkout(
+                    pathlib.Path("/srv/research-lane/qrp/code") / invalid,
+                    invalid,
+                    run=fake,
+                    path_check=lambda _p: True,
+                )
 
     def test_symlink_parent_is_refused_by_safe_file_read(self):
         real = self.root / "real"; real.mkdir()
