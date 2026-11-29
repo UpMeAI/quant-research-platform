@@ -177,8 +177,9 @@ def _move_without_overwrite(source: Tree, target: Tree,
                             files: dict[str, str], phase: str,
                             *, receipt_name: str = RECEIPT) -> bool:
     allowed = _expected_target_entries(files, phase)
-    allowed[RECEIPT] = "file"
-    allowed[receipt_name] = "file"
+    if phase == "p1":
+        allowed[RECEIPT] = "file"
+        allowed[receipt_name] = "file"
     for relative, kind in target.entries().items():
         if relative not in allowed or allowed[relative] != kind:
             return False
