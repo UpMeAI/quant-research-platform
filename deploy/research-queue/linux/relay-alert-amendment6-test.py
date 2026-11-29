@@ -160,6 +160,15 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn('(\"trl-registrar-linux.timer\", \"q137-units/trl-registrar-linux.timer\")', text)
         self.assertIn('out / "config-live" / "rules.json"', text)
         self.assertIn("promote_q137_rules", text)
+        successor = load("q137_successor_promotion_a6", "relay-alert-successor.py")
+        rules = {"sources": {"existing": {"dryRun": False}},
+                 "rules": {"existing": {"dryRun": False}}}
+        successor.add_q137_rules(rules)
+        live = successor.promote_q137_rules(rules)
+        self.assertTrue(rules["sources"]["qrp-runtime"]["dryRun"])
+        self.assertFalse(live["sources"]["qrp-runtime"]["dryRun"])
+        self.assertEqual(live["sources"]["existing"], rules["sources"]["existing"])
+        self.assertEqual(live["rules"]["existing"], rules["rules"]["existing"])
 
     def test_runtime_tools_produce_readback_promotion_and_pointer_state(self):
         text = (ROOT / "relay-alert-runtime-tools.py").read_text()
@@ -171,6 +180,59 @@ class Amendment6Test(unittest.TestCase):
         self.assertIn("sender-authority-promote", runbook)
         self.assertIn("pointer-state-create", runbook)
         self.assertIn("pointer-target", runbook)
+
+    def test_no_egress_state_copy_does_not_mutate_live_state(self):
+        tools = load("q137_runtime_private_a6", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            live = root / "live"
+            private = root / "private"
+            (live / "checks").mkdir(parents=True)
+            (live / "agent-state.json").write_text('{"live":true}\n')
+            (live / "checks" / "qrp-runtime.json").write_text('{"ok":true}\n')
+            before = (live / "agent-state.json").read_bytes()
+            self.assertEqual(tools.prepare_no_egress_state(live, private), "PREPARED")
+            (private / "agent-state.json").write_text('{"private":true}\n')
+            self.assertEqual((live / "agent-state.json").read_bytes(), before)
+
+    def test_sender_readback_and_live_promotion_are_executable(self):
+        tools = load("q137_runtime_promotion_a6", "relay-alert-runtime-tools.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            state = root / "agent-state.json"
+            dry = root / "dry.json"
+            live = root / "live.json"
+            manifest = root / "manifest.json"
+            env = root / "env"
+            for path, value in ((state, tools.empty_agent_state()), (dry, {"dry": True}),
+                                (live, {"dry": False}), (manifest, {"manifest": 1})):
+                path.write_text(json.dumps(value) + "\n"); path.chmod(0o600)
+            env.write_text("SAFE=1\n"); env.chmod(0o600)
+            release = root / "release.json"
+            tools.marker_create(release, {
+                "schema": "Q137_RELEASE_READY_V1",
+                "manifestSha256": tools.sha256_file(manifest),
+                "dryRunConfigSha256": tools.sha256_file(dry),
+                "liveConfigSha256": tools.sha256_file(live),
+                "envSha256": tools.sha256_file(env),
+            })
+            readback = root / "readback.json"
+            mac = root / "mac.json"
+            mac.write_text(json.dumps({
+                "schema": "Q137_MAC_SENDER_OBSERVATION_V1",
+                "observedAt": datetime.now(timezone.utc).isoformat(), "macSenders": 0,
+                "stdoutSha256": "a" * 64,
+            }) + "\n"); mac.chmod(0o600)
+            enabled = mock.Mock(returncode=0, stdout="enabled\n", stderr="")
+            active = mock.Mock(returncode=0, stdout="active\n", stderr="")
+            with mock.patch.object(tools.subprocess, "run", side_effect=(enabled, active)):
+                self.assertEqual(tools.sender_readback_create(
+                    readback, mac, "kayla-alert-agent.timer"), "CREATED")
+            authority = root / "authority.json"
+            tools.marker_create(authority, tools._authority_document("NO_EGRESS", state, readback))
+            self.assertEqual(tools.authority_promote(
+                authority, state, readback, release, live, "abc123"), "PROMOTED")
+            self.assertEqual(json.loads(authority.read_text())["mode"], "LIVE")
 
     def test_runbook_serializes_quiesce_reconcile_publish_promote_and_exact_readbacks(self):
         text = (ROOT / "relay-alert-runbook.md").read_text()

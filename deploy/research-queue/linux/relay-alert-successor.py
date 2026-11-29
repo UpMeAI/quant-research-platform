@@ -43,7 +43,8 @@ BASE_RULES_SHA256 = "4a8fa69d17467aa5dd4a99a3f4f9ee18eb7c6493d8fe87ad3e7ae75ee77
 MARKER_SCHEMAS = {
     "RUNNER_READY": {"schema": "KAYLA_ALERT_RUNNER_READY_V1", "fields": ["release", "config"]},
     "Q137_RELEASE_READY": {"schema": "Q137_RELEASE_READY_V1",
-                            "fields": ["manifestSha256", "configSha256", "envSha256"]},
+                            "fields": ["manifestSha256", "dryRunConfigSha256",
+                                       "liveConfigSha256", "envSha256"]},
     "SENDER_AUTHORITY": {"schema": "Q137_SENDER_AUTHORITY_V1",
                          "fields": ["macSenders", "linuxSenders", "agentTimerEnabled",
                                     "mode", "finalStateSha256", "senderReadbackSha256"]},
@@ -101,6 +102,22 @@ def add_q137_rules(rules):
     }
 
 
+def promote_q137_rules(rules):
+    """Return the exact LIVE companion without changing pre-existing rule policy."""
+    promoted = json.loads(json.dumps(rules))
+    source = promoted["sources"].get("qrp-runtime")
+    keys = ("qrp-relay-runtime", "qrp-trl-registrar-runtime", "qrp-alert-self-audit")
+    if not isinstance(source, dict) or source.get("dryRun") is not True:
+        raise ValueError("Q137_SOURCE_NOT_DRY_RUN")
+    for key in keys:
+        if not isinstance(promoted["rules"].get(key), dict) or promoted["rules"][key].get("dryRun") is not True:
+            raise ValueError("Q137_RULE_NOT_DRY_RUN:" + key)
+    source["dryRun"] = False
+    for key in keys:
+        promoted["rules"][key]["dryRun"] = False
+    return promoted
+
+
 def _copy(source, dest, executable=False):
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, dest)
@@ -116,6 +133,7 @@ def build(base_alerts, base_rules, out):
     shutil.copytree(base_alerts, out / "alerts",
                     ignore=shutil.ignore_patterns("state", "__pycache__", "*.pyc"))
     (out / "config").mkdir()
+    (out / "config-live").mkdir()
     shutil.copyfile(base_rules, out / "config" / "rules.json")
     for source, target in (
         ("relay-alert-projection.py", "alerts/q137_runtime.py"),
@@ -124,12 +142,15 @@ def build(base_alerts, base_rules, out):
         ("relay-alert-dispatch.py", "tools/q137_dispatch.py"),
         ("relay-alert-runtime-tools.py", "tools/q137_runtime_tools.py"),
         ("relay-alert-runtime-audit.py", "tools/q137_runtime_audit.py"),
+        ("relay-alert-review-crosswalk.json", "evidence/relay-alert-review-crosswalk.json"),
         ("relay-alert-env.example", "config/q137-alert-release.env.example"),
         ("relay-alert@.service", "systemd/relay-alert@.service"),
         ("kayla-q137-alert-checks.service", "systemd/kayla-q137-alert-checks.service"),
         ("kayla-q137-alert-agent-no-egress.service", "systemd/kayla-q137-alert-agent-no-egress.service"),
         ("relay-linux.service", "q137-units/relay-linux.service"),
         ("trl-registrar-linux.service", "q137-units/trl-registrar-linux.service"),
+        ("relay-linux.timer", "q137-units/relay-linux.timer"),
+        ("trl-registrar-linux.timer", "q137-units/trl-registrar-linux.timer"),
         ("relay-alert-runbook.md", "RUNBOOK.md"),
         ("relay-alert-isolated-systemd-test.sh", "tests/relay-alert-isolated-systemd-test.sh"),
     ):
@@ -154,6 +175,9 @@ def build(base_alerts, base_rules, out):
     add_q137_rules(rules)
     (out / "config" / "rules.json").write_text(
         json.dumps(rules, ensure_ascii=False, indent=2) + "\n")
+    live_rules = promote_q137_rules(rules)
+    (out / "config-live" / "rules.json").write_text(
+        json.dumps(live_rules, ensure_ascii=False, indent=2) + "\n")
     for path in _files(out):
         if path.suffix == ".py" or path.name.endswith(".sh"):
             os.chmod(path, 0o755)

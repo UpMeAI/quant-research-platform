@@ -7,12 +7,15 @@ import json
 import os
 import pathlib
 import secrets
+import shutil
 import stat
+import subprocess
 import sys
 from datetime import datetime, timezone, timedelta
 
 
 MAX_STATE_BYTES = 8 * 1024 * 1024
+MAX_STATE_FILES = 4096
 
 
 def empty_agent_state():
@@ -188,6 +191,39 @@ def final_reconcile(source, dest):
     return "CREATED"
 
 
+def prepare_no_egress_state(source, dest):
+    """Refresh a private agent state tree without ever writing the live tree."""
+    source = pathlib.Path(source)
+    dest = pathlib.Path(dest)
+    if (not source.is_absolute() or not dest.is_absolute() or source == dest or
+            source.is_symlink() or not source.is_dir() or dest.is_symlink()):
+        raise ValueError("NO_EGRESS_STATE_PATH_INVALID")
+    total = 0
+    count = 0
+    for path in source.rglob("*"):
+        if path.is_symlink() or (not path.is_dir() and not path.is_file()):
+            raise ValueError("NO_EGRESS_STATE_ENTRY_INVALID")
+        if path.is_file():
+            count += 1
+            total += path.stat().st_size
+            if count > MAX_STATE_FILES or total > MAX_STATE_BYTES:
+                raise ValueError("NO_EGRESS_STATE_OVERSIZE")
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = dest.parent / (".q137-no-egress-" + secrets.token_hex(12))
+    old = dest.parent / (".q137-no-egress-old-" + secrets.token_hex(12))
+    try:
+        shutil.copytree(source, tmp, symlinks=False)
+        if dest.exists():
+            os.rename(dest, old)
+        os.rename(tmp, dest)
+        if old.exists():
+            shutil.rmtree(old)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp)
+    return "PREPARED"
+
+
 def marker_create(path, doc):
     raw = (json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n").encode()
     parent, name = _parent_fd(path, create=True)
@@ -196,6 +232,132 @@ def marker_create(path, doc):
     finally:
         os.close(parent)
     return "CREATED"
+
+
+def _load_json(path, maximum=65536):
+    parent, name = _parent_fd(path)
+    try:
+        doc = json.loads(_read(parent, name, maximum=maximum))
+    finally:
+        os.close(parent)
+    if not isinstance(doc, dict):
+        raise ValueError("DOCUMENT_INVALID")
+    return doc
+
+
+def pointer_state_create(path, release_link, config_link):
+    targets = {}
+    for key, value in (("release", release_link), ("config", config_link)):
+        link = pathlib.Path(value)
+        if not link.is_absolute() or not link.is_symlink():
+            raise ValueError("CURRENT_POINTER_NOT_SYMLINK:" + key)
+        target = pathlib.Path(os.path.realpath(link, strict=True))
+        if not target.is_absolute() or not target.is_dir():
+            raise ValueError("CURRENT_POINTER_TARGET_INVALID:" + key)
+        targets[key + "Link"] = str(link)
+        targets[key + "Target"] = str(target)
+    return marker_create(path, {"schema": "Q137_POINTER_STATE_V1", **targets})
+
+
+def pointer_target(path, key):
+    doc = _load_json(path)
+    required = {"schema", "releaseLink", "releaseTarget", "configLink", "configTarget"}
+    if set(doc) != required or doc["schema"] != "Q137_POINTER_STATE_V1" or key not in ("release", "config"):
+        raise ValueError("POINTER_STATE_INVALID")
+    target = doc[key + "Target"]
+    if (not isinstance(target, str) or not pathlib.Path(target).is_absolute() or
+            not pathlib.Path(target).is_dir()):
+        raise ValueError("POINTER_TARGET_INVALID")
+    return target
+
+
+def sender_readback_create(path, mac_observation, timer_unit):
+    if not timer_unit.endswith(".timer") or "/" in timer_unit:
+        raise ValueError("SENDER_READBACK_INPUT_INVALID")
+    mac = _load_json(mac_observation)
+    if (set(mac) != {"schema", "observedAt", "macSenders", "stdoutSha256"} or
+            mac.get("schema") != "Q137_MAC_SENDER_OBSERVATION_V1" or
+            mac.get("macSenders") != 0 or
+            not isinstance(mac.get("stdoutSha256"), str) or
+            len(mac["stdoutSha256"]) != 64 or
+            any(ch not in "0123456789abcdef" for ch in mac["stdoutSha256"])):
+        raise ValueError("MAC_SENDER_OBSERVATION_INVALID")
+    try:
+        observed = datetime.fromisoformat(mac["observedAt"].replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        raise ValueError("MAC_SENDER_OBSERVATION_TIME_INVALID")
+    now = datetime.now(timezone.utc)
+    if (observed.tzinfo is None or observed.astimezone(timezone.utc) < now - timedelta(minutes=5) or
+            observed.astimezone(timezone.utc) > now + timedelta(minutes=1)):
+        raise ValueError("MAC_SENDER_OBSERVATION_TIME_INVALID")
+    states = []
+    for verb in ("is-enabled", "is-active"):
+        result = subprocess.run(
+            ["/usr/bin/systemctl", "--user", verb, timer_unit],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, timeout=15, check=False)
+        states.append((result.returncode, result.stdout.strip()))
+    if states[0] not in ((0, "enabled"), (0, "enabled-runtime")) or states[1] != (0, "active"):
+        raise ValueError("LINUX_SENDER_READBACK_INVALID")
+    return marker_create(path, {"schema": "Q137_SENDER_READBACK_V1", "macSenders": 0,
+                                "linuxSenders": 1, "agentTimerEnabled": True})
+
+
+def _validate_readback(path):
+    readback = _load_json(path)
+    if readback != {"schema": "Q137_SENDER_READBACK_V1", "macSenders": 0,
+                    "linuxSenders": 1, "agentTimerEnabled": True}:
+        raise ValueError("SENDER_READBACK_INVALID")
+    return readback
+
+
+def _authority_document(mode, final_state, readback):
+    _validate_readback(readback)
+    return {"schema": "Q137_SENDER_AUTHORITY_V1", "macSenders": 0,
+            "linuxSenders": 1, "agentTimerEnabled": True, "mode": mode,
+            "finalStateSha256": sha256_file(final_state),
+            "senderReadbackSha256": sha256_file(readback)}
+
+
+def authority_promote(path, final_state, readback, release_marker, live_config, suffix):
+    old = _load_json(path)
+    if old.get("schema") != "Q137_SENDER_AUTHORITY_V1" or old.get("mode") != "NO_EGRESS":
+        raise ValueError("NO_EGRESS_AUTHORITY_REQUIRED")
+    release = _load_json(release_marker)
+    if (release.get("schema") != "Q137_RELEASE_READY_V1" or
+            release.get("liveConfigSha256") != sha256_file(live_config)):
+        raise ValueError("LIVE_CONFIG_NOT_MANIFEST_BOUND")
+    new = _authority_document("LIVE", final_state, readback)
+    if new["finalStateSha256"] != old.get("finalStateSha256"):
+        raise ValueError("FINAL_STATE_CHANGED")
+    if not suffix or any(ch not in "0123456789abcdef" for ch in suffix):
+        raise ValueError("PROMOTION_SUFFIX_INVALID")
+    parent, name = _parent_fd(path)
+    raw = (json.dumps(new, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    archive = name + ".retired-" + suffix
+    tmp = ".q137-promote-" + secrets.token_hex(12)
+    try:
+        try:
+            os.stat(archive, dir_fd=parent, follow_symlinks=False)
+            raise ValueError("RETIRE_TARGET_EXISTS")
+        except FileNotFoundError:
+            pass
+        os.link(name, archive, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                     0o600, dir_fd=parent)
+        try:
+            os.write(fd, raw); os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.rename(tmp, name, src_dir_fd=parent, dst_dir_fd=parent)
+        os.fsync(parent)
+    finally:
+        try:
+            os.unlink(tmp, dir_fd=parent)
+        except FileNotFoundError:
+            pass
+        os.close(parent)
+    return "PROMOTED"
 
 
 def marker_retire(path, suffix):
@@ -231,37 +393,53 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser("final-reconcile")
     rec.add_argument("source"); rec.add_argument("dest")
+    private = sub.add_parser("prepare-no-egress-state")
+    private.add_argument("source"); private.add_argument("dest")
     rel = sub.add_parser("release-marker-create")
-    rel.add_argument("path"); rel.add_argument("manifest"); rel.add_argument("config"); rel.add_argument("env")
+    rel.add_argument("path"); rel.add_argument("manifest"); rel.add_argument("dry_config")
+    rel.add_argument("live_config"); rel.add_argument("env")
     auth = sub.add_parser("sender-authority-create")
     auth.add_argument("path"); auth.add_argument("final_state"); auth.add_argument("readback")
-    auth.add_argument("--mode", choices=("NO_EGRESS", "LIVE"), required=True)
+    auth.add_argument("--mode", choices=("NO_EGRESS",), required=True)
+    readback = sub.add_parser("sender-readback-create")
+    readback.add_argument("path"); readback.add_argument("mac_observation")
+    readback.add_argument("--agent-timer", required=True)
+    promote = sub.add_parser("sender-authority-promote")
+    promote.add_argument("path"); promote.add_argument("final_state"); promote.add_argument("readback")
+    promote.add_argument("release_marker"); promote.add_argument("live_config")
+    promote.add_argument("--suffix", required=True)
+    pointers = sub.add_parser("pointer-state-create")
+    pointers.add_argument("path"); pointers.add_argument("release_link"); pointers.add_argument("config_link")
+    pointer = sub.add_parser("pointer-target")
+    pointer.add_argument("path"); pointer.add_argument("key", choices=("release", "config"))
     retire = sub.add_parser("marker-retire")
     retire.add_argument("path"); retire.add_argument("suffix")
     args = parser.parse_args(argv)
     try:
         if args.command == "final-reconcile":
             result = final_reconcile(args.source, args.dest)
+        elif args.command == "prepare-no-egress-state":
+            result = prepare_no_egress_state(args.source, args.dest)
         elif args.command == "release-marker-create":
             result = marker_create(args.path, {
                 "schema": "Q137_RELEASE_READY_V1", "manifestSha256": sha256_file(args.manifest),
-                "configSha256": sha256_file(args.config), "envSha256": sha256_file(args.env),
+                "dryRunConfigSha256": sha256_file(args.dry_config),
+                "liveConfigSha256": sha256_file(args.live_config),
+                "envSha256": sha256_file(args.env),
             })
         elif args.command == "sender-authority-create":
-            parent, name = _parent_fd(args.readback)
-            try:
-                readback = json.loads(_read(parent, name))
-            finally:
-                os.close(parent)
-            if readback != {"schema": "Q137_SENDER_READBACK_V1", "macSenders": 0,
-                            "linuxSenders": 1, "agentTimerEnabled": True}:
-                raise ValueError("SENDER_READBACK_INVALID")
-            result = marker_create(args.path, {
-                "schema": "Q137_SENDER_AUTHORITY_V1", "macSenders": 0,
-                "linuxSenders": 1, "agentTimerEnabled": True, "mode": args.mode,
-                "finalStateSha256": sha256_file(args.final_state),
-                "senderReadbackSha256": sha256_file(args.readback),
-            })
+            result = marker_create(args.path, _authority_document(
+                args.mode, args.final_state, args.readback))
+        elif args.command == "sender-readback-create":
+            result = sender_readback_create(args.path, args.mac_observation, args.agent_timer)
+        elif args.command == "sender-authority-promote":
+            result = authority_promote(args.path, args.final_state, args.readback,
+                                       args.release_marker, args.live_config, args.suffix)
+        elif args.command == "pointer-state-create":
+            result = pointer_state_create(args.path, args.release_link, args.config_link)
+        elif args.command == "pointer-target":
+            print(pointer_target(args.path, args.key))
+            return 0
         else:
             if not args.suffix or any(ch not in "0123456789abcdef" for ch in args.suffix):
                 raise ValueError("RETIRE_SUFFIX_INVALID")

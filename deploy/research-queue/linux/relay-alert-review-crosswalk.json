@@ -1,0 +1,19 @@
+{
+  "schema": "Q137_REVIEW_CROSSWALK_V1",
+  "sonnetR2Sha256": "a2826d5860e24df789137edd45bece87db735f1dcd942ccfe3bac5cc055a2ab4",
+  "codexFinalSha256": "1ebfc014a0f93d7d20e83354db2ef76f50392dc9524b31ffd20c3f52abfdff25",
+  "findings": {
+    "P1-1": "private NO_EGRESS state",
+    "P1-2": "quiesced final reconcile before publication",
+    "P1-3": "timer installation and exact pointer rollback",
+    "P1-4": "manifest-bound dry-run to LIVE promotion",
+    "P1-5": "independent exact unit readbacks",
+    "P2-1": "latest review provenance binding",
+    "P2-2": "enabled but never run is NOT_APPLICABLE",
+    "P2-3": "business workloads decoupled from sender maintenance",
+    "P2-4": "production units have no test scratch permission",
+    "P2-5": "weaker superseded helpers removed",
+    "P2-6": "executable sender readback and LIVE producer",
+    "P2-7": "divergence dedupe is episode scoped"
+  }
+}

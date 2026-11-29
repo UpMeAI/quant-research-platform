@@ -1,5 +1,6 @@
 [Unit]
 Description=Research queue Linux/HK relay
+ConditionPathExists=%E/kayla-alerts/RUNNER_READY
 After=network-online.target
 Wants=network-online.target
 OnFailure=relay-alert@%n
@@ -7,8 +8,6 @@ OnFailure=relay-alert@%n
 [Service]
 Type=oneshot
 EnvironmentFile=%E/research-queue/relay-registrar.env
-EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
-ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
 ExecStart=/usr/bin/flock -n %t/research-queue-relay.lock /usr/bin/python3 ${QRP_ROOT}/deploy/research-queue/linux/relay-run.py --once
 Nice=10
 IOSchedulingClass=idle

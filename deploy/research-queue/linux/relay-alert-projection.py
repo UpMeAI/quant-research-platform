@@ -105,9 +105,14 @@ def evaluate(name, service_read, timer_read, status, now):
     # successful result or status file yet and is not a live incident.
     if disabled:
         return None, "NOT_APPLICABLE", detail
+    if timer["ActiveState"] != "active":
+        return True, "TIMER_NOT_ACTIVE", detail
     required_service = ("LoadState", "ActiveState", "Result", "ExecMainStatus")
     if src != 0 or any(not service.get(key) for key in required_service):
         return True, "SERVICE_STATE_UNKNOWN", detail
+    if (service["ActiveState"] == "inactive" and not service.get("InvocationID") and
+            status is None):
+        return None, "NOT_APPLICABLE", detail
     try:
         exit_code = int(service["ExecMainStatus"])
     except (TypeError, ValueError):
@@ -126,6 +131,21 @@ def evaluate(name, service_read, timer_read, status, now):
     if now - last_ok > timedelta(minutes=spec["fresh"]):
         return True, "STATUS_STALE", detail
     return False, None, detail
+
+
+def divergence_episode(entity, unit_failure, status_failure, previous, now):
+    """Give one stable id to a continuous mismatch, and a new id after recovery."""
+    if unit_failure == status_failure:
+        return None
+    if (isinstance(previous, dict) and previous.get("unitFailure") is unit_failure and
+            previous.get("statusFailure") is status_failure and
+            isinstance(previous.get("observationId"), str)):
+        return previous
+    started = now.astimezone(timezone.utc).isoformat()
+    identity = {"entity": entity, "unitFailure": unit_failure,
+                "statusFailure": status_failure, "episodeStartedAt": started}
+    return dict(identity, observationId=hashlib.sha256(
+        json.dumps(identity, sort_keys=True).encode()).hexdigest())
 
 
 def audit(runner, rules):
@@ -169,22 +189,26 @@ def check(ctx):
                 (ctx.previous.get("qrp-runtime", {}).get("findings") or [])}
     for name, spec in SPECS.items():
         service_read = _show(ctx.run, spec["service"],
-                             ("LoadState", "ActiveState", "Result", "ExecMainStatus"))
+                             ("LoadState", "ActiveState", "Result", "ExecMainStatus",
+                              "InvocationID"))
         timer_read = _show(ctx.run, spec["timer"],
                            ("LoadState", "ActiveState", "UnitFileState"))
         status = _read(spec["status"])
         active, reason, detail = evaluate(name, service_read, timer_read, status, ctx.now)
         service_failed = active is True and reason == "SERVICE_FAILED"
         status_failed = isinstance(status, dict) and status.get("rc") not in (None, 0)
-        if service_failed != status_failed:
+        prior_episode = ((previous.get(f"linux/qrp-runtime/{name}") or {}).get("detail") or {}).get(
+            "divergenceEpisode")
+        episode = divergence_episode(spec["rule"], service_failed, status_failed,
+                                     prior_episode, ctx.now)
+        detail["divergenceEpisode"] = episode
+        if episode is not None:
             row = {
                 "schema": "Q137_DIVERGENCE_V1", "at": iso(ctx.now), "entity": spec["rule"],
                 "unitFailure": service_failed, "statusFailure": status_failed,
+                "episodeStartedAt": episode["episodeStartedAt"],
+                "observationId": episode["observationId"],
             }
-            row["observationId"] = hashlib.sha256(json.dumps({
-                "entity": row["entity"], "unitFailure": service_failed,
-                "statusFailure": status_failed,
-            }, sort_keys=True).encode()).hexdigest()
             records.append_bounded(
                 os.path.join(state_dir(), "self-audit", "q137-divergence.jsonl"), row)
         key = f"linux/qrp-runtime/{name}"

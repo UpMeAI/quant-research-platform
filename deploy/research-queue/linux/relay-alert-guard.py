@@ -73,10 +73,13 @@ def _read_regular_0600(path, maximum=65536):
 
 
 def validate_documents(release, authority):
-    if set(release) != {"schema", "manifestSha256", "configSha256", "envSha256"}:
+    if set(release) != {"schema", "manifestSha256", "dryRunConfigSha256",
+                        "liveConfigSha256", "envSha256"}:
         raise ValueError("RELEASE_MARKER_FIELDS_INVALID")
     if (release["schema"] != "Q137_RELEASE_READY_V1" or
-            not _digest(release["manifestSha256"]) or not _digest(release["configSha256"]) or
+            not _digest(release["manifestSha256"]) or
+            not _digest(release["dryRunConfigSha256"]) or
+            not _digest(release["liveConfigSha256"]) or
             not _digest(release["envSha256"])):
         raise ValueError("RELEASE_MARKER_INVALID")
     required = {"schema", "macSenders", "linuxSenders", "agentTimerEnabled",
@@ -117,9 +120,10 @@ def validated_context():
     step = "environment"
     required = (
         "Q137_ALERT_CURRENT", "Q137_ALERT_CONFIG_CURRENT", "Q137_ALERT_EXPECTED_RELEASE",
-        "Q137_ALERT_EXPECTED_CONFIG", "Q137_ALERT_RUNNER_READY", "Q137_ALERT_RELEASE_READY",
+        "Q137_ALERT_EXPECTED_DRY_CONFIG", "Q137_ALERT_EXPECTED_LIVE_CONFIG",
+        "Q137_ALERT_RUNNER_READY", "Q137_ALERT_RELEASE_READY",
         "Q137_ALERT_SENDER_AUTHORITY", "Q137_ALERT_EXPECTED_MANIFEST_SHA256",
-        "Q137_ALERT_EXPECTED_CONFIG_SHA256",
+        "Q137_ALERT_EXPECTED_DRY_CONFIG_SHA256", "Q137_ALERT_EXPECTED_LIVE_CONFIG_SHA256",
         "Q137_ALERT_ENV_FILE", "Q137_ALERT_AGENT_TIMER_UNIT",
         "Q137_ALERT_MANIFEST_FILE", "Q137_ALERT_CONFIG_FILE",
     )
@@ -130,18 +134,28 @@ def validated_context():
         ready = _read_regular_0600(os.environ["Q137_ALERT_RUNNER_READY"])
         if set(ready) != {"schema", "release", "config"} or ready["schema"] != "KAYLA_ALERT_RUNNER_READY_V1":
             raise ValueError("RUNNER_READY_INVALID")
-        step = "current-identity"
-        if (_real(os.environ["Q137_ALERT_CURRENT"]) != _real(os.environ["Q137_ALERT_EXPECTED_RELEASE"]) or
-                _real(os.environ["Q137_ALERT_CONFIG_CURRENT"]) != _real(os.environ["Q137_ALERT_EXPECTED_CONFIG"])):
+        step = "current-release-identity"
+        if _real(os.environ["Q137_ALERT_CURRENT"]) != _real(os.environ["Q137_ALERT_EXPECTED_RELEASE"]):
             raise ValueError("CURRENT_IDENTITY_MISMATCH")
         step = "release-marker"
         release = _read_regular_0600(os.environ["Q137_ALERT_RELEASE_READY"])
         step = "sender-authority"
         authority = _read_regular_0600(os.environ["Q137_ALERT_SENDER_AUTHORITY"])
         mode = validate_documents(release, authority)
+        expected_config = os.environ[
+            "Q137_ALERT_EXPECTED_DRY_CONFIG" if mode == "NO_EGRESS" else
+            "Q137_ALERT_EXPECTED_LIVE_CONFIG"]
+        expected_config_sha = os.environ[
+            "Q137_ALERT_EXPECTED_DRY_CONFIG_SHA256" if mode == "NO_EGRESS" else
+            "Q137_ALERT_EXPECTED_LIVE_CONFIG_SHA256"]
+        marker_config_sha = release[
+            "dryRunConfigSha256" if mode == "NO_EGRESS" else "liveConfigSha256"]
+        step = "current-config-identity"
+        if _real(os.environ["Q137_ALERT_CONFIG_CURRENT"]) != _real(expected_config):
+            raise ValueError("CURRENT_CONFIG_IDENTITY_MISMATCH")
         if release["manifestSha256"] != os.environ["Q137_ALERT_EXPECTED_MANIFEST_SHA256"]:
             raise ValueError("MANIFEST_IDENTITY_MISMATCH")
-        if release["configSha256"] != os.environ["Q137_ALERT_EXPECTED_CONFIG_SHA256"]:
+        if marker_config_sha != expected_config_sha:
             raise ValueError("CONFIG_IDENTITY_MISMATCH")
         step = "manifest-content"
         if hashlib.sha256(_read_regular_bytes(
@@ -149,7 +163,7 @@ def validated_context():
             raise ValueError("MANIFEST_CONTENT_MISMATCH")
         step = "config-content"
         if hashlib.sha256(_read_regular_bytes(
-                os.environ["Q137_ALERT_CONFIG_FILE"], 4 * 1024 * 1024, False)).hexdigest() != release["configSha256"]:
+                os.environ["Q137_ALERT_CONFIG_FILE"], 4 * 1024 * 1024, False)).hexdigest() != marker_config_sha:
             raise ValueError("CONFIG_CONTENT_MISMATCH")
         step = "env-content"
         env_raw = _read_regular_bytes(os.environ["Q137_ALERT_ENV_FILE"])
@@ -163,7 +177,7 @@ def validated_context():
         if mode not in ("NO_EGRESS", "LIVE"):
             raise ValueError("MODE_INVALID")
         return ValidationContext(mode=mode, manifest_sha256=release["manifestSha256"],
-                                 config_sha256=release["configSha256"],
+                                 config_sha256=marker_config_sha,
                                  env_sha256=release["envSha256"])
     except (ValueError, OSError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
         setattr(exc, "q137_step", step)

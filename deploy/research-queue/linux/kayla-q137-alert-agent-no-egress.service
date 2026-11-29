@@ -6,12 +6,14 @@ After=kayla-q137-alert-checks.service
 [Service]
 Type=oneshot
 EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+Environment=ALERTS_STATE=%h/.local/state/kayla-alerts-v4-no-egress
 ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
-ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/agent.py run --dry-run
+ExecStartPre=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_runtime_tools.py prepare-no-egress-state %h/.local/state/kayla-alerts-v4 %h/.local/state/kayla-alerts-v4-no-egress
+ExecStart=/usr/bin/env ALERTS_STATE=%h/.local/state/kayla-alerts-v4-no-egress /usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/agent.py run --dry-run
 TimeoutStartSec=90
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=%h/.local/state/kayla-alerts-v4 /srv/research-lane/scratch/q73-test
+ReadWritePaths=%h/.local/state/kayla-alerts-v4-no-egress

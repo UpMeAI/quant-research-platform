@@ -17,17 +17,20 @@ def sha(path):
     return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
 
 
-def expected(release, config, manifest_sha, config_sha, qrp_root, qrp_head, env_file):
+def expected(release, dry_config, live_config, manifest_sha, dry_config_sha,
+             live_config_sha, qrp_root, qrp_head, env_file):
     return {
         "Q137_ALERT_CURRENT": "/opt/kayla-ops/current",
         "Q137_ALERT_CONFIG_CURRENT": "/opt/kayla-ops/config/current",
         "Q137_ALERT_EXPECTED_RELEASE": release,
-        "Q137_ALERT_EXPECTED_CONFIG": config,
+        "Q137_ALERT_EXPECTED_DRY_CONFIG": dry_config,
+        "Q137_ALERT_EXPECTED_LIVE_CONFIG": live_config,
         "Q137_ALERT_RUNNER_READY": "/home/kayla/.config/kayla-alerts/RUNNER_READY",
         "Q137_ALERT_RELEASE_READY": "/home/kayla/.config/kayla-alerts/Q137_RELEASE_READY",
         "Q137_ALERT_SENDER_AUTHORITY": "/home/kayla/.config/kayla-alerts/SENDER_AUTHORITY",
         "Q137_ALERT_EXPECTED_MANIFEST_SHA256": manifest_sha,
-        "Q137_ALERT_EXPECTED_CONFIG_SHA256": config_sha,
+        "Q137_ALERT_EXPECTED_DRY_CONFIG_SHA256": dry_config_sha,
+        "Q137_ALERT_EXPECTED_LIVE_CONFIG_SHA256": live_config_sha,
         "Q137_ALERT_ENV_FILE": env_file,
         "Q137_ALERT_AGENT_TIMER_UNIT": "kayla-alert-agent.timer",
         "Q137_ALERT_MANIFEST_FILE": "/opt/kayla-ops/current/MANIFEST.json",
@@ -84,13 +87,16 @@ def audit_manifest(release, manifest_sha):
 
 
 def audit(args):
-    expected_rows = expected(args.release, args.config, args.manifest_sha, args.config_sha,
+    expected_rows = expected(args.release, args.dry_config, args.live_config, args.manifest_sha,
+                             args.dry_config_sha, args.live_config_sha,
                              args.qrp_root, args.qrp_head, args.env_file)
     if parse_env(args.env_file) != expected_rows:
         raise ValueError("ENV_IDENTITY_MISMATCH")
     audit_manifest(args.release, args.manifest_sha)
-    if sha(pathlib.Path(args.config) / "rules.json") != args.config_sha:
-        raise ValueError("CONFIG_SHA_MISMATCH")
+    if sha(pathlib.Path(args.dry_config) / "rules.json") != args.dry_config_sha:
+        raise ValueError("DRY_CONFIG_SHA_MISMATCH")
+    if sha(pathlib.Path(args.live_config) / "rules.json") != args.live_config_sha:
+        raise ValueError("LIVE_CONFIG_SHA_MISMATCH")
     head = subprocess.check_output(
         ["/usr/bin/git", "-C", args.qrp_root, "rev-parse", "HEAD"],
         text=True, timeout=15).strip()
@@ -102,12 +108,15 @@ def audit(args):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("create-env", "audit-runtime"))
-    parser.add_argument("env_file"); parser.add_argument("release"); parser.add_argument("config")
-    parser.add_argument("manifest_sha"); parser.add_argument("config_sha")
+    parser.add_argument("env_file"); parser.add_argument("release")
+    parser.add_argument("dry_config"); parser.add_argument("live_config")
+    parser.add_argument("manifest_sha"); parser.add_argument("dry_config_sha")
+    parser.add_argument("live_config_sha")
     parser.add_argument("qrp_root"); parser.add_argument("qrp_head")
     args = parser.parse_args(argv)
     try:
-        rows = expected(args.release, args.config, args.manifest_sha, args.config_sha,
+        rows = expected(args.release, args.dry_config, args.live_config, args.manifest_sha,
+                        args.dry_config_sha, args.live_config_sha,
                         args.qrp_root, args.qrp_head, args.env_file)
         if args.command == "create-env":
             create_env(args.env_file, rows)

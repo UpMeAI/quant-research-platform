@@ -37,12 +37,14 @@ Read-only/pre-switch modes:
 Amendments 5 and 6 route both units' failure events through the single
 `relay-alert@.service` trigger into the canonical #122/#126 checks and agent.
 The trigger has no sender, secret, network call, or business decision. Both
-jobs and the trigger refuse to run unless the old #122/#126 `RUNNER_READY`,
-the separate create-only `Q137_RELEASE_READY`, and `SENDER_AUTHORITY` are
+jobs retain only the old #122/#126 `RUNNER_READY` staging condition and their
+native QRP authority checks; sender maintenance cannot silently skip either
+business workload and `OnFailure=` remains attached. The trigger refuses unless
+the separate create-only `Q137_RELEASE_READY` and `SENDER_AUTHORITY` are
 descriptor-safe regular files; the successor release/config/env hashes match;
 the Mac/Linux sender count is zero/one; the agent timer is active; and mode is
-explicitly `NO_EGRESS` or `LIVE`. A disabled relay or TRL timer is
-`NOT_APPLICABLE`; runtime health is projected only by the canonical release.
+explicitly `NO_EGRESS` or `LIVE`. A disabled timer or an enabled timer whose
+service has never run is `NOT_APPLICABLE`; an enabled inactive timer fails.
 `relay-alert-successor.py` builds a complete immutable canonical successor;
 the projection, rules, guard, state tool, units, tests, runbook and all input
 and output modes/hashes are part of one deterministic manifest rather than a
@@ -55,16 +57,19 @@ The self-audit finding uses the separate frozen `qrp-alert-self-audit` rule, so
 removing either runtime rule cannot suppress the wiring incident in the
 canonical agent. `relay-alert-integration-test.py` binds the actual pre-overlay
 rules, secret-sentinel no-egress path, and Mac-state reconcile-to-agent replay.
-The final reconcile happens only after Mac bootout from a receipt-bound final
-snapshot and publishes into a fresh state directory. Divergence/watchlist
-records use stable observation IDs with bounded count/bytes. The transient
+The final reconcile happens only after Mac bootout and Linux sender quiesce,
+and publishes into a fresh state directory before the successor agent or
+pointers become live. NO_EGRESS refreshes a private copy and never advances
+live sender state. Divergence/watchlist records use one stable ID per episode
+with bounded count/bytes. The transient
 Linux harness runs OnFailure → scoped checks → the real canonical agent with a
 scratch `dry-run` MODE and AF_UNIX-only service sandbox.
 The trigger's manifest-bound dispatcher rechecks the guard and routes by the
 create-only authority mode: `NO_EGRESS` invokes the canonical agent with
 `--dry-run` inside an AF_UNIX-only unit, while `LIVE` alone may invoke the
-normal canonical agent service. Thus a fault injection cannot send unrelated
-existing alerts merely because the global production MODE is live.
+normal canonical agent service. The successor binds distinct dry-run and LIVE
+config identities, both QRP timers, executable readback/promotion tools and
+exact prior-pointer rollback evidence.
 
 ```text
 relay-run.py --dry-run
