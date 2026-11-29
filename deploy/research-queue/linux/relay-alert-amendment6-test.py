@@ -531,7 +531,8 @@ class Amendment6Test(unittest.TestCase):
             "start kayla-alert-checks.timer kayla-five-machine-probe.timer", handoff)
         promotion = text.split("## Deterministic LIVE promotion", 1)[1].split(
             "## Rollback", 1)[0]
-        self.assertIn("trap promotion_rollback EXIT HUP INT TERM", promotion)
+        self.assertIn("trap promotion_rollback EXIT", promotion)
+        self.assertIn("promotion_rollback; exit 143", promotion)
         rollback = text.split("## Rollback", 1)[1]
         self.assertIn("disable --now kayla-alert-agent.timer", rollback)
         self.assertIn(

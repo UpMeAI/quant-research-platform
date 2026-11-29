@@ -139,7 +139,8 @@ handoff_recovery() {
   systemctl --user start kayla-alert-agent.timer
   test "$(systemctl --user is-active kayla-alert-agent.timer)" = active
 }
-trap handoff_recovery EXIT HUP INT TERM
+trap handoff_recovery EXIT
+trap 'trap - EXIT HUP INT TERM; handoff_recovery; exit 143' HUP INT TERM
 systemctl --user stop kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
@@ -206,7 +207,8 @@ promotion_rollback() {
     "$AUTH" --suffix "$PROMOTION_SUFFIX"
   systemctl --user start kayla-alert-agent.timer
 }
-trap promotion_rollback EXIT HUP INT TERM
+trap promotion_rollback EXIT
+trap 'trap - EXIT HUP INT TERM; promotion_rollback; exit 143' HUP INT TERM
 systemctl --user stop kayla-alert-agent.timer
 test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactive
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive

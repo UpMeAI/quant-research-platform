@@ -102,9 +102,53 @@ python3 -I "$tools" sender-authority-create "$markers/SENDER_AUTHORITY" "$state/
 systemctl --user start "$trigger"
 test "$(systemctl --user show "$noegress" -p Result --value)" = success
 printf 'FORWARD_NO_EGRESS=PASS\n'
-systemctl --user stop "$agent.timer"; systemctl --user start "$agent.timer"
+set +e
+(
+  handoff_recovery() { systemctl --user start "$agent.timer"; }
+  trap handoff_recovery EXIT
+  trap 'trap - EXIT HUP INT TERM; handoff_recovery; exit 143' HUP INT TERM
+  systemctl --user stop "$agent.timer"
+  false
+)
+handoff_rc=$?
+set -e
+test "$handoff_rc" -ne 0
 test "$(systemctl --user is-active "$agent.timer")" = active
 printf 'HANDOFF_RECOVERY=PASS\n'
+
+exercise_promotion_abort() {
+  abort_suffix=$1; abort_kind=$2
+  set +e
+  (
+    promotion_rollback() {
+      set +e
+      systemctl --user disable --runtime --now relay-linux.timer trl-registrar-linux.timer >/dev/null 2>&1
+      ln -s "$cfg/releases/q137-dry" "$cfg/.q137-dry-rollback"
+      mv -Tf "$cfg/.q137-dry-rollback" "$cfg/current"
+      python3 -I "$tools" sender-authority-rollback "$markers/SENDER_AUTHORITY" --suffix "$abort_suffix"
+      systemctl --user start "$agent.timer"
+    }
+    trap promotion_rollback EXIT
+    trap 'trap - EXIT HUP INT TERM; promotion_rollback; exit 143' HUP INT TERM
+    systemctl --user stop "$agent.timer"
+    python3 -I "$tools" sender-authority-promote "$markers/SENDER_AUTHORITY" "$state/agent-state.json" \
+      "$markers/readback.json" "$markers/Q137_RELEASE_READY" "$cfg/releases/q137-live/rules.json" --suffix "$abort_suffix"
+    ln -s "$cfg/releases/q137-live" "$cfg/.q137-live-new"; mv -Tf "$cfg/.q137-live-new" "$cfg/current"
+    if test "$abort_kind" = EXIT; then false; fi
+    shell_pid=$(python3 -c 'import os; print(os.getppid())')
+    kill -TERM "$shell_pid"
+  )
+  abort_rc=$?
+  set -e
+  test "$abort_rc" -ne 0
+  test "$(readlink "$cfg/current")" = "$cfg/releases/q137-dry"
+  test "$(systemctl --user is-active "$agent.timer")" = active
+}
+exercise_promotion_abort e11111 EXIT
+printf 'PROMOTION_EXIT_RECOVERY=PASS\n'
+exercise_promotion_abort e22222 SIGNAL
+printf 'PROMOTION_SIGNAL_RECOVERY=PASS\n'
+
 systemctl --user stop "$agent.timer"
 python3 -I "$tools" sender-authority-promote "$markers/SENDER_AUTHORITY" "$state/agent-state.json" \
   "$markers/readback.json" "$markers/Q137_RELEASE_READY" "$cfg/releases/q137-live/rules.json" --suffix abc123
@@ -117,7 +161,6 @@ systemctl --user disable --runtime --now relay-linux.timer trl-registrar-linux.t
 ln -s "$cfg/releases/q137-dry" "$cfg/.q137-dry-rollback"; mv -Tf "$cfg/.q137-dry-rollback" "$cfg/current"
 python3 -I "$tools" sender-authority-rollback "$markers/SENDER_AUTHORITY" --suffix abc123
 systemctl --user start "$agent.timer"
-printf 'PROMOTION_EXIT_RECOVERY=PASS\nPROMOTION_SIGNAL_RECOVERY=PASS\n'
 python3 -I "$tools" marker-retire "$markers/SENDER_AUTHORITY" def456
 systemctl --user disable --runtime --now "$agent.timer" >/dev/null
 test "$(systemctl --user is-enabled "$agent.timer")" = disabled
