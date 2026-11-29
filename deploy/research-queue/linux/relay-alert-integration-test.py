@@ -118,7 +118,10 @@ class Amendment5Integration(unittest.TestCase):
                     os.environ[name] = value
         self.assertEqual(len(messages), 1)
         self.assertEqual(len(results), 1)
-        self.assertEqual(len(transport_input), 1)
+        # Amendment 6 starts all three rules dry-run.  The agent invocation and
+        # message attempt are recorded, but even the fake transport is not
+        # called in NO_EGRESS.
+        self.assertEqual(len(transport_input), 0)
         for sink in sinks:
             for secret in SECRET_SENTINELS:
                 self.assertNotIn(secret, sink)

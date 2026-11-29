@@ -1,0 +1,16 @@
+[Unit]
+Description=Scoped QRP relay and TRL canonical alert checks
+ConditionPathExists=%E/kayla-alerts/RUNNER_READY
+
+[Service]
+Type=oneshot
+EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/checks.py run qrp-runtime
+TimeoutStartSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=%S/kayla-alerts /srv/research-lane/scratch/q73-test

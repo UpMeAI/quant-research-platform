@@ -1,3 +1,17 @@
-# Exact reviewed paths only. Installer substitutes the manifest-bound release/config.
-Q137_ALERT_EXPECTED_RELEASE=/opt/kayla-ops/releases/REVIEWED_RELEASE_ID
+# Non-secret, manifest-bound values. The installer substitutes exact identities.
+Q137_ALERT_CURRENT=/opt/kayla-ops/current
+Q137_ALERT_CONFIG_CURRENT=/opt/kayla-ops/config/current
+Q137_ALERT_EXPECTED_RELEASE=/opt/kayla-ops/releases/REVIEWED_SUCCESSOR_ID
 Q137_ALERT_EXPECTED_CONFIG=/opt/kayla-ops/config/releases/REVIEWED_CONFIG_ID
+Q137_ALERT_RUNNER_READY=/home/kayla/.config/kayla-alerts/RUNNER_READY
+Q137_ALERT_RELEASE_READY=/home/kayla/.config/kayla-alerts/Q137_RELEASE_READY
+Q137_ALERT_SENDER_AUTHORITY=/home/kayla/.config/kayla-alerts/SENDER_AUTHORITY
+Q137_ALERT_EXPECTED_MANIFEST_SHA256=REVIEWED_MANIFEST_SHA256
+Q137_ALERT_EXPECTED_CONFIG_SHA256=REVIEWED_CONFIG_SHA256
+Q137_ALERT_ENV_FILE=/home/kayla/.config/kayla-alerts/q137-alert-release.env
+Q137_ALERT_AGENT_TIMER_UNIT=kayla-alert-agent.timer
+Q137_ALERT_MANIFEST_FILE=/opt/kayla-ops/current/MANIFEST.json
+Q137_ALERT_CONFIG_FILE=/opt/kayla-ops/config/current/rules.json
+ALERTS_HOME=/opt/kayla-ops/current/alerts
+ALERTS_RULES_FILE=/opt/kayla-ops/config/current/rules.json
+ALERTS_STATE=/home/kayla/.local/state/kayla-alerts

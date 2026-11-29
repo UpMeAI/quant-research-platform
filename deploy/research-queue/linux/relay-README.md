@@ -34,15 +34,19 @@ the idempotent CLI runs and its exact bytes must match the existing receipt.
 
 Read-only/pre-switch modes:
 
-Amendment 5 routes both units' failure events through the single
+Amendments 5 and 6 route both units' failure events through the single
 `relay-alert@.service` trigger into the canonical #122/#126 checks and agent.
 The trigger has no sender, secret, network call, or business decision. Both
-jobs and the trigger refuse to run unless `RUNNER_READY` is a regular,
-non-symlink file and the alert release/config links resolve to the exact
-reviewed paths in `q137-alert-release.env`. A disabled relay or TRL timer is
+jobs and the trigger refuse to run unless the old #122/#126 `RUNNER_READY`,
+the separate create-only `Q137_RELEASE_READY`, and `SENDER_AUTHORITY` are
+descriptor-safe regular files; the successor release/config/env hashes match;
+the Mac/Linux sender count is zero/one; the agent timer is active; and mode is
+explicitly `NO_EGRESS` or `LIVE`. A disabled relay or TRL timer is
 `NOT_APPLICABLE`; runtime health is projected only by the canonical release.
-The candidate builder copies `relay-alert-projection.py` into that exact
-release.  Its canonical check also emits the persistent
+`relay-alert-successor.py` builds a complete immutable canonical successor;
+the projection, rules, guard, state tool, units, tests, runbook and all input
+and output modes/hashes are part of one deterministic manifest rather than a
+post-build overlay. Its scoped canonical check also emits the persistent
 `infra/self/q137-alert-wiring` finding when an installed `OnFailure=` target is
 missing or an enabled #137 timer has no frozen rule. Status JSON is accepted
 only with the exact producer field set; missing, unknown, malformed, or
@@ -51,6 +55,11 @@ The self-audit finding uses the separate frozen `qrp-alert-self-audit` rule, so
 removing either runtime rule cannot suppress the wiring incident in the
 canonical agent. `relay-alert-integration-test.py` binds the actual pre-overlay
 rules, secret-sentinel no-egress path, and Mac-state reconcile-to-agent replay.
+The final reconcile happens only after Mac bootout from a receipt-bound final
+snapshot and publishes into a fresh state directory. Divergence/watchlist
+records use stable observation IDs with bounded count/bytes. The transient
+Linux harness runs OnFailure → scoped checks → the real canonical agent with a
+scratch `dry-run` MODE and AF_UNIX-only service sandbox.
 
 ```text
 relay-run.py --dry-run

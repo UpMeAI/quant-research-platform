@@ -42,10 +42,11 @@ class Amendment6Test(unittest.TestCase):
         guard = load("q137_guard_a6", "relay-alert-guard.py")
         good = {
             "release": {"schema": "Q137_RELEASE_READY_V1", "manifestSha256": "a" * 64,
-                        "configSha256": "b" * 64},
+                        "configSha256": "b" * 64, "envSha256": "d" * 64},
             "authority": {"schema": "Q137_SENDER_AUTHORITY_V1", "macSenders": 0,
                           "linuxSenders": 1, "agentTimerEnabled": True,
-                          "mode": "NO_EGRESS", "finalStateSha256": "c" * 64},
+                          "mode": "NO_EGRESS", "finalStateSha256": "c" * 64,
+                          "senderReadbackSha256": "f" * 64},
         }
         self.assertEqual(guard.validate_documents(good["release"], good["authority"]), "NO_EGRESS")
         for field, value in (("macSenders", 1), ("linuxSenders", 0),
@@ -73,8 +74,11 @@ class Amendment6Test(unittest.TestCase):
 
     def test_final_reconcile_requires_quiesced_snapshot_and_fresh_destination(self):
         tools = load("q137_runtime_a6", "relay-alert-runtime-tools.py")
-        source = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1", "macSenderAbsent": True,
-                  "capturedAfterBootout": True, "agentState": tools.empty_agent_state()}
+        source = {"schema": "Q137_FINAL_STATE_SNAPSHOT_V1", "capturedAt": "2026-11-29T00:00:00Z",
+                  "macSenderAbsent": True,
+                  "capturedAfterBootout": True, "transportReceiptSha256": "e" * 64,
+                  "macBootoutReadbackSha256": "d" * 64,
+                  "agentState": tools.empty_agent_state()}
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
             src, dst = root / "source.json", root / "published" / "agent-state.json"
@@ -119,7 +123,7 @@ class Amendment6Test(unittest.TestCase):
 
     def test_isolated_chain_harness_exists(self):
         text = (ROOT / "relay-alert-isolated-systemd-test.sh").read_text()
-        for token in ("dbus-run-session", "systemd --user", "NO_EGRESS",
+        for token in ("systemd-run --user", "OnFailure", "NO_EGRESS",
                       "relay-alert@", "kayla-q137-alert-checks"):
             self.assertIn(token, text)
 

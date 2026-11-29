@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Fail-closed #137 trigger guard; reads no credentials and makes no network call."""
+import json
+import os
+import pathlib
+import stat
+import subprocess
+import sys
+import hashlib
+
+
+HEX = set("0123456789abcdef")
+
+
+def _digest(value):
+    return isinstance(value, str) and len(value) == 64 and set(value) <= HEX
+
+
+def _parent_fd(path):
+    path = pathlib.Path(path)
+    if not path.is_absolute():
+        raise ValueError("PATH_NOT_ABSOLUTE")
+    flags = getattr(os, "O_PATH", os.O_RDONLY) | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open("/", flags)
+    try:
+        for part in path.parts[1:-1]:
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        parent = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+        os.close(fd)
+        return parent, path.name
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _read_regular_bytes(path, maximum=65536, require_0600=True):
+    parent, name = _parent_fd(path)
+    flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(name, flags, dir_fd=parent)
+    except Exception:
+        os.close(parent)
+        raise
+    try:
+        row = os.fstat(fd)
+        if (not stat.S_ISREG(row.st_mode) or row.st_size > maximum or
+                (require_0600 and (stat.S_IMODE(row.st_mode) != 0o600 or row.st_uid != os.geteuid()))):
+            raise ValueError("MARKER_METADATA_INVALID")
+        raw = os.read(fd, maximum + 1)
+        if len(raw) > maximum:
+            raise ValueError("MARKER_OVERSIZE")
+    finally:
+        os.close(fd)
+        os.close(parent)
+    return raw
+
+
+def _read_regular_0600(path, maximum=65536):
+    doc = json.loads(_read_regular_bytes(path, maximum))
+    if not isinstance(doc, dict):
+        raise ValueError("MARKER_SCHEMA_INVALID")
+    return doc
+
+
+def validate_documents(release, authority):
+    if set(release) != {"schema", "manifestSha256", "configSha256", "envSha256"}:
+        raise ValueError("RELEASE_MARKER_FIELDS_INVALID")
+    if (release["schema"] != "Q137_RELEASE_READY_V1" or
+            not _digest(release["manifestSha256"]) or not _digest(release["configSha256"]) or
+            not _digest(release["envSha256"])):
+        raise ValueError("RELEASE_MARKER_INVALID")
+    required = {"schema", "macSenders", "linuxSenders", "agentTimerEnabled",
+                "mode", "finalStateSha256", "senderReadbackSha256"}
+    if set(authority) != required:
+        raise ValueError("AUTHORITY_MARKER_FIELDS_INVALID")
+    if (authority["schema"] != "Q137_SENDER_AUTHORITY_V1" or
+            authority["macSenders"] != 0 or authority["linuxSenders"] != 1 or
+            authority["agentTimerEnabled"] is not True or
+            authority["mode"] not in ("NO_EGRESS", "LIVE") or
+            not _digest(authority["finalStateSha256"]) or
+            not _digest(authority["senderReadbackSha256"])):
+        raise ValueError("SENDER_AUTHORITY_INVALID")
+    return authority["mode"]
+
+
+def _real(path):
+    return os.path.realpath(path, strict=True)
+
+
+def agent_timer_enabled(unit):
+    if not isinstance(unit, str) or not unit.endswith(".timer") or "/" in unit:
+        return False
+    result = subprocess.run(
+        ["/usr/bin/systemctl", "--user", "is-enabled", unit],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, timeout=15, check=False)
+    enabled_state = result.stdout.strip()
+    if enabled_state not in ("enabled", "enabled-runtime", "transient"):
+        return False
+    active = subprocess.run(
+        ["/usr/bin/systemctl", "--user", "is-active", unit], stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15, check=False)
+    return active.returncode == 0 and active.stdout.strip() == "active"
+
+
+def main():
+    step = "environment"
+    required = (
+        "Q137_ALERT_CURRENT", "Q137_ALERT_CONFIG_CURRENT", "Q137_ALERT_EXPECTED_RELEASE",
+        "Q137_ALERT_EXPECTED_CONFIG", "Q137_ALERT_RUNNER_READY", "Q137_ALERT_RELEASE_READY",
+        "Q137_ALERT_SENDER_AUTHORITY", "Q137_ALERT_EXPECTED_MANIFEST_SHA256",
+        "Q137_ALERT_EXPECTED_CONFIG_SHA256",
+        "Q137_ALERT_ENV_FILE", "Q137_ALERT_AGENT_TIMER_UNIT",
+        "Q137_ALERT_MANIFEST_FILE", "Q137_ALERT_CONFIG_FILE",
+    )
+    if any(not os.environ.get(name) for name in required):
+        return 78
+    try:
+        step = "runner-ready"
+        ready = _read_regular_0600(os.environ["Q137_ALERT_RUNNER_READY"])
+        if set(ready) != {"schema", "release", "config"} or ready["schema"] != "KAYLA_ALERT_RUNNER_READY_V1":
+            raise ValueError("RUNNER_READY_INVALID")
+        step = "current-identity"
+        if (_real(os.environ["Q137_ALERT_CURRENT"]) != _real(os.environ["Q137_ALERT_EXPECTED_RELEASE"]) or
+                _real(os.environ["Q137_ALERT_CONFIG_CURRENT"]) != _real(os.environ["Q137_ALERT_EXPECTED_CONFIG"])):
+            raise ValueError("CURRENT_IDENTITY_MISMATCH")
+        step = "release-marker"
+        release = _read_regular_0600(os.environ["Q137_ALERT_RELEASE_READY"])
+        step = "sender-authority"
+        authority = _read_regular_0600(os.environ["Q137_ALERT_SENDER_AUTHORITY"])
+        mode = validate_documents(release, authority)
+        if release["manifestSha256"] != os.environ["Q137_ALERT_EXPECTED_MANIFEST_SHA256"]:
+            raise ValueError("MANIFEST_IDENTITY_MISMATCH")
+        if release["configSha256"] != os.environ["Q137_ALERT_EXPECTED_CONFIG_SHA256"]:
+            raise ValueError("CONFIG_IDENTITY_MISMATCH")
+        step = "manifest-content"
+        if hashlib.sha256(_read_regular_bytes(
+                os.environ["Q137_ALERT_MANIFEST_FILE"], 4 * 1024 * 1024, False)).hexdigest() != release["manifestSha256"]:
+            raise ValueError("MANIFEST_CONTENT_MISMATCH")
+        step = "config-content"
+        if hashlib.sha256(_read_regular_bytes(
+                os.environ["Q137_ALERT_CONFIG_FILE"], 4 * 1024 * 1024, False)).hexdigest() != release["configSha256"]:
+            raise ValueError("CONFIG_CONTENT_MISMATCH")
+        step = "env-content"
+        env_raw = _read_regular_bytes(os.environ["Q137_ALERT_ENV_FILE"])
+        if hashlib.sha256(env_raw).hexdigest() != release["envSha256"]:
+            raise ValueError("ENV_IDENTITY_MISMATCH")
+        step = "agent-timer"
+        if not agent_timer_enabled(os.environ["Q137_ALERT_AGENT_TIMER_UNIT"]):
+            raise ValueError("AGENT_TIMER_NOT_ENABLED")
+        # NO_EGRESS is enforced by all successor rules/sources being dryRun.
+        # LIVE is a separate runtime authority marker created only after handoff.
+        if mode not in ("NO_EGRESS", "LIVE"):
+            raise ValueError("MODE_INVALID")
+    except ValueError as exc:
+        print("Q137_GUARD_REFUSED:" + step + ":" + str(exc), file=sys.stderr)
+        return 78
+    except (OSError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
+        print("Q137_GUARD_REFUSED:" + step + ":" + type(exc).__name__, file=sys.stderr)
+        return 78
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

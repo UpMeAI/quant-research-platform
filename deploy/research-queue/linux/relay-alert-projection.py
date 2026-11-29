@@ -2,6 +2,8 @@
 import json
 import os
 import stat
+import hashlib
+import importlib.util
 from datetime import datetime, timedelta, timezone
 
 
@@ -98,6 +100,11 @@ def evaluate(name, service_read, timer_read, status, now):
     disabled = timer["UnitFileState"] == "disabled"
     if not disabled and (timer["UnitFileState"] != "enabled" or timer["LoadState"] != "loaded"):
         return True, "TIMER_STATE_INVALID", detail
+    # A staged-disabled workload is explicitly outside the health population.
+    # This must precede service/status inspection: an unstarted service has no
+    # successful result or status file yet and is not a live incident.
+    if disabled:
+        return None, "NOT_APPLICABLE", detail
     required_service = ("LoadState", "ActiveState", "Result", "ExecMainStatus")
     if src != 0 or any(not service.get(key) for key in required_service):
         return True, "SERVICE_STATE_UNKNOWN", detail
@@ -116,8 +123,6 @@ def evaluate(name, service_read, timer_read, status, now):
         return True, "LAST_OK_MISSING_OR_MALFORMED", detail
     if last_ok > now:
         return True, "LAST_OK_IN_FUTURE", detail
-    if disabled:
-        return None, "NOT_APPLICABLE", detail
     if now - last_ok > timedelta(minutes=spec["fresh"]):
         return True, "STATUS_STALE", detail
     return False, None, detail
@@ -150,7 +155,14 @@ def audit(runner, rules):
 
 
 def check(ctx):
-    from common import append_jsonl, iso, state_dir
+    from common import iso, state_dir
+
+    records_path = os.path.join(os.path.dirname(__file__), "q137_records.py")
+    if not os.path.exists(records_path):
+        records_path = os.path.join(os.path.dirname(__file__), "relay-alert-records.py")
+    spec = importlib.util.spec_from_file_location("q137_records_runtime", records_path)
+    records = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(records)
 
     rows = [audit(ctx.run, ctx.rules)]
     previous = {row.get("key"): row for row in
@@ -165,16 +177,28 @@ def check(ctx):
         service_failed = active is True and reason == "SERVICE_FAILED"
         status_failed = isinstance(status, dict) and status.get("rc") not in (None, 0)
         if service_failed != status_failed:
-            append_jsonl(os.path.join(state_dir(), "self-audit", "q137-divergence.jsonl"), {
+            row = {
                 "schema": "Q137_DIVERGENCE_V1", "at": iso(ctx.now), "entity": spec["rule"],
                 "unitFailure": service_failed, "statusFailure": status_failed,
-            })
+            }
+            row["observationId"] = hashlib.sha256(json.dumps({
+                "entity": row["entity"], "unitFailure": service_failed,
+                "statusFailure": status_failed,
+            }, sort_keys=True).encode()).hexdigest()
+            records.append_bounded(
+                os.path.join(state_dir(), "self-audit", "q137-divergence.jsonl"), row)
         key = f"linux/qrp-runtime/{name}"
         if active is True and (previous.get(key) or {}).get("active") is True:
-            append_jsonl(os.path.join(state_dir(), "self-audit", "q137-watchlist.jsonl"), {
+            row = {
                 "schema": "Q137_WATCHLIST_V1", "observedAt": iso(ctx.now),
                 "expiresAt": iso(ctx.now + timedelta(days=30)), "entity": spec["rule"], "reason": reason,
-            })
+            }
+            row["observationId"] = hashlib.sha256(json.dumps({
+                "entity": row["entity"], "reason": reason,
+                "expiresDate": (ctx.now + timedelta(days=30)).date().isoformat(),
+            }, sort_keys=True).encode()).hexdigest()
+            records.append_bounded(
+                os.path.join(state_dir(), "self-audit", "q137-watchlist.jsonl"), row)
         title = f"{spec['service']} " + ("not applicable (timer disabled)" if active is None else
                 (f"failed: {reason}" if active else "healthy"))
         rows.append({"key": key, "rule": spec["rule"], "active": active,

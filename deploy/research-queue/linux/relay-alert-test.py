@@ -15,15 +15,17 @@ class AlertUnits(unittest.TestCase):
         trigger = HERE / "relay-alert@.service"
         self.assertTrue(trigger.is_file())
         text = trigger.read_text(encoding="utf-8")
-        self.assertIn("ConditionPathExists=%h/.config/kayla-alerts/RUNNER_READY", text)
-        self.assertIn("kayla-alert-checks.service", text)
+        self.assertIn("ConditionPathExists=%E/kayla-alerts/RUNNER_READY", text)
+        self.assertIn("kayla-q137-alert-checks.service", text)
+        self.assertNotIn("start --wait kayla-alert-checks.service", text)
         self.assertIn("kayla-alert-agent.service", text)
         self.assertNotIn("Feishu", text)
         for name in ("relay-linux.service", "trl-registrar-linux.service"):
             unit = (HERE / name).read_text(encoding="utf-8")
             self.assertIn("OnFailure=relay-alert@%n", unit)
             self.assertNotIn("research-queue-alert@", unit)
-            self.assertIn("relay-alert-preflight.py", unit)
+            self.assertIn("relay-alert-guard.py", (HERE / "relay-alert@.service").read_text())
+            self.assertIn("q137_guard.py", unit)
 
     def test_preflight_binds_exact_pair_and_ready_marker(self):
         checker = HERE / "relay-alert-preflight.py"
