@@ -511,7 +511,7 @@ function compactValidationRows(values, days) {
 }
 
 /**
- * 选择的计算（不写任何东西）：规则读本轮清单；V1 的轮输出与改动之前逐字节相同，V2 的轮多出扣费多空差、去重与上限（selection-v2.js）。
+ * 选择的计算（不写任何东西）：规则读本轮清单；V1 的轮输出与改动之前逐字节相同，V2 的轮多出扣费后的超额、去重与上限（selection-v2.js）。
  * ruleOverride 只给 replaySelectionV2 用（只读重放，不动轮记录）。
  */
 function computeSelection({ roundId, round: r, sources, accessLog = null, ruleOverride = null }) {
@@ -536,7 +536,7 @@ function computeSelection({ roundId, round: r, sources, accessLog = null, ruleOv
       validation_book: { months: book.monthly_d.length, monthly_d: book.monthly_d, month_keys: book.months, sr: typeof sr === 'number' && Number.isFinite(sr) ? sr : null, limit_events: book.events } };
     if (!V2) return row;
     const v1Pass = row.selected;
-    const net = selectionV2.netLongShort(values, panel, valDays, rule);
+    const net = selectionV2.netExcess(values, panel, valDays, rule);
     if (v1Pass && net.net_mean !== null && net.positive_folds >= rule.net_of_cost.positive_folds_min) kept.set(c.candidate_id, compactValidationRows(values, valDays)); // 去重要的是验证期的逐日因子值：只留这些日子、Float32（200 个候选 × 全期 Float64 会爆内存）
     return { ...row, v1_pass: v1Pass, net_of_cost: net };
   });
@@ -562,7 +562,7 @@ function replaySelectionV2({ roundId, sources, accessLog = null }) {
     not_selected: out.not_selected, rule_sha256: out.rule_sha256, v1_selected_in_record: (rounds.selectionOf(roundId) || { selected: null }).selected };
 }
 
-/** F2 可交易性审计（只报告）：低换手 / 低波动一族（公式里有 turnover_f 或 ts_std）在验证折上的多空两腿里，ST、停牌、封板各有多少。 */
+/** F2 可交易性审计（只报告）：低换手 / 低波动一族（公式里有 turnover_f 或 ts_std）在验证折上的只做多腿里，ST、停牌、封板各有多少。 */
 function tradabilityAuditFamily({ roundId, sources, formulas = null, accessLog = null }) {
   for (const s of sources) need(!s.holdout, 'HOLDOUT_IN_SELECTION', s.label);
   const r = rounds.roundHead(roundId); need(r, 'ROUND_UNKNOWN', roundId);

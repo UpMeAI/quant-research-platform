@@ -74,7 +74,7 @@ test('规则是数据：V2 的折与 V1 相同且全在验证窗口里；清单�
   }
 });
 
-test('扣费：V1 选得进的候选，V2 因扣费后多空差在 < 4 / 6 折为正而拒绝（同一批公式、同一份面板）', () => {
+test('扣费：V1 选得进的候选，V2 因扣费后超额在 < 4 / 6 折为正而拒绝（同一批公式、同一份面板）', () => {
   const outA = freshData(); const a = toSelection(outA, manifestWith(R1_SELECTION_RULE));
   assert.ok(a.sel.selected.includes(`${a.r.round_id}:A001`), 'V1 accepts the reversal formula');
   const outB = freshData(); const b = toSelection(outB);
@@ -143,16 +143,17 @@ test('上限：每轮最多 20 个，按扣费后均值排序，其余 NOT_SELEC
 });
 
 test('V2 整条路径（执行器里）：放宽扣费折数让候选活下来 → 去重、上限都在选择记录里；记录带规则 sha；清单里的规则是数据', () => {
-  const loose = { ...JSON.parse(JSON.stringify(V2.RULE_V2)), net_of_cost: { ...V2.RULE_V2.net_of_cost, positive_folds_min: 1 }, cap: 2 };
+  const loose = { ...JSON.parse(JSON.stringify(V2.RULE_V2)), net_of_cost: { ...V2.RULE_V2.net_of_cost, positive_folds_min: 1 }, cap: 1 };
   const out = freshData(); const { r, sel } = toSelection(out, manifestWith(loose));
   const id = (n) => `${r.round_id}:${n}`;
   assert.equal(sel.rule_sha256, V2.ruleSha(loose));
   const st = Object.fromEntries(sel.candidates.map((c) => [c.candidate_id, c.status]));
   assert.equal(st[id('A001')], 'SELECTED', 'highest net, smaller id');
   assert.equal(st[id('A002')], `NOT_SELECTED_DUPLICATE_OF:${id('A001')}`, 'zscore of the same factor');
-  assert.equal(sel.selected.length, 2, 'cap 2 from the manifest');
+  assert.equal(sel.selected.length, 1, 'cap 1 from the manifest');
+  assert.equal(st[id('A003')], 'NOT_SELECTED_CAP', 'survives conditions 1-3, cut by the cap');
   assert.ok(Object.values(st).includes('NOT_SELECTED_CAP'));
-  assert.equal(sel.counts.selected, 2);
+  assert.equal(sel.counts.selected, 1);
   const rec = rounds.selectionOf(r.round_id);
   assert.equal(rec.rule_sha256, V2.ruleSha(loose)); assert.deepEqual(rec.selected, sel.selected); assert.deepEqual(rec.not_selected, sel.not_selected);
   const file = JSON.parse(fs.readFileSync(path.join(runDirOf(out, r.round_id), 'selection.json'), 'utf8'));
@@ -164,7 +165,7 @@ test('只读验证折：非验证面板被拒；留出段来源进不了选择�
   freshData();
   const f = runner.loadFrozenSpace();
   const mining = adapter.buildPanel({ sources: sources(), space: f.space, segment: 'MINING', from: segs.SEGMENTS.MINING.from, to: segs.SEGMENTS.MINING.to });
-  assert.throws(() => V2.netLongShort([[]], mining, [], V2.RULE_V2), code(/MINE_SELECT_NOT_VALIDATION_PANEL/));
+  assert.throws(() => V2.netExcess([[]], mining, [], V2.RULE_V2), code(/MINE_SELECT_NOT_VALIDATION_PANEL/));
   assert.throws(() => V2.tradabilityAudit([[]], mining, [], V2.RULE_V2), code(/MINE_SELECT_NOT_VALIDATION_PANEL/));
   assert.throws(() => V2.select([], mining, [], V2.RULE_V2), code(/MINE_SELECT_NOT_VALIDATION_PANEL/));
   const out = freshData(); const r = runner.requestRound({ generator: GP, cap: KNOWN.length, openedAt: '2026-11-20T02:00:00Z' });
@@ -176,7 +177,7 @@ test('只读验证折：非验证面板被拒；留出段来源进不了选择�
   // 逐折的统计只含折内的调仓日
   const days = panel.dates.map((d, t) => (d >= v.from ? t : -1)).filter((t) => t >= 0);
   const values = panel.dates.map((_, t) => panel.codes.map((__, j) => ((j * 7 + t) % 13)));
-  const n = V2.netLongShort(values, panel, days, V2.RULE_V2);
+  const n = V2.netExcess(values, panel, days, V2.RULE_V2);
   for (const fl of n.fold_net) assert.ok(fl.periods >= 0);
   assert.equal(n.fold_net.reduce((a, x) => a + x.periods, 0), n.periods, 'every period is in exactly one validation fold');
 });
@@ -235,6 +236,30 @@ test('命令行 selection-v2-replay / tradability-audit：只读、只报告，�
   assert.ok(JSON.parse(b.stdout).candidates >= 1);
   assert.ok(fs.existsSync(path.join(out, 'reports', `selection-v2-replay.${r.round_id}.json`)));
   assert.deepEqual(ledger(), before, 'the ledger is untouched');
+});
+
+test('条件 2（plan-coord Q2）：前 20% 只做多、扣自己的成本，减同期池内等权毛收益；没有空头腿；成本口径 GMINE_ITEM6_COST_GATE_FLOORS 并披露漏掉的两项', () => {
+  const n = V2.RULE_V2.net_of_cost;
+  assert.equal(n.cost_basis, 'GMINE_ITEM6_COST_GATE_FLOORS');
+  assert.equal(n.measure, 'TOP20_LONG_ONLY_NET_MINUS_EQUAL_WEIGHT_UNIVERSE_GROSS');
+  assert.deepEqual([n.cost_basis_omitted.exchange_fee_bp, n.cost_basis_omitted.transfer_fee_bp], [0.541, 0.1]);
+  assert.equal('legs' in n, false, 'no short leg in the rule');
+  assert.equal(require('../services/mining-sandbox/round-runner/holdout-scoring').NET.cost.commission_bps, 2.5);
+  freshData();
+  const r = runner.requestRound({ generator: GP, cap: KNOWN.length, openedAt: '2026-11-20T02:00:00Z' });
+  const f = runner.loadFrozenSpace(); const v = segs.SEGMENTS.VALIDATION;
+  const panel = adapter.buildPanel({ sources: sources(), space: f.space, segment: 'VALIDATION', from: segs.SEGMENTS.MINING.from, to: v.to });
+  const days = panel.dates.map((d, t) => (d >= v.from ? t : -1)).filter((t) => t >= 0);
+  const dsl = require('../services/mining-sandbox/dsl');
+  const values = selector.validationStats(dsl.parse('rank((-ret_1d))', f.dslSpace), panel, { holding_period: 5, rule: R1_SELECTION_RULE, neutralization: runner.neutralizationOf(rounds.roundHead(r.round_id)) }).values;
+  const ex = V2.netExcess(values, panel, days, V2.RULE_V2);
+  const book = require('../services/mining-sandbox/round-runner/holdout-scoring').longOnly(values, panel, 5, days);
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  assert.ok(Math.abs(ex.net_mean - mean(book.periods.map((p) => p.net - p.bench))) < 1e-12, 'mean of (net long-only - equal-weight gross) over the validation periods');
+  assert.equal(ex.periods, book.periods.length);
+  assert.equal(ex.fold_net.length, 6);
+  assert.ok(ex.limit_events && typeof ex.limit_events.entry_blocked_limit_up === 'number');
+  assert.ok(ex.positive_folds === ex.fold_net.filter((x) => x.net_mean > 0).length);
 });
 
 const V1_GOLDEN_SHA256 = '10a3a84de77815e36ad967e37212a9a85e594757c6ca9edae9dd542e699d501c';
