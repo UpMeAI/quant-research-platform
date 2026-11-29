@@ -1,10 +1,12 @@
 [Unit]
 Description=QRP trial-ledger request registrar
-OnFailure=research-queue-alert@trl-registrar.service
+OnFailure=relay-alert@%n
 
 [Service]
 Type=oneshot
 EnvironmentFile=%h/.config/research-queue/relay-registrar.env
+EnvironmentFile=%h/.config/kayla-alerts/q137-alert-release.env
+ExecCondition=/usr/bin/python3 -I ${QRP_ROOT}/deploy/research-queue/linux/relay-alert-preflight.py
 ExecStart=/usr/bin/flock -n %t/trl-registrar.lock /usr/bin/python3 ${QRP_ROOT}/deploy/research-queue/linux/trl-registrar-run.py --once
 Nice=10
 IOSchedulingClass=idle

@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -56,6 +57,24 @@ class AlertUnits(unittest.TestCase):
             current.unlink()
             current.symlink_to(wrong)
             self.assertNotEqual(run().returncode, 0)
+
+    def test_static_audit_detects_missing_target_and_enabled_rule(self):
+        audit = HERE / "relay-alert-audit.py"
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for name in ("relay-linux.service", "trl-registrar-linux.service"):
+                (root / name).write_text((HERE / name).read_text(encoding="utf-8"), encoding="utf-8")
+            rules = root / "rules.json"
+            rules.write_text(json.dumps({"rules": {}}), encoding="utf-8")
+            cmd = ["/usr/bin/python3", "-I", str(audit), "--unit-dir", str(root),
+                   "--rules", str(rules), "--enabled", "relay-linux.timer"]
+            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+            (root / "relay-alert@.service").write_text(
+                (HERE / "relay-alert@.service").read_text(encoding="utf-8"), encoding="utf-8")
+            rules.write_text(json.dumps({"rules": {
+                "qrp-relay-runtime": {}, "qrp-trl-registrar-runtime": {},
+            }}), encoding="utf-8")
+            self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":

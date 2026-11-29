@@ -34,6 +34,14 @@ the idempotent CLI runs and its exact bytes must match the existing receipt.
 
 Read-only/pre-switch modes:
 
+Amendment 5 routes both units' failure events through the single
+`relay-alert@.service` trigger into the canonical #122/#126 checks and agent.
+The trigger has no sender, secret, network call, or business decision. Both
+jobs and the trigger refuse to run unless `RUNNER_READY` is a regular,
+non-symlink file and the alert release/config links resolve to the exact
+reviewed paths in `q137-alert-release.env`. A disabled relay or TRL timer is
+`NOT_APPLICABLE`; runtime health is projected only by the canonical release.
+
 ```text
 relay-run.py --dry-run
 relay-run.py --shadow-root /srv/research-lane/scratch/q137-shadow/<cycle> --no-upload

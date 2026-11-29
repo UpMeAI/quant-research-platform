@@ -1,0 +1,3 @@
+# Exact reviewed paths only. Installer substitutes the manifest-bound release/config.
+Q137_ALERT_EXPECTED_RELEASE=/opt/kayla-ops/releases/REVIEWED_RELEASE_ID
+Q137_ALERT_EXPECTED_CONFIG=/opt/kayla-ops/config/releases/REVIEWED_CONFIG_ID
