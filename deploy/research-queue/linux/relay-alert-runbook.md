@@ -102,12 +102,57 @@ systemd-analyze --user verify "$USER_UNIT_DIR"/relay-alert@.service \
   "$USER_UNIT_DIR"/trl-registrar-linux.service "$USER_UNIT_DIR"/trl-registrar-linux.timer
 ```
 
+## Linux sender retreat and Mac restore
+
+Define this function in the operator shell before the handoff block. It is the
+only path used when the Linux sender is enabled but not proven able to deliver
+(a post-enable gate failure or a failed first natural delivery). It disables
+the Linux sender first and reads it back; only a proven disabled/inactive Linux
+sender prints `Q137_RESTORE_MAC_SENDER_REQUIRED`, which means: immediately run
+"Restore Mac sender" below on the Mac. `Q137_LINUX_SENDER_DISABLE_UNPROVEN`
+means do not restore Mac (never two senders); escalate.
+
+```sh
+restore_mac_recovery() {
+  set +e
+  RESTORE_SUFFIX=$(printf '%x%x' "$(date -u +%s)" "$$")
+  systemctl --user disable --now kayla-alert-agent.timer
+  systemctl --user stop kayla-alert-agent.service
+  RETREAT_OK=yes
+  test "$(systemctl --user is-enabled kayla-alert-agent.timer)" = disabled || RETREAT_OK=no
+  test "$(systemctl --user is-active kayla-alert-agent.timer)" = inactive || RETREAT_OK=no
+  test "$(systemctl --user is-active kayla-alert-agent.service)" = inactive || RETREAT_OK=no
+  python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$AUTH" "$RESTORE_SUFFIX"
+  python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$Q137_READY" "$RESTORE_SUFFIX"
+  RESTORE_RELEASE=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" release)
+  RESTORE_CONFIG=$(python3 -I "$RELEASE/tools/q137_runtime_tools.py" pointer-target "$POINTER_STATE" config)
+  sudo ln -s "$RESTORE_RELEASE" /opt/kayla-ops/.q137-restore-release
+  sudo mv -Tf /opt/kayla-ops/.q137-restore-release /opt/kayla-ops/current
+  sudo ln -s "$RESTORE_CONFIG" /opt/kayla-ops/config/.q137-restore-config
+  sudo mv -Tf /opt/kayla-ops/config/.q137-restore-config /opt/kayla-ops/config/current
+  systemctl --user daemon-reload
+  systemctl --user start kayla-alert-checks.timer kayla-five-machine-probe.timer
+  if test "$RETREAT_OK" = yes; then
+    echo Q137_RESTORE_MAC_SENDER_REQUIRED >&2
+  else
+    echo Q137_LINUX_SENDER_DISABLE_UNPROVEN >&2
+  fi
+}
+```
+
 ## Phase 2 credential and transport preflight before Mac bootout
 
 Before accepting any Mac bootout instruction, validate only the credential
 file's regular-file metadata, owner, mode and exact key names, then perform the
 real HTTPS no-incident reachability probe. Neither command prints or hashes a
 credential value. A failure leaves the Mac sender untouched.
+
+Limit: `transport-health` proves only verified-TLS reachability of the Feishu
+webhook host. Feishu answers a body-less `HEAD` with 4xx whether or not the bot
+token or sign secret is valid, and no documented non-posting request
+distinguishes them, so this probe cannot distinguish a wrong or stale token or
+secret from a valid one. Credential validity is proven only by the post-switch
+first natural delivery readback below; no synthetic message is ever sent.
 
 ```sh
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
@@ -159,6 +204,7 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" release-marker-create \
   "$Q137_READY" "$RELEASE/MANIFEST.json" "$CONFIG_DRY/rules.json" \
   "$CONFIG_LIVE/rules.json" "$ENV"
 systemctl --user start kayla-alert-checks.timer kayla-five-machine-probe.timer
+SWITCH_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 systemctl --user enable --now kayla-alert-agent.timer
 test "$(systemctl --user is-enabled "kayla-alert-agent.timer")" = enabled
 test "$(systemctl --user is-active "kayla-alert-agent.timer")" = active
@@ -167,9 +213,37 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
   "$READBACK" "$MAC_SENDER_OBSERVATION" --agent-timer kayla-alert-agent.timer
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-create \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$READBACK" --mode NO_EGRESS
-python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV"
-python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"
+if ! python3 -I "$RELEASE/tools/q137_runtime_tools.py" credential-gate "$FEISHU_ENV" ||
+   ! python3 -I "$RELEASE/tools/q137_runtime_tools.py" transport-health "$FEISHU_ENV"; then
+  trap - EXIT HUP INT TERM
+  restore_mac_recovery
+  exit 1
+fi
 trap - EXIT HUP INT TERM
+```
+
+A post-enable gate failure does not keep the unproven Linux sender: it runs
+`restore_mac_recovery` (Linux disabled and read back, then Mac restored).
+
+## Post-switch first natural delivery readback
+
+No synthetic alert is ever sent. After the switch, wait for the first natural
+real delivery attempt (`mode=live` row in `messages.jsonl`, e.g. a real
+incident or the daily digest) and read back only its `ok` result; message text
+and error text are never printed. Re-run this block after each agent cycle
+while it exits 3. Do not start LIVE promotion until it exits 0. On a failed
+first delivery the Linux sender is mute: restore the Mac sender at once.
+
+```sh
+set +e
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" delivery-readback "$FINAL_STATE" "$SWITCH_AT"
+DELIVERY_RC=$?
+set -e
+case "$DELIVERY_RC" in
+  0) ;;
+  3) echo Q137_FIRST_DELIVERY_PENDING >&2; exit 3 ;;
+  *) restore_mac_recovery; exit 1 ;;
+esac
 ```
 
 The no-egress agent writes only `kayla-alerts-q137-no-egress`; its dry-run cannot
@@ -263,5 +337,19 @@ python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$Q137_READY" "$
 ```
 
 Only after these Linux-inactive readbacks may the separately approved
-single-sender rollback restore Mac. Preserve all evidence. `RUNNER_READY`
-remains untouched.
+single-sender rollback restore Mac (next section). Preserve all evidence.
+`RUNNER_READY` remains untouched.
+
+## Restore Mac sender
+
+Run on the main Mac as the logged-in user, only after the Linux side printed
+`Q137_RESTORE_MAC_SENDER_REQUIRED` (or the Rollback readbacks above passed).
+The Mac checks and probe were never booted out; only the sender returns.
+
+```sh
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.kaylame.coordinator.alert-agent.plist"
+launchctl print "gui/$(id -u)/com.kaylame.coordinator.alert-agent" >/dev/null
+```
+
+Then record one Mac sender and zero Linux senders (Linux agent timer
+`disabled`/`inactive` as read back above).

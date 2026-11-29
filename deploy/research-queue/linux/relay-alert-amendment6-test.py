@@ -119,7 +119,7 @@ class Amendment6Test(unittest.TestCase):
         runbook = (ROOT / "relay-alert-runbook.md").read_text()
         no_egress = (ROOT / "kayla-q137-alert-agent-no-egress.service").read_text()
         self.assertIn('"$FINAL_STATE_SNAPSHOT" "$FINAL_STATE"', runbook)
-        self.assertIn("ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress", no_egress)
+        self.assertIn("StateDirectory=kayla-alerts-q137-no-egress\n", no_egress)
         successor = (ROOT / "relay-alert-successor.py").read_text()
         self.assertIn("Environment=ALERTS_STATE=%h/.local/state/kayla-alerts", successor)
 

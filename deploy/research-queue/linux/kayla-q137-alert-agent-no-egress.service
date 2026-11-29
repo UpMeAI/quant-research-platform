@@ -18,4 +18,3 @@ ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
 StateDirectory=kayla-alerts-q137-no-egress
 StateDirectoryMode=0700
-ReadWritePaths=%h/.local/state/kayla-alerts-q137-no-egress/state

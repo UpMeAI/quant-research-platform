@@ -64,19 +64,105 @@ def transport_health(path, timeout=10):
             not parsed.path.startswith("/open-apis/bot/v2/hook/") or
             parsed.username is not None or parsed.password is not None):
         raise ValueError("TRANSPORT_URL_INVALID")
-    connection = http.client.HTTPSConnection(
-        parsed.hostname, parsed.port or 443,
-        timeout=timeout, context=ssl.create_default_context())
     try:
-        target = parsed.path + (("?" + parsed.query) if parsed.query else "")
-        connection.request("HEAD", target, headers={"User-Agent": "q137-health/1"})
-        response = connection.getresponse()
-        response.read(4096)
-        if response.status >= 500:
-            raise ValueError("TRANSPORT_UNHEALTHY")
-    finally:
-        connection.close()
+        port = parsed.port or 443
+    except ValueError:
+        # The message would echo part of the credential URL.
+        raise ValueError("TRANSPORT_URL_INVALID") from None
+    # Limit (Sonnet R5 P2-a): a HEAD proves only verified-TLS reachability.
+    # Feishu answers 4xx to a body-less HEAD whether or not the bot token or
+    # sign secret is valid, and no documented non-posting check distinguishes
+    # them.  Credential validity is proven only by the runbook's readback of
+    # the first natural delivery (delivery-readback).
+    status = None
+    try:
+        connection = http.client.HTTPSConnection(
+            parsed.hostname, port, timeout=timeout, context=ssl.create_default_context())
+        try:
+            target = parsed.path + (("?" + parsed.query) if parsed.query else "")
+            connection.request("HEAD", target, headers={"User-Agent": "q137-health/1"})
+            response = connection.getresponse()
+            response.read(4096)
+            status = response.status
+        finally:
+            connection.close()
+    except http.client.HTTPException:
+        # e.g. InvalidURL, whose message embeds the webhook path (token).
+        raise ValueError("TRANSPORT_HTTP_ERROR") from None
+    except (OSError, ValueError, UnicodeError):
+        raise ValueError("TRANSPORT_UNREACHABLE") from None
+    if status >= 500:
+        raise ValueError("TRANSPORT_UNHEALTHY")
     return "TRANSPORT_REACHABLE_NO_INCIDENT"
+
+
+MAX_DELIVERY_LOG_TAIL = 4 * 1024 * 1024
+
+
+def _parse_time(value):
+    if not isinstance(value, str):
+        raise ValueError("DELIVERY_LOG_INVALID")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("DELIVERY_LOG_INVALID") from None
+    if parsed.tzinfo is None:
+        raise ValueError("DELIVERY_LOG_INVALID")
+    return parsed.astimezone(timezone.utc)
+
+
+def delivery_readback(state_dir, since):
+    """Classify the first real (mode=live) send attempt at or after SINCE.
+
+    Reads only the canonical agent's messages.jsonl tail; never prints the
+    message text, error text, or any credential.  Returns FIRST_LIVE_DELIVERY_OK,
+    NO_LIVE_DELIVERY_YET, or raises FIRST_LIVE_DELIVERY_FAILED.
+    """
+    since_at = _parse_time(since)
+    parent, name = _parent_fd(pathlib.Path(state_dir) / "messages.jsonl")
+    try:
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0),
+                         dir_fd=parent)
+        except FileNotFoundError:
+            return "NO_LIVE_DELIVERY_YET"
+    finally:
+        os.close(parent)
+    try:
+        row = os.fstat(fd)
+        if not stat.S_ISREG(row.st_mode) or row.st_uid != os.geteuid():
+            raise ValueError("DELIVERY_LOG_METADATA_INVALID")
+        start = max(0, row.st_size - MAX_DELIVERY_LOG_TAIL)
+        os.lseek(fd, start, os.SEEK_SET)
+        chunks, remaining = [], row.st_size - start
+        while remaining > 0:
+            chunk = os.read(fd, min(65536, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk); remaining -= len(chunk)
+    finally:
+        os.close(fd)
+    lines = b"".join(chunks).split(b"\n")
+    if start:
+        lines = lines[1:]  # drop the partial first line of a tail read
+    attempts = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            doc = json.loads(line)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError("DELIVERY_LOG_INVALID") from None
+        if not isinstance(doc, dict):
+            raise ValueError("DELIVERY_LOG_INVALID")
+        at = _parse_time(doc.get("at"))
+        if at >= since_at and doc.get("mode") == "live":
+            attempts.append((at, doc.get("ok") is True))
+    if not attempts:
+        return "NO_LIVE_DELIVERY_YET"
+    if not min(attempts, key=lambda item: item[0])[1]:
+        raise ValueError("FIRST_LIVE_DELIVERY_FAILED")
+    return "FIRST_LIVE_DELIVERY_OK"
 
 
 def empty_agent_state():
@@ -314,6 +400,41 @@ def final_reconcile(source, dest):
     return "PUBLISHED" if replacing_live_tree else "CREATED"
 
 
+def _parse_mountinfo(text):
+    points = set()
+    for line in text.splitlines():
+        fields = line.split(" ")
+        if len(fields) < 10 or "-" not in fields[6:]:
+            raise ValueError("MOUNTINFO_INVALID")
+        point = fields[4]
+        out, index = [], 0
+        while index < len(point):
+            if (point[index] == "\\" and index + 3 < len(point) and
+                    all(ch in "01234567" for ch in point[index + 1:index + 4])):
+                out.append(chr(int(point[index + 1:index + 4], 8))); index += 4
+            else:
+                out.append(point[index]); index += 1
+        points.add("".join(out))
+    if not points:
+        raise ValueError("MOUNTINFO_INVALID")
+    return points
+
+
+def _mount_points():
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as handle:
+        return _parse_mountinfo(handle.read())
+
+
+def _refuse_mount_point(parent_fd, name):
+    """Fail closed if NAME under PARENT_FD is a mount point (e.g. a bind-mounted
+    ReadWritePaths= entry): RENAME_EXCHANGE on it would return EBUSY or swap a
+    sandbox mount."""
+    row = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    path = os.path.join(os.readlink(f"/proc/self/fd/{parent_fd}"), name)
+    if row.st_dev != os.fstat(parent_fd).st_dev or path in _mount_points():
+        raise ValueError("NO_EGRESS_STATE_MOUNT_POINT")
+
+
 def prepare_no_egress_state(source, dest):
     """Refresh a private agent state tree without ever writing the live tree."""
     source = pathlib.Path(source)
@@ -384,6 +505,8 @@ def prepare_no_egress_state(source, dest):
 
     source_fd = None
     try:
+        if os.path.lexists(os.path.join(f"/proc/self/fd/{dest_parent}", dest_name)):
+            _refuse_mount_point(dest_parent, dest_name)
         source_fd = os.open(source_name, os.O_RDONLY | os.O_DIRECTORY |
                             getattr(os, "O_NOFOLLOW", 0), dir_fd=source_parent)
         os.mkdir(tmp, 0o700, dir_fd=dest_parent)
@@ -402,6 +525,7 @@ def prepare_no_egress_state(source, dest):
         else:
             if not stat.S_ISDIR(row.st_mode):
                 raise ValueError("NO_EGRESS_STATE_PATH_INVALID")
+            _refuse_mount_point(dest_parent, dest_name)
             _rename_exchange(dest_parent, tmp, dest_name)
             remove_tree(dest_parent, tmp)
             tmp = None
@@ -642,6 +766,8 @@ def main(argv=None):
     credentials.add_argument("path")
     transport = sub.add_parser("transport-health")
     transport.add_argument("path")
+    delivery = sub.add_parser("delivery-readback")
+    delivery.add_argument("state_dir"); delivery.add_argument("since")
     rel = sub.add_parser("release-marker-create")
     rel.add_argument("path"); rel.add_argument("manifest"); rel.add_argument("dry_config")
     rel.add_argument("live_config"); rel.add_argument("env")
@@ -675,6 +801,11 @@ def main(argv=None):
             result = credential_gate(args.path)
         elif args.command == "transport-health":
             result = transport_health(args.path)
+        elif args.command == "delivery-readback":
+            result = delivery_readback(args.state_dir, args.since)
+            if result == "NO_LIVE_DELIVERY_YET":
+                print(result)
+                return 3
         elif args.command == "release-marker-create":
             result = marker_create(args.path, {
                 "schema": "Q137_RELEASE_READY_V1", "manifestSha256": sha256_file(args.manifest),
@@ -705,6 +836,10 @@ def main(argv=None):
             if not args.suffix or any(ch not in "0123456789abcdef" for ch in args.suffix):
                 raise ValueError("RETIRE_SUFFIX_INVALID")
             result = marker_retire(args.path, args.suffix)
+    except http.client.HTTPException:
+        # Never echo the message: InvalidURL embeds the credential URL.
+        print("HTTPException:Q137_HTTP_ERROR", file=sys.stderr)
+        return 1
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(type(exc).__name__ + ":" + str(exc), file=sys.stderr)
         return 1
