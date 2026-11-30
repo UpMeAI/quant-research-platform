@@ -66,7 +66,7 @@ test('A5: 新格子在 market = US_EQUITY 或 CRYPTO 一律拒绝（美股另写
   }
 });
 
-test('A5: MARKET 范围、RISK_LAYER_STATE 层、RETIRED 之外的状态都不在新格子里', () => {
+test('A5: MARKET 范围、RISK_LAYER_STATE 层都不在新格子里；INDUSTRY_CYCLE_CHANGE 不进初筛闸', () => {
   for (const cls of NEW_CELL_CLASSES) {
     refuses(withEntry(entry({ class: cls, input_scope: 'MARKET' })), /FACTOR_LIBRARY_MATRIX/, `${cls} MARKET`);
     for (const use of ['K_SCALE', 'CAP']) {
@@ -76,8 +76,9 @@ test('A5: MARKET 范围、RISK_LAYER_STATE 层、RETIRED 之外的状态都不�
   // 新类 INDUSTRY_CYCLE_CHANGE 不进初筛闸；EARNINGS_REVISION × GATE_EXCLUDE_ONLY 照旧接受
   refuses(withEntry(entry({ class: 'INDUSTRY_CYCLE_CHANGE', use: 'GATE_EXCLUDE_ONLY' })), /FACTOR_LIBRARY_MATRIX/);
   accepts(withEntry(entry({ class: 'EARNINGS_REVISION', use: 'GATE_EXCLUDE_ONLY' })));
-  // 修订 5 的状态条件是 {CANDIDATE, RESEARCH}（+ 带签字的 LIVE_IN_RULE）；RETIRED 不在其中（见 PR 说明里的歧义）
-  refuses(withEntry(entry({ status: 'RETIRED' })), /FACTOR_LIBRARY_MATRIX/);
+  // 裁定 (b)：RETIRED 在新格子里接受（升格过的条目必须能退役），不要求签字记录
+  for (const cls of NEW_CELL_CLASSES) for (const scope of SCOPES_OK) accepts(withEntry(entry({ class: cls, input_scope: scope, status: 'RETIRED' })), `${cls} ${scope} RETIRED`);
+  refuses(withEntry(entry({ market: 'US_EQUITY', status: 'RETIRED' })), /FACTOR_LIBRARY_MATRIX/);
 });
 
 test('A5: LIVE_IN_RULE 在新格子里没有 signature_record 拒绝（不论来源、类、范围）', () => {
@@ -100,11 +101,27 @@ const legacyInCell = (patch = {}) => {
   return d;
 };
 
-test('A5: LIVE_IN_RULE 带有效 signature_record 通过本格的检查；缺记录拒绝；新来源的条目仍被「新因子不是 LIVE_IN_RULE」拒绝（#218 规则不变）', () => {
+const aiEntry = (patch = {}) => entry({ origin: 'AI_MINED_LLM', mining: { round_id: 'R-TEST', candidate_id: 'C-TEST' }, ...patch });
+
+test('A5 裁定 (a)：新格子里 LIVE_IN_RULE 带 signature_record，任何来源（HUMAN、AI、LEGACY）都接受；同一条目没有记录就拒绝', () => {
   assert.equal(RAW.factors.find((f) => f.factor_id === LEGACY_ID).status, 'LIVE_IN_RULE', '夹具前提');
+  for (const cls of NEW_CELL_CLASSES) for (const scope of SCOPES_OK) {
+    for (const make of [entry, aiEntry]) {
+      accepts(withEntry(make({ class: cls, input_scope: scope, status: 'LIVE_IN_RULE', signature_record: SIGNATURE })), `${make === entry ? 'HUMAN' : 'AI'} ${cls} ${scope} 带记录`);
+      refuses(withEntry(make({ class: cls, input_scope: scope, status: 'LIVE_IN_RULE' })), /FACTOR_LIBRARY_SIGNATURE_RECORD_REQUIRED/, `${make === entry ? 'HUMAN' : 'AI'} ${cls} ${scope} 无记录`);
+    }
+  }
   accepts(legacyInCell({ signature_record: SIGNATURE }));
   refuses(legacyInCell({}), /FACTOR_LIBRARY_SIGNATURE_RECORD_REQUIRED/);
-  refuses(withEntry(entry({ status: 'LIVE_IN_RULE', signature_record: SIGNATURE })), /FACTOR_LIBRARY_STATUS/);
+});
+
+test('A5 裁定 (a)：#218 的「新来源不能是 LIVE_IN_RULE」对其他格子不变，带签字记录也不能绕过；新格子的 CN_A 条件不变', () => {
+  const live = { status: 'LIVE_IN_RULE', signature_record: SIGNATURE };
+  refuses(withEntry(entry({ class: 'MOMENTUM', ...live })), /FACTOR_LIBRARY_STATUS/, '其他 RANK 格');
+  refuses(withEntry(entry({ class: 'EARNINGS_REVISION', use: 'GATE_EXCLUDE_ONLY', ...live })), /FACTOR_LIBRARY_STATUS/, '初筛格');
+  refuses(withEntry(entry({ class: 'EARNINGS_REVISION', input_scope: 'MARKET', ...live })), /FACTOR_LIBRARY_STATUS/, 'MARKET 范围');
+  refuses(withEntry(aiEntry({ class: 'MOMENTUM', ...live })), /FACTOR_LIBRARY_STATUS/, 'AI 其他格');
+  for (const market of ['US_EQUITY', 'CRYPTO']) refuses(withEntry(entry({ market, ...live })), /FACTOR_LIBRARY_(STATUS|MATRIX)/, market);
 });
 
 test('A5: 清单里 SELECTION × RANK 里的 INDUSTRY_CYCLE（水平值）仍然拒绝；它的风控层格子不变', () => {
