@@ -27,7 +27,7 @@ test('W21: a registered reading outside the frozen mining space is refused with 
 });
 
 for (const market of ['US_EQUITY', 'CRYPTO']) {
-  test(`W21: ${market} without a frozen mining space fails closed`, () => {
+  test(`W21: ${market} without a frozen mining space is refused by design (FOR_MARKET)`, () => {
     const registry = F.makeRegistry({
       market,
       mining_space: null,
@@ -38,7 +38,7 @@ for (const market of ['US_EQUITY', 'CRYPTO']) {
       holding_periods: [5],
     });
     const idea = F.goodIdea({ readings: ['R1', 'R2'], holding_periods: [5] });
-    assert.deepEqual(codes(V.validateIdeaDraft(idea, F.ctx({ market, registry }))), ['FACTOR_IDEA_NO_FROZEN_SPACE']);
+    assert.deepEqual(codes(V.validateIdeaDraft(idea, F.ctx({ market, registry }))), ['FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET']);
   });
 }
 

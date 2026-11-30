@@ -65,7 +65,10 @@ function validateIdeaDraft(d, ctx) {
   const space = reg.mining_space;
   const frozenSpace = isObj(space) && space.schema === 'MINING_SPACE_V1' && SHA64.test(space.sha256 || '')
     && SHA64.test(space.freeze_sha256 || '') && space.market === SPACE_MARKET[ctx.market];
-  if (!frozenSpace) add('FACTOR_IDEA_NO_FROZEN_SPACE', ctx.market);
+  // no space by design (US, crypto: reg.mining_space is null for a market other than CN_A) is told apart from a CN_A space that failed to load or verify (a defect)
+  const noSpaceByDesign = reg.mining_space === null && ctx.market !== 'CN_A';
+  if (!frozenSpace && noSpaceByDesign) add('FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET', ctx.market);
+  else if (!frozenSpace) add('FACTOR_IDEA_NO_FROZEN_SPACE', ctx.market);
   else if (registeredReadings) {
     for (const id of d.readings) if (reg.readings[id].origin !== 'SPACE') add('FACTOR_IDEA_READING_NOT_IN_MINING_SPACE', `${id}@${space.sha256}`);
   }

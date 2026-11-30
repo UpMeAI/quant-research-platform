@@ -6,7 +6,7 @@ const path = require('path');
 const { canonicalJson, sha256, isObj, SHA64 } = require('../research-queue-agent/canon');
 const { validateCard } = require('../research-queue-agent/card');
 const { validateIdeaRecord } = require('../research-queue-agent/factor-idea');
-const { buildRegistryView } = require('../research-queue-agent/registries');
+const { registryFor: frozenRegistryFor } = require('../research-queue-host/frozen-registry');
 const { packWeek } = require('../research-queue-agent/facts');
 const { contentHash } = require('./canonical');
 
@@ -106,7 +106,7 @@ function projectIdea(idea) {
   return { ...body, recordHash: contentHash(body) };
 }
 
-function load({ root = defaultRoot(), registryFor = (market) => buildRegistryView({ market }) } = {}) {
+function load({ root = defaultRoot(), registryFor = (market) => frozenRegistryFor(market) } = {}) {
   if (!fs.existsSync(root)) return { state: 'NO_VALIDATED_AI_CARDS_YET', cards: [], ideas: [], unverified: [], superseded: [] };
   const verified = []; const unverified = [];
   for (const host of fs.readdirSync(root).sort()) {

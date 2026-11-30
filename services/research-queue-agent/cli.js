@@ -43,8 +43,7 @@ function consumerCommand(sub, argv) {
   if (sub === 'stage') {
     for (const k of ['row-json', 'input', 'out']) if (!a[k]) usage(`--${k} is required`);
     const { stageFiles } = require('./stage');
-    const { buildRegistryView } = require('./registries');
-    const s = stageFiles({ row: JSON.parse(a['row-json']), input: readJson(a.input), buildRegistry: (market) => buildRegistryView({ market }) });
+    const s = stageFiles({ row: JSON.parse(a['row-json']), input: readJson(a.input), buildRegistry: (market) => require('../research-queue-host/frozen-registry').registryFor(market) });
     fs.mkdirSync(a.out, { recursive: true });
     for (const [name, doc] of [['task.json', s.task], ['bundle.json', s.bundle]]) {
       fs.writeFileSync(path.join(a.out, `${name}.tmp`), `${canonicalJson(doc)}\n`);
