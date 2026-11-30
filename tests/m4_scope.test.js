@@ -187,16 +187,20 @@ test('A4.4 页面：平台 M4 一行 NOT_VERIFIED、M5 OUT_OF_SCOPE、A/B 方向
   assert.match(detailHtml, /已列入 M4 范围，尚未接入/);
   assert.doesNotMatch(detailHtml, /尚未验证|NOT_VERIFIED/);
   const statusHtml = await renderPage(model, '#runtime-status?strategy=CARRY_V2_SHADOW_10000USDT');
-  assert.match(statusHtml, /M4 范围：同一工作台增加策略 \/ 市场/);
-  assert.match(statusHtml, /平台级 M4：尚未验证/);
-  assert.match(statusHtml, /M5：本轮不做/);
-  assert.match(statusHtml, /从 Cycle 线索进入 A\/B 增量评价：未立项/);
+  // 审计 20261130 F7（L9）：数据页不再展示 V8.1 的 M0–M5 / 平台级 M4，改为链接计划看板 M1–M13；
+  // 修订 4 的 M4 范围仍由生产者给出（下面直接读模型），页面不显示
+  assert.doesNotMatch(statusHtml, /M4 范围|平台级 M4|M5：|产品阶段证据/);
+  assert.match(statusHtml, /href="https:\/\/claude\.ai\/artifact\/FRVxVeJhb9f1aVgPAcCePB"/);
+  assert.equal(scope.title, 'M4 范围：同一工作台增加策略 / 市场');
+  assert.equal(scope.state_label, '尚未验证');
+  assert.equal(scope.m5_state_label, '本轮不做');
+  assert.deepEqual(scope.other_directions.map((item) => `${item.label}：${item.state_label}`), ['从 Cycle 线索进入 A/B 增量评价：未立项']);
   // A4.2 其余两条还没有导入档案（Quick Shot V3、C17_V2、US_CORE 与本测试进程里加的测试范围项写「已接入」）
-  assert.equal((statusHtml.match(/已列入 M4 范围，尚未接入/g) || []).length, 2);
+  assert.equal(scope.items.filter((item) => item.state_label === '已列入 M4 范围，尚未接入').length, 2);
   assert.equal(scope.items.filter((item) => item.state === 'IN_SCOPE_NOT_ONBOARDED').length, 2);
-  assert.match(statusHtml, /第 1 批 · Quick Shot V3<\/strong>（USDT）：已接入，按本策略自己的 M0→M3 记录/);
-  assert.match(statusHtml, /第 2 批 · 美股核心轮动<\/strong>（USD）：已接入，按本策略自己的 M0→M3 记录/);
-  assert.match(statusHtml, /第 2 批 · Ashare-V6 个股账本（五段链）<\/strong>（CNY）：已列入 M4 范围，尚未接入<br><span class="muted-inline">策略身份在其 K2 冻结时确定/);
+  assert.equal(scope.items.find((item) => item.id === 'QUICK_SHOT_V3').state_label, '已接入，按本策略自己的 M0→M3 记录');
+  assert.equal(scope.items.find((item) => item.id === 'US_CORE').state_label, '已接入，按本策略自己的 M0→M3 记录');
+  assert.match(scope.items.find((item) => item.batch === 2 && item.currency === 'CNY').identity_note, /^策略身份在其 K2 冻结时确定/);
   for (const item of scope.items) assert.ok(!/零|0 \/ /.test(item.state_label));
 
   // 首案页面：它不在 A4.2 里，不带范围标签；阶段行里 M4 是平台级 NOT_VERIFIED，M5 仍 OUT_OF_SCOPE

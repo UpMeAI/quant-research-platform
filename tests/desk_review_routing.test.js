@@ -486,7 +486,7 @@ test('补开 case 之后 US_CORE 页能出：运行状态页对非 US_V5 型的�
     };
     const model = await withDeskRoot(makeDesk(), () => require('../services/research-workspace').readModel({ strategyRef: US_CORE, diagnostic }));
     const status = model.views['runtime-status'];
-    assert.equal(status.answer, 'M1 诊断输入已完成内容校验：2 个文件，当前没有诊断输入缺口。');
+    assert.equal(status.answer, '原版诊断输入已完成内容校验：2 个文件，当前没有诊断输入缺口。');
     assert.equal(status.sources.length, 1);
     assert.equal(status.sources[0].file_name, '2 个文件');
     assert.equal(status.diagnostic_sources, null);
