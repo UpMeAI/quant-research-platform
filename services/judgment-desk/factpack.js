@@ -18,14 +18,15 @@ const QUESTION_MAX = 2000;
 
 class ExportInvalid extends Error { constructor(code) { super(code); this.code = code; } }
 
-function readExport(file, cls) {
+function readExport(file, cls, allowEmpty = false) {
   const bytes = fs.readFileSync(file);
   let doc; try { doc = JSON.parse(bytes.toString('utf8')); } catch { throw new ExportInvalid('JSON'); }
   if (!isObj(doc) || Object.keys(doc).some((k) => !EXPORT_KEYS.includes(k)) || EXPORT_KEYS.some((k) => !(k in doc))) throw new ExportInvalid('KEYS');
   if (doc.schema !== SCHEMAS.EXPORT) throw new ExportInvalid('SCHEMA');
   if (doc.class !== cls) throw new ExportInvalid('CLASS');
   if (!isText(doc.asOf) || !isText(doc.dataCutoff)) throw new ExportInvalid('TIMES');
-  if (!Array.isArray(doc.facts) || !doc.facts.length) throw new ExportInvalid('FACTS');
+  // facts [] is valid only for a path the config marks allowEmpty (JD_SOURCES_E: the posmgmt exports have nothing to say at 0 positions); every other file keeps the non-empty rule
+  if (!Array.isArray(doc.facts) || (!doc.facts.length && !allowEmpty)) throw new ExportInvalid('FACTS');
   for (const f of doc.facts) {
     if (!isObj(f) || Object.keys(f).sort().join() !== 'name,value' || !READING.test(f.name)) throw new ExportInvalid('FACT_SHAPE');
     // posmgmt_* facts (POSITION_MGMT_LAYER_V1 P3) are class E only and must match their closed shape; otherwise the whole export is invalid (fail closed)
@@ -72,12 +73,17 @@ function buildFactPack({ askedAt, question, config, paths }) {
 
   // class B..I
   for (const c of CLASSES.filter((x) => x !== 'A')) {
-    const list = [...config.sources[c]].sort();
-    const files = []; const problems = []; let ok = 0;
-    for (const rel of list) {
+    const list = config.sources[c].map((e) => (typeof e === 'string' ? { path: e, allowEmpty: false } : e)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const files = []; const problems = []; let ok = 0; let empty = 0;
+    for (const { path: rel, allowEmpty } of list) {
       let ex;
-      try { ex = readExport(path.join(paths.exportDir, rel), c); } catch (e) {
+      try { ex = readExport(path.join(paths.exportDir, rel), c, allowEmpty); } catch (e) {
         problems.push(e instanceof ExportInvalid ? `${c}:EXPORT_INVALID:${rel}:${e.code}` : `${c}:FILE_NOT_FOUND:${rel}`);
+        continue;
+      }
+      if (ex.doc.facts.length === 0) { // an allowed empty file: EMPTY, not MISSING / INVALID / STALE; no fact, no sentinel
+        files.push({ file: `export/${rel}`, sha256: ex.sha, status: 'EMPTY', factCount: 0, asOf: ex.doc.asOf, dataCutoff: ex.doc.dataCutoff });
+        empty++;
         continue;
       }
       files.push({ file: `export/${rel}`, sha256: ex.sha });
@@ -89,6 +95,7 @@ function buildFactPack({ askedAt, question, config, paths }) {
     }
     missing.push(...problems);
     if (ok > 0) classes[c] = { status: 'OK', reason: null, files };
+    else if (empty > 0 && !problems.length && empty === list.length) classes[c] = { status: 'EMPTY', reason: null, files };
     else {
       const reason = !list.length ? 'NO_SOURCE_CONFIGURED' : (problems[0] || 'NO_USABLE_FACT').replace(/^[A-I]:/, '');
       classes[c] = { status: 'MISSING', reason, files };

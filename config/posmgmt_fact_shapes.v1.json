@@ -21,6 +21,7 @@
     },
     "posmgmt_position_guard": {
       "meaning": "POSITION_GUARD_V1 M1 reading, one fact per position: cost, unrealised P&L (gross of the sell cost), the break-even line and the trail line, in the producer's own units. Readings only: they change no exit, stop or order (JD_SOURCES_E ruling NOTE_1 dfea22de).",
+      "unrealisedPnlDisplayLabel": "毛额（未扣卖出成本）",
       "keys": ["positionId", "securityId", "cost", "unrealisedPnl", "breakevenLine", "trailLine", "missing"],
       "nullable": ["cost", "unrealisedPnl", "breakevenLine", "trailLine"]
     },
