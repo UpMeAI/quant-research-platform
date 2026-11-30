@@ -45,18 +45,24 @@ esac
 
 PYN='import socket
 r = []
-for fam, name in ((socket.AF_INET, "AF_INET"), (socket.AF_INET6, "AF_INET6")):
+# 192.0.2.1 is TEST-NET-1 (RFC 5737): non-routable, so nothing leaves the host whatever happens; an immediate refusal (EPERM from IPAddressDeny,
+# EAFNOSUPPORT from RestrictAddressFamilies) and a timeout both mean "no connection". Only an established connection is a failure.
+for fam, name, addr in ((socket.AF_INET, "AF_INET", ("192.0.2.1", 443)), (socket.AF_INET6, "AF_INET6", ("::1", 9))):
     try:
-        s = socket.socket(fam, socket.SOCK_STREAM); s.settimeout(2); s.connect(("1.1.1.1", 443) if fam == socket.AF_INET else ("::1", 9)); r.append(name + " CONNECTED")
+        s = socket.socket(fam, socket.SOCK_STREAM); s.settimeout(2); s.connect(addr); r.append(name + " CONNECTED")
     except OSError as e:
-        r.append("%s DENIED errno=%s %s" % (name, e.errno, e.strerror))
+        r.append("%s NO_CONNECTION errno=%s %s" % (name, e.errno, e.strerror or e))
 try:
     socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close(); r.append("AF_UNIX allowed")
 except OSError as e:
     r.append("AF_UNIX DENIED %s" % e)
 print(" | ".join(r))'
 out=$(run python3 -c "$PYN" 2>&1 | tail -1); say "network attempts -> $out"
-case "$out" in *CONNECTED*) fail "an outbound TCP connection was possible";; *"AF_INET DENIED"*"AF_UNIX allowed"*) pass "forbidden connection refused; only AF_UNIX is available";; *) fail "unexpected network result";; esac
+case "$out" in
+  *CONNECTED*) fail "an outbound connection was established";;
+  *"AF_INET NO_CONNECTION"*"AF_INET6 NO_CONNECTION"*"AF_UNIX allowed"*) pass "no outbound connection (refused or timed out); AF_UNIX is available";;
+  *) fail "unexpected network result";;
+esac
 
 JD="$NODE $REPO/services/judgment-desk/cli.js ask --market CN --question evidence"
 out=$(run -E PGPASSWORD=synthetic -E JD_EXPORT_DIR="$EXP" -E JD_PLAYBOOK_STATE_DIR="$PBS" -E JD_ARCHIVE_DIR="$ARC" -E JD_GATEWAY_SOCKET="$SOCK" $JD 2>&1 | tail -1); say "start with a DB account in the env -> $out"

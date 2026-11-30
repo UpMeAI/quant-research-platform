@@ -192,6 +192,12 @@ test('JD-8 L3: the unit mounts the exports read-only, has one writable dir (the 
   assert.match(u.get('ExecStart')[0], /services\/judgment-desk\/cli\.js/);
   const evidence = fs.readFileSync(path.join(ROOT, 'deploy', 'judgment-desk', 'host_evidence.sh'), 'utf8');
   for (const needle of ['ReadOnlyPaths', 'ReadWritePaths', 'RestrictAddressFamilies=AF_UNIX', 'systemd-run']) assert.ok(evidence.includes(needle), needle);
+  // the outbound probe targets TEST-NET-1 (non-routable): an immediate refusal (EPERM / EAFNOSUPPORT) or a timeout both pass, CONNECTED fails
+  assert.ok(evidence.includes('192.0.2.1'));
+  assert.equal(evidence.includes('1.1.1.1'), false);
+  assert.match(evidence, /settimeout\(2\)/);
+  assert.ok(evidence.includes('NO_CONNECTION'));
+  assert.match(evidence, /\*CONNECTED\*\) fail/);
 });
 
 // ---- L4: no ledger accepts the response ------------------------------------------------------------------------------------
