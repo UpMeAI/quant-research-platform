@@ -351,10 +351,11 @@ const SCHEMAS = Object.freeze({
     schema: 's', contract_ref: 'o', producer: 's', registered_at: 's', registered_by: 's', sources: 'a', dedupe: 'o', factors: 'a', not_registered: 'a', production_effect: 's',
   },
   FACTOR_LIBRARY_ENTRY_V1: {
-    _doc: 'FACTOR_LIBRARY_V1 的一条因子（§2.2）：层只开 SELECTION_CROSS_SECTION；class 八类（OTHER 写理由）；formula 在 P0 只收 CF:<repo>:<path>#<entry>（DSL 留给 P1）；mechanism_id 必须已在机制登记表；LEGACY_RULE 绑定钉版源文件（repo、commit、path、sha256、extract），不重新判定；读不到的写进 unverified[]',
+    _doc: 'FACTOR_LIBRARY_V1 的一条因子（§2.2）：层 SELECTION_CROSS_SECTION 与 RISK_LAYER_STATE（FACTOR_LIBRARY_ROLES_REGIME_V1 A1）；class 二十类（OTHER 写理由），use、input_scope、conformance、pit_status、direction、capFloor 按 A2 允许清单校验（旧规则条目可未迁移，P1 迁）；formula 在 P0 只收 CF:<repo>:<path>#<entry>（DSL 留给 P1）；mechanism_id 必须已在机制登记表；LEGACY_RULE 绑定钉版源文件（repo、commit、path、sha256、extract），不重新判定；读不到的写进 unverified[]',
     factor_id: 's', market: 's', universe: 'o', layer: 's', class: 's', class_reason_zh: 's?', definition_zh: 's', formula: 's', inputs: 'a', pit_available_at: 's',
     horizon: 'o', economic_logic_zh: 's', origin: 's', mining: 'o?', status: 's', mechanism_id: 's?', rule_ref: 'o?', weight_in_rule: 'o?', composite: 'o?',
     correlation: 'o', dedupe: 'o', evidence: 'o', source: 'o?', code_refs: 'a', unverified: 'a',
+    use: 's~', input_scope: 's~', conformance: 's~', pit_status: 's~', direction: '*~', capFloor: '*~',
   },
   MINING_SPACE_V1: {
     _doc: '研究框架修订 2026-11-16 §3.2（RF1116，签字 fd22876f / 39f8c17c）—— 每轮开跑前冻结的挖掘搜索空间：已登记的读数（各写 PIT 可得时刻）、白名单算子的子集（每个都要有 role FEATURE、三项 PASS 的因果证据）、常数网格、回看窗口（≤ 250）、持有期、记号 ≤ 20、嵌套 ≤ 5；冻结页写出清单 sha256，台账行与轮次清单引用它（services/mining-sandbox/space.js）',
