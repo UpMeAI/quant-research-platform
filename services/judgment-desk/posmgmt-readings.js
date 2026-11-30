@@ -6,7 +6,7 @@
  */
 const { need, isObj, isText } = require('./common');
 
-const NAMES = Object.freeze({ M2: 'posmgmt_roll_reading', M3: 'posmgmt_t_reading', COUNT: 'posmgmt_manual_record_count' });
+const NAMES = Object.freeze({ M2: 'posmgmt_roll_reading', M3: 'posmgmt_t_reading', GUARD: 'posmgmt_position_guard', COUNT: 'posmgmt_manual_record_count' });
 const FORBIDDEN_KEY = /target|prob|win_?rate|confidence|advice|advis|recommend|suggest|signal|expect|forecast|buy|sell|(?:^|[^a-z])action|direction|目标|概率|建议|胜率|置信/i;
 const T_TYPES = ['POSITIVE_T', 'INVERSE_T'];
 const SIDES = ['UP', 'DOWN'];
@@ -59,6 +59,17 @@ function checkM3(v) {
   nullsListed(v, M3_NULLABLE, w);
 }
 
+// POSITION_GUARD_V1 readings (M1), JD_SOURCES_E ruling NOTE_1 dfea22de: per position, cost, unrealised P&L, the break-even line and the trail line.
+const GUARD_KEYS = ['positionId', 'securityId', 'cost', 'unrealisedPnl', 'breakevenLine', 'trailLine', 'missing'];
+const GUARD_NULLABLE = ['cost', 'unrealisedPnl', 'breakevenLine', 'trailLine'];
+function checkGuard(v) {
+  const w = NAMES.GUARD;
+  closed(v, GUARD_KEYS, w);
+  if (!isText(v.positionId) || !isText(v.securityId)) bad(`${w}: ids`);
+  for (const k of GUARD_NULLABLE) optNum(v, k, w);
+  nullsListed(v, GUARD_NULLABLE, w);
+}
+
 function checkCount(v) {
   const w = NAMES.COUNT;
   closed(v, ['tCount', 'rollCount', 'missing'], w);
@@ -66,7 +77,7 @@ function checkCount(v) {
   nullsListed(v, ['tCount', 'rollCount'], w);
 }
 
-const CHECKS = { [NAMES.M2]: checkM2, [NAMES.M3]: checkM3, [NAMES.COUNT]: checkCount };
+const CHECKS = { [NAMES.M2]: checkM2, [NAMES.M3]: checkM3, [NAMES.GUARD]: checkGuard, [NAMES.COUNT]: checkCount };
 const isPosmgmtName = (name) => typeof name === 'string' && name.startsWith('posmgmt_');
 function validateReading(name, value) {
   if (!CHECKS[name]) bad(`unknown fact name ${name}`);

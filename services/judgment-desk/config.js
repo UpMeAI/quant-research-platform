@@ -24,7 +24,10 @@ function validateConfig(cfg) {
   if (!isObj(cfg.sources)) bad('sources');
   for (const c of CLASSES) {
     if (c === 'A') continue;
-    if (!Array.isArray(cfg.sources[c]) || !cfg.sources[c].every((f) => isText(f) && !f.startsWith('/') && !f.split('/').includes('..'))) bad(`sources.${c}`);
+    const okPath = (f) => isText(f) && !f.startsWith('/') && !f.split('/').includes('..');
+    // class E only: an entry may be {path, allowEmpty: boolean} (JD_SOURCES_E, plan-coord): allowEmpty true lets that one file hold facts [] and be recorded EMPTY
+    const okEntry = (f) => okPath(f) || (c === 'E' && isObj(f) && Object.keys(f).sort().join() === 'allowEmpty,path' && okPath(f.path) && typeof f.allowEmpty === 'boolean');
+    if (!Array.isArray(cfg.sources[c]) || !cfg.sources[c].every(okEntry)) bad(`sources.${c}`);
   }
   if (!isObj(cfg.gateway)) bad('gateway');
   for (const tier of ['flash', 'pro']) {
