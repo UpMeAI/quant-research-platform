@@ -12,6 +12,7 @@ const path = require('path');
 const H = require('./_judgment_desk_helpers');
 const { buildFactPack } = require('../services/judgment-desk/factpack');
 const R = require('../services/judgment-desk/posmgmt-readings');
+const { validateConfig } = require('../services/judgment-desk/config');
 
 const ASKED = '2026-12-02T09:00:00+08:00';
 const GUARD = 'ashare-v6/posmgmt_position_guard_v1.json';
@@ -43,7 +44,9 @@ test('config: both switches stay OFF and sources.E is exactly the four ruled pat
   const c = shipped();
   assert.equal(c.enabled, false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(H.ROOT, 'config', 'posmgmt_desk.v1.json'), 'utf8')).enabled, false);
-  assert.deepEqual([...c.sources.E].sort(), [...FOUR].sort());
+  assert.deepEqual(c.sources.E.map((e) => e.path).sort(), [...FOUR].sort());
+  assert.ok(c.sources.E.every((e) => Object.keys(e).sort().join() === 'allowEmpty,path' && e.allowEmpty === true), 'allowEmpty is true on the four posmgmt paths');
+  assert.doesNotThrow(() => validateConfig(c));
   for (const k of ['B', 'C', 'D', 'F', 'G', 'H', 'I']) assert.deepEqual(c.sources[k], []);
 });
 
@@ -75,12 +78,84 @@ test('all four files missing: class E is MISSING with a named reason, carries no
   for (const f of FOUR) assert.ok(p.missing.includes(`E:FILE_NOT_FOUND:${f}`));
 });
 
-test('an empty facts array (a producer with nothing to report) makes that file invalid, not silently usable', () => {
+const AT = '2026-12-01'; const CUT = '2026-12-01T15:00:00+08:00';
+const writeRaw = (dirs, rel, doc) => { fs.mkdirSync(path.dirname(path.join(dirs.exportDir, rel)), { recursive: true }); fs.writeFileSync(path.join(dirs.exportDir, rel), typeof doc === 'string' ? doc : `${JSON.stringify(doc)}\n`); };
+const emptyDoc = (over = {}) => ({ schema: 'JD_EXPORT_FACTS_V1', class: 'E', asOf: AT, dataCutoff: CUT, facts: [], ...over });
+const cfgAllow = (allow) => { const c = shipped(); c.sources.E = c.sources.E.map((e) => ({ path: e.path, allowEmpty: allow.includes(e.path) })); return c; };
+const packWith = (dirs, config) => buildFactPack({ askedAt: ASKED, question: 'x', config, paths: dirs }).pack;
+
+test('an allowed path with facts [] is EMPTY (factCount 0, the file\'s own asOf and dataCutoff), never MISSING or INVALID; the other files still load', () => {
+  const dirs = world();
+  H.writeExport(dirs, T, 'E', [], { asOf: AT, dataCutoff: CUT });
+  const p = pack(dirs);
+  const entry = p.classes.E.files.find((f) => f.file === `export/${T}`);
+  assert.equal(entry.status, 'EMPTY');
+  assert.equal(entry.factCount, 0);
+  assert.equal(entry.asOf, AT);
+  assert.equal(entry.dataCutoff, CUT);
+  assert.match(entry.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(p.classes.E.status, 'OK');
+  assert.ok(!p.missing.some((m) => m.includes(T)), 'an empty file is not listed as missing or invalid');
+  assert.equal(p.facts.filter((f) => f.class === 'E').length, 3); // no sentinel fact for the empty file
+  assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
+});
+
+test('all four allowed files empty (0 positions): class E is EMPTY with no reason, no fact and nothing in missing', () => {
+  const dirs = H.makeRoot(); H.writeState(dirs, H.stateDoc());
+  for (const rel of FOUR) H.writeExport(dirs, rel, 'E', []);
+  const p = pack(dirs);
+  assert.equal(p.classes.E.status, 'EMPTY');
+  assert.equal(p.classes.E.reason, null);
+  assert.deepEqual(p.classes.E.files.map((f) => [f.file, f.status, f.factCount]).sort(), FOUR.map((f) => [`export/${f}`, 'EMPTY', 0]).sort());
+  assert.equal(p.facts.filter((f) => f.class === 'E').length, 0);
+  assert.ok(!p.missing.some((m) => m.startsWith('E:')));
+});
+
+test('a path that is not allowed to be empty: facts [] is still INVALID (FACTS), and it is not recorded EMPTY', () => {
   const dirs = world();
   H.writeExport(dirs, T, 'E', []);
-  const p = pack(dirs);
+  const p = packWith(dirs, cfgAllow([GUARD, ROLL, COUNT])); // T not allowed
   assert.ok(p.missing.includes(`E:EXPORT_INVALID:${T}:FACTS`));
-  assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
+  assert.ok(!p.classes.E.files.some((f) => f.status === 'EMPTY'));
+  const plain = world({ [T]: undefined }); // a bare-string source (any other class-E file) keeps the non-empty rule
+  H.writeExport(plain, T, 'E', []);
+  const cfg = shipped(); cfg.sources.E = [T];
+  assert.ok(packWith(plain, cfg).missing.includes(`E:EXPORT_INVALID:${T}:FACTS`));
+  const other = world(); H.writeExport(other, 'market_regime_cn.json', 'B', []);
+  const cb = shipped(); cb.sources.B = ['market_regime_cn.json'];
+  assert.ok(packWith(other, cb).missing.includes('B:EXPORT_INVALID:market_regime_cn.json:FACTS'));
+});
+
+test('a missing file is still FILE_NOT_FOUND and the class MISSING even when the others are EMPTY', () => {
+  const dirs = H.makeRoot(); H.writeState(dirs, H.stateDoc());
+  for (const rel of [GUARD, ROLL, T]) H.writeExport(dirs, rel, 'E', []);
+  const p = pack(dirs);
+  assert.ok(p.missing.includes(`E:FILE_NOT_FOUND:${COUNT}`));
+  assert.equal(p.classes.E.status, 'MISSING');
+  assert.deepEqual(p.classes.E.files.map((f) => f.status), ['EMPTY', 'EMPTY', 'EMPTY']);
+});
+
+test('an empty file with anything else wrong is still INVALID: an extra key, a wrong class, bad times, a wrong schema, a non-array, bad JSON, a missing key', () => {
+  const cases = [[{ producer: {} }, 'KEYS'], [{ reason: 'x' }, 'KEYS'], [{ class: 'B' }, 'CLASS'], [{ schema: 'X' }, 'SCHEMA'], [{ asOf: 5 }, 'TIMES'], [{ facts: {} }, 'FACTS']];
+  for (const [over, code] of cases) {
+    const dirs = world(); writeRaw(dirs, T, emptyDoc(over));
+    const p = pack(dirs);
+    assert.ok(p.missing.includes(`E:EXPORT_INVALID:${T}:${code}`), `${code} ${JSON.stringify(over)}`);
+    assert.ok(!p.classes.E.files.some((f) => f.status === 'EMPTY'));
+  }
+  const noKey = world(); const d = emptyDoc(); delete d.dataCutoff; writeRaw(noKey, T, d);
+  assert.ok(pack(noKey).missing.includes(`E:EXPORT_INVALID:${T}:KEYS`));
+  const junk = world(); writeRaw(junk, T, '{');
+  assert.ok(pack(junk).missing.includes(`E:EXPORT_INVALID:${T}:JSON`));
+});
+
+test('config: allowEmpty is accepted only on class E entries with exactly {path, allowEmpty: boolean}; a bare string stays valid; anything else is refused', () => {
+  const ok = (e) => { const c = shipped(); c.sources.E = e; return validateConfig(c); };
+  assert.doesNotThrow(() => ok([T]));
+  assert.doesNotThrow(() => ok([{ path: T, allowEmpty: false }]));
+  for (const bad of [[{ path: T }], [{ path: T, allowEmpty: 'yes' }], [{ path: T, allowEmpty: true, extra: 1 }], [{ path: '/abs.json', allowEmpty: true }], [{ path: '../x.json', allowEmpty: true }], [5]]) assert.throws(() => ok(bad), /JD_CONFIG_INVALID|sources\.E/);
+  const c = shipped(); c.sources.B = [{ path: 'b.json', allowEmpty: true }];
+  assert.throws(() => validateConfig(c), /sources\.B/);
 });
 
 test('posmgmt_position_guard: a valid reading passes; an unknown value is null and listed in missing', () => {
