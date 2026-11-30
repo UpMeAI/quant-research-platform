@@ -57,11 +57,11 @@ const PIT_STATUSES = Object.freeze(['HISTORICAL', 'FORWARD_ONLY', 'UNKNOWN']);
 const CONFORMANCE = /^(CONFORMING|NONCONFORMING_D[0-9]+)$/;
 /**
  * A2 允许清单（签字文本 1896eb5a，三层合同 §1，修订 1、修订 3 T1）。不在清单里的 (layer, use, class, input_scope) 组合，新条目一律拒绝。
- * 选股层两行的 input_scope 签字文本没有限制（只有「单个标的的 FLOW / CROWDING 按 VOLUME_PRICE 登记」一条），所以三个取值都收。
+ * 选股层两行只收 input_scope SECURITY、INDUSTRY：三层合同 §1 不许用 MARKET 层面的宏观 / 情绪 / 结构读数做选股依据（plan-coord 审阅 FIX 1）；INDUSTRY 留给主线。
  */
 const ALLOW_LIST = Object.freeze([
-  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['RANK'], classes: ['MAINLINE', 'MOMENTUM', 'TREND', 'REVERSAL', 'VOLUME_PRICE', 'LOW_VOL', 'LIQUIDITY'], scopes: ['SECURITY', 'INDUSTRY', 'MARKET'] }),
-  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['GATE_EXCLUDE_ONLY'], classes: ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'], scopes: ['SECURITY', 'INDUSTRY', 'MARKET'] }),
+  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['RANK'], classes: ['MAINLINE', 'MOMENTUM', 'TREND', 'REVERSAL', 'VOLUME_PRICE', 'LOW_VOL', 'LIQUIDITY'], scopes: ['SECURITY', 'INDUSTRY'] }),
+  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['GATE_EXCLUDE_ONLY'], classes: ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'], scopes: ['SECURITY', 'INDUSTRY'] }),
   Object.freeze({ layer: 'RISK_LAYER_STATE', uses: ['K_SCALE', 'CAP'], classes: ['MACRO', 'SENTIMENT', 'FLOW', 'CROWDING', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'TREND', 'LOW_VOL', 'LIQUIDITY'], scopes: ['MARKET', 'INDUSTRY'] }),
 ]);
 const matrixAllows = (f) => ALLOW_LIST.some((r) => r.layer === f.layer && r.uses.includes(f.use) && r.classes.includes(f.class) && r.scopes.includes(f.input_scope));

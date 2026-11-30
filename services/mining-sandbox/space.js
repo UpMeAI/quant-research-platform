@@ -17,7 +17,8 @@ const dsl = require('./dsl');
 const { validateRecord } = require('../../schemas');
 
 const SCHEMA = 'MINING_SPACE_V1';
-const MARKETS = Object.freeze(['CN_A', 'US', 'CRYPTO']);
+/** A3：挖掘沙箱不开加密（RF1116 §7），parseSpace 拒绝 market = CRYPTO 的空间（MINE_SPACE_MARKET_CRYPTO_NOT_OPEN）。 */
+const MARKETS = Object.freeze(['CN_A', 'US']);
 const SHA64 = /^[0-9a-f]{64}$/;
 const OPERATORS_PATH = 'qrp:services/mining-sandbox/evaluator/operators.js';
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -43,6 +44,7 @@ function parseSpace(bytes, proof, { registry = null, library = null } = {}) {
   need(s && s.schema === SCHEMA && isText(s.space_ref), 'SCHEMA_INVALID');
   const v = validateRecord(s, SCHEMA);
   need(v.ok, 'SCHEMA_INVALID', v.problems.join(','));
+  need(s.market !== 'CRYPTO', 'MARKET_CRYPTO_NOT_OPEN', s.space_ref);
   need(MARKETS.includes(s.market), 'MARKET_INVALID', s.market);
   need(Array.isArray(s.readings) && s.readings.length, 'READINGS_MISSING');
   const names = new Set();
