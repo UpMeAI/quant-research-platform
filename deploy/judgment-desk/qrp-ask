@@ -1,0 +1,8 @@
+#!/bin/bash
+# qrp-ask "<问题>"  -- the Owner's CLI over SSH (AGENT_SPEC section 7, option (a)): POSTs to the loopback ask endpoint and prints the reply text.
+# QRP_ASK_SESSION keeps a follow-up in the same session (entity carry-over); QRP_ASK_RAW=1 prints the whole JSON.
+set -u
+[ $# -ge 1 ] || { echo 'usage: qrp-ask "<问题>"' >&2; exit 2; }
+body=$(jq -n --arg q "$*" --arg s "${QRP_ASK_SESSION:-cli-$(id -un)}" '{sessionId:$s, question:$q}') || exit 3
+out=$(printf '%s' "$body" | curl -sS --max-time 240 -H 'Content-Type: application/json' --data-binary @- "http://127.0.0.1:${ASK_PORT:-18765}/ask") || exit 4
+if [ "${QRP_ASK_RAW:-0}" = 1 ]; then printf '%s\n' "$out" | jq .; else printf '%s\n' "$out" | jq -r 'if .text then .text elif .desk then (.desk.response.action // .desk.status) else .status end'; fi

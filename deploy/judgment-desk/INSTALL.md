@@ -19,3 +19,28 @@ This repo is PUBLIC. It holds code, config and synthetic fixtures only. The arch
 ## Daily check
 
 `services/judgment-desk/input-source-check.js` (`checkLedgerSources`): feed it each ledger's input-source list and the archive dir; an input source inside the archive is an alert. Ops wires the lists; the check is pure.
+
+# M15 ask agent (minimal build; NOT installed; default OFF)
+
+Spec: `AGENT_SPEC_FREEZE_1` (body sha256 f6f50d00) + `V5_REUSE_MAP_FREEZE_1` (f8108288). Code: `services/judgment-desk/ask/`. Config: `config/ask_agent.v1.json` (shipped `askEnabled: false`, no admission). Unit: `qrp-ask.service`.
+
+## Install, OFF (ops-coord, by 12-04 18:00; nothing deploys from 12-04 18:00 until V6's first-day pass)
+
+1. `deploy/judgment-desk/install_qrp_ask.sh <qrp-git-dir> <merged-full-sha> --check`, then without `--check`. It extracts the merged sha to `/srv/research-lane2/qrp-ask/code/<sha>`, copies the OFF config, creates `export/`, `playbooks/` and `archive/`, installs the unit to `/etc/systemd/system` with sudo, enables it, and reads back: unit active, sandbox properties, a loopback ask answering `{"status":"OFF"}`, 0 archive records. It moves files aside and never deletes.
+2. The unit is a **system** unit running as `kayla`. The gateway socket is kayla's `/run/user/1000/rq-gw.sock`, and on this host only the system manager applies the sandbox: a `--user` manager skips ReadOnlyPaths / ProtectSystem and does not enforce IPAddressDeny (measured 12-01). Without the sandbox the guard refuses to start, because the export dir accepts a write.
+3. Host evidence (AG-17 layer 3): `SD_SCOPE=--system deploy/judgment-desk/ask_host_evidence.sh <code-dir> <scratch-dir>` (sudo). Exit 0 means every check passed. The `--user` run of 12-01 is INCONCLUSIVE by design (exit 2).
+
+## Inputs ops names (each missing one is a named MISSING class; the rest still answers)
+
+- `export/qrp/research_capital_v1.json`: run `services/judgment-desk/ask/export-research-capital.js --qrp-data-dir <QRP_DATA_DIR> --master-table <live RESEARCH_MASTER_TABLE_*.json> --out <export>/qrp/research_capital_v1.json --producer-commit <sha>` on the existing QRP timer. It keeps every row and trims fields by its stated TRIM_RULE.
+- `export/ashare-v6/ta_candle_facts_v1.json` (M14, m14-ta-build): `TA_CANDLE_FACTS_V1` {schema, asOf, dataCutoff, talibVersion, rows[{securityId, session, fn, nameZh, directionSign, confirmedAfterClose, talibVersion, inputBarSha}]}. Only HIT rows are read (a row without `status` counts as HIT).
+- `export/ashare-v6/security_names_v1.json` (V6): `SECURITY_NAMES_V1` {schema, asOf, names[{tsCode, name}]}. Without it, 6-digit codes still resolve; names do not.
+- Class B (market state) and class D (rule texts): `JD_EXPORT_FACTS_V1` files listed in `sources.B` / `sources.D` of the installed config copy.
+
+## Switch ON (12-05, ops-coord, only after V6's first Linux day passes)
+
+1. The gateway admits the ask system prompt. Add an entry to `config/research_queue_prompt_admissions.v1.json`: prompt_id `RQ_PROMPT_ASK_AGENT_V1`, the sha from `askPromptSha256()`, purposes `["RQ_AGENT"]`, state `ADMITTED`, an `admission_basis`. Merge it, deploy it to the gateway's `code/current`, and restart the gateway.
+2. Make a new copy of the installed config with `askEnabled: true` and `gateway.flash.admission_sha256` set to that sha (the config refuses any other sha). Then run `sudo systemctl restart qrp-ask.service`. `modelAttempts.pro` stays 0 until the RQ_AGENT_PRO_FALLBACK quality gate is available.
+3. Run the live smoke: 5 questions, one per class, with `qrp-ask "<问题>"`. Then run `cli.js retry-stats` over the archive (AG-21 on live outputs).
+
+The `ask` and `retry-stats` subcommands, when run outside the unit, must be started with `env -u PWD`: the shared guard refuses a variable named `PWD`.
