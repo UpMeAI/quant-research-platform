@@ -27,6 +27,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import socketserver
 import sqlite3
 import ssl
@@ -601,6 +602,50 @@ def make_server(gateway, socket_path, mode=0o600):
 
     class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         daemon_threads = True
+
+        # The handler speaks HTTP/1.1 keep-alive, so a handler thread can sit blocked on an idle client connection.
+        # socketserver does not track daemon handler threads, so server_close() used to leave them running; if the
+        # interpreter then finalized while one was alive it could abort ("could not acquire lock for <stderr> at
+        # interpreter shutdown"). server_close() now closes the open connections and joins the handler threads.
+        def __init__(self, *a, **k):
+            self._open = set()
+            self._handlers = []
+            self._open_lock = threading.Lock()
+            self._closing = False
+            super().__init__(*a, **k)
+
+        def process_request(self, request, client_address):
+            with self._open_lock:
+                if self._closing:
+                    self.shutdown_request(request)
+                    return
+                self._open.add(request)
+                t = threading.Thread(target=self.process_request_thread, args=(request, client_address), daemon=True)
+                self._handlers = [h for h in self._handlers if h.is_alive()]
+                self._handlers.append(t)
+            t.start()
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                with self._open_lock:
+                    self._open.discard(request)
+
+        def server_close(self):
+            with self._open_lock:
+                self._closing = True
+                conns = list(self._open)
+                handlers = list(self._handlers)
+            for c in conns:
+                try:
+                    c.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            super().server_close()
+            for h in handlers:
+                if h is not threading.current_thread():
+                    h.join(5)
 
     if os.path.exists(socket_path):
         if stat.S_ISSOCK(os.stat(socket_path).st_mode):
