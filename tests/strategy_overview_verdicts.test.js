@@ -173,8 +173,8 @@ test('l-f3（审计 L3 / L30）：US_CORE、C17、Quick Shot 在模拟盘运行�
     const strategy = model.strategy_directory.strategies.find((item) => item.strategy_ref === ref);
     assert.deepEqual(card.status.runState, statusService.runStateOf(strategy.lifecycle), ref);
     assert.deepEqual(card.status.researchVerdict, statusService.researchVerdictOf({ stage: strategy.research_stage }), ref);
-    assert.equal(card.summary_zh, ` · `);
-    if (strategy.research_stage.q0_verdict_state !== 'SUPPORTED') assert.notEqual(card.verdict?.code, 'DO', `：在模拟盘运行不是做`);
+    assert.equal(card.summary_zh, `${card.status.runState.label_zh} · ${card.status.researchVerdict.label_zh}`);
+    if (strategy.research_stage.q0_verdict_state !== 'SUPPORTED') assert.notEqual(card.verdict?.code, 'DO', `${ref}：在模拟盘运行不是做`);
   }
   const c17 = byRef.get('C17_V2_4000USDT');
   assert.equal(c17.status.runState.label_zh, '运行中');
@@ -220,8 +220,13 @@ test('队列 #21 / l-f3：页面首层按研究结论分组（做 / 不做 / 证
   const html = await renderOverview(model);
   const main = withoutDetails(html);
 
+  // l-f3：每个有卡片的研究结论组都有标题，没有卡片的组不画；影子、收尾不再自动算「不做」
+  for (const section of model.views.strategies.overview.sections) {
+    const heading = new RegExp(`<h2 id="${section.key}-title">${section.title_zh}</h2>`);
+    if (section.cards.length) assert.match(main, heading, section.key);
+    else assert.doesNotMatch(main, heading, section.key);
+  }
   assert.match(main, /<h2 id="do-title">做<\/h2>/);
-  assert.match(main, /<h2 id="dont-title">不做<\/h2>/);
   assert.match(main, /<h2 id="none-title">研究未结论<\/h2>/);
   assert.match(main, />宽基 ETF</);
   assert.match(main, />个股 \/ 行业 ETF</);
@@ -240,7 +245,7 @@ test('队列 #21 / l-f3：页面首层按研究结论分组（做 / 不做 / 证
   // 宽基 ETF 在「做」一节，个股 / 行业 ETF 在「研究进行中」一节
   const sectionOf = (name) => {
     const at = main.indexOf(`>${name}</h3>`);
-    return ['do', 'dont', 'insufficient', 'none'].filter((key) => main.indexOf(`id="${key}-title"`) < at).pop();
+    return ['do', 'dont', 'insufficient', 'none'].filter((key) => { const where = main.indexOf(`id="${key}-title"`); return where >= 0 && where < at; }).pop();
   };
   assert.equal(sectionOf('宽基 ETF'), 'do');
   assert.equal(sectionOf('个股 / 行业 ETF'), 'none');
