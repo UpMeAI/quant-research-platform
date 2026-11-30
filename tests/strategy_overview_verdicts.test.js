@@ -249,6 +249,29 @@ test('队列 #21 / l-f3：页面首层按研究结论分组（做 / 不做 / 证
   };
   assert.equal(sectionOf('宽基 ETF'), 'do');
   assert.equal(sectionOf('个股 / 行业 ETF'), 'none');
+
+  // l-f3（plan-coord 对 1859 的条件 1）：带一个「不做」卡的夹具——收尾中的账本、Q0 锁结论 NOT_PASSED，
+  // 投影重建总览后，「不做」标题和这张卡真的画出来，且卡在「不做」一节；每组仍是「有卡才有标题」
+  const fixture = JSON.parse(JSON.stringify(model));
+  const directory = { strategies: fixture.strategy_directory.strategies.map((item) => (item.strategy_ref === 'US_CORE_9000USD_3X_GATEOBS'
+    ? { ...item, lifecycle: { ...item.lifecycle, code: 'RUN_OFF', group: 'HISTORY' }, research_stage: { ...item.research_stage, q0_verdict_state: 'NOT_PASSED', q0_result_id: 'Q0-fixture-not-passed' } }
+    : item)) };
+  fixture.views.strategies.overview = overviewService.buildOverview(directory);
+  const dontCard = fixture.views.strategies.overview.cards.find((item) => item.strategy_ref === 'US_CORE_9000USD_3X_GATEOBS');
+  assert.equal(dontCard.status.label_zh, '收尾 · 不做');
+  assert.equal(fixture.views.strategies.overview.counts.dont, 1);
+  const fixtureMain = withoutDetails(await renderOverview(fixture));
+  for (const section of fixture.views.strategies.overview.sections) {
+    const heading = new RegExp(`<h2 id="${section.key}-title">${section.title_zh}</h2>`);
+    if (section.cards.length) assert.match(fixtureMain, heading, section.key);
+    else assert.doesNotMatch(fixtureMain, heading, section.key);
+  }
+  assert.match(fixtureMain, /<h2 id="dont-title">不做<\/h2>/);
+  const dontAt = fixtureMain.indexOf('id="dont-title"');
+  const cardAt = fixtureMain.indexOf('data-strategy="US_CORE_9000USD_3X_GATEOBS"');
+  const nextAt = ['insufficient', 'none'].map((key) => fixtureMain.indexOf(`id="${key}-title"`)).filter((at) => at > dontAt).sort((a, b) => a - b)[0] ?? Infinity;
+  assert.ok(dontAt >= 0 && cardAt > dontAt && cardAt < nextAt, 'US_CORE fixture card sits in the 不做 section');
+  assert.match(fixtureMain.slice(cardAt, nextAt), /收尾 · 不做/);
 });
 
 test('A 股整本账本的接入标签按两个研究模块写（详情页头同一句），不写「尚未接入」', async () => {
