@@ -709,23 +709,67 @@ class TestSocketServer(Base):
         self.assertEqual(stat.S_IMODE(os.stat(sock).st_mode), 0o600)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
+        conns = []
         try:
-            class UConn(http.client.HTTPConnection):
-                def connect(self_inner):
-                    self_inner.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    self_inner.sock.connect(sock)
-            c = UConn('localhost')
+            c = self.uconn(sock, conns)
             c.request('POST', '/chat/completions', body=json.dumps(body_of()), headers=hdrs())
             r = c.getresponse()
             self.assertEqual(r.status, 200)
             self.assertEqual(json.loads(r.read())['usage']['completion_tokens'], 200)
-            c2 = UConn('localhost')
+            c2 = self.uconn(sock, conns)
             c2.request('GET', '/etc/passwd')
-            self.assertEqual(c2.getresponse().status, 404)
+            r2 = c2.getresponse()
+            self.assertEqual(r2.status, 404)
+            r2.read()
         finally:
+            # close every client connection before the server goes away, then stop and join everything:
+            # nothing may outlive the test (a leaked keep-alive handler thread aborts the interpreter at exit)
+            for cc in conns:
+                cc.close()
             srv.shutdown()
             srv.server_close()
+            t.join(10)
+        self.assertFalse(t.is_alive())
         self.assertEqual(len(self.rows()), 1)
+
+    @staticmethod
+    def uconn(sock, conns):
+        class UConn(http.client.HTTPConnection):
+            def connect(self_inner):
+                self_inner.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self_inner.sock.connect(sock)
+        c = UConn('localhost')
+        conns.append(c)
+        return c
+
+    def test_server_close_ends_idle_keepalive_handlers(self):
+        # Root cause of the intermittent interpreter abort: the server speaks HTTP/1.1 keep-alive, so a handler thread
+        # sits blocked on an idle client connection; server_close() used to leave that daemon thread running.
+        g = self.make(Stub(ok_response()))
+        sock = os.path.join(self.tmp, 'rq-gw.sock')
+        srv = gw.make_server(g, sock)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        before = {x.ident for x in threading.enumerate()}
+        conns = []
+        try:
+            c = self.uconn(sock, conns)
+            c.request('POST', '/chat/completions', body=json.dumps(body_of()), headers=hdrs())
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            r.read()
+            # the client keeps the connection open (idle keep-alive); the server is closed underneath it
+            srv.shutdown()
+            srv.server_close()
+            t.join(10)
+            leaked = [x for x in threading.enumerate() if x.ident not in before]
+            self.assertEqual(leaked, [], 'handler threads outlived server_close()')
+            # the idle client now sees a closed connection, not a hang
+            c.sock.settimeout(5)
+            self.assertEqual(c.sock.recv(1), b'')
+        finally:
+            for cc in conns:
+                cc.close()
 
 
 if __name__ == '__main__':
