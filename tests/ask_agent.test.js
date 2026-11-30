@@ -711,3 +711,51 @@ test('research ids match whole tokens only (R-STK-1 never matches R-STK-10); a t
   const f = await ask(mk(d).agent, '明天涨吗');
   assert.deepEqual(f.facts, []);
 });
+
+// ---- follow-up 12-01 03:2x (plan-coord): the exporter on the existing master-table timer; the host check never calls sudo -------------
+test('exporter timer: master-table.service starts research-capital-export.service on success; that unit runs the exporter offline on the live dir', () => {
+  const mt = fs.readFileSync(path.join(H.ROOT, 'deploy', 'master-table', 'master-table.service'), 'utf8');
+  assert.match(mt, /^\[Unit\][^[]*\nOnSuccess=research-capital-export\.service\n/m);
+  assert.equal(/judgment[-_]desk/i.test(mt), false); // the master-table unit names only the unit, never the package
+  const u = fs.readFileSync(path.join(H.ROOT, 'deploy', 'judgment-desk', 'research-capital-export.service'), 'utf8');
+  const exec = u.split('\n').find((l) => l.startsWith('ExecStart='));
+  for (const s of ['/srv/research-lane/research-queue/code/@QRP_REVIEWED_SHA@/services/judgment-desk/ask/export-research-capital.js', '--ledger-dir /srv/research-lane/qrp/var/ledger/research',
+    '--master-table-dir /srv/research-lane/master-table/live', '--out /srv/research-lane2/qrp-ask/export/qrp/research_capital_v1.json', '--producer-commit @QRP_REVIEWED_SHA@']) assert.ok(exec.includes(s), s);
+  assert.equal(u.includes('/code/current'), false);
+  assert.match(u, /^RestrictAddressFamilies=AF_UNIX$/m);
+  assert.match(u, /^IPAddressDeny=any$/m);
+  assert.equal(/^\[Timer\]|OnCalendar=/m.test(u), false); // no timer of its own
+});
+
+test('exporter CLI: --master-table-dir takes the newest dated table; a missing required ledger stops it; exactly one master-table option', () => {
+  const X = require('../services/judgment-desk/ask/export-research-capital');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cli-'));
+  const led = path.join(root, 'ledger'); const live = path.join(root, 'live'); fs.mkdirSync(led); fs.mkdirSync(live);
+  for (const f of ['ashare_sealed_verdicts', 'overseas_sealed_verdicts', 'trials', 'data_segments']) fs.writeFileSync(path.join(led, `${f}.jsonl`), '');
+  fs.writeFileSync(path.join(live, 'RESEARCH_MASTER_TABLE_20261109.json'), JSON.stringify({ items: [{ id: 'OLD' }] }));
+  fs.writeFileSync(path.join(live, 'RESEARCH_MASTER_TABLE_20261110.json'), JSON.stringify({ items: [{ id: 'NEW' }] }));
+  fs.writeFileSync(path.join(live, 'RESEARCH_MASTER_TABLE_20261111.json.tmp'), '{');
+  const sink = () => { const b = []; return { write: (s) => b.push(s), text: () => b.join('') }; };
+  const out = path.join(root, 'rc.json');
+  const o = sink(); const e = sink();
+  const args = ['--ledger-dir', led, '--master-table-dir', live, '--out', out, '--producer-commit', 'a'.repeat(40), '--generated-at', '2026-12-01T20:00:00+08:00'];
+  assert.equal(X.main(args, { out: o, err: e }), 0, e.text());
+  const doc = JSON.parse(fs.readFileSync(out, 'utf8'));
+  assert.deepEqual(doc.facts.filter((f) => f.name === 'master_row').map((f) => f.value.id), ['NEW']);
+  assert.equal(fs.statSync(out).mode & 0o777, 0o444);
+  assert.equal(X.main([...args, '--master-table', path.join(live, 'RESEARCH_MASTER_TABLE_20261109.json')], { out: sink(), err: sink() }), 2);
+  fs.renameSync(path.join(led, 'trials.jsonl'), path.join(led, 'trials.jsonl.aside'));
+  assert.throws(() => X.main([...args.slice(0, 5), path.join(root, 'rc2.json'), ...args.slice(6)], { out: sink(), err: sink() }), /RC_LEDGER_MISSING trials\.jsonl/);
+});
+
+test('host evidence: the system-scope run never calls sudo; as a non-root user it refuses before running anything', () => {
+  const src = fs.readFileSync(path.join(H.ROOT, 'deploy', 'judgment-desk', 'ask_host_evidence.sh'), 'utf8');
+  const code = src.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+  assert.equal(/\bsudo\s/.test(code.replace(/"[^"\n]*"/g, '""')), false);
+  if (process.getuid && process.getuid() !== 0) {
+    const { spawnSync } = require('child_process');
+    const r = spawnSync('bash', [path.join(H.ROOT, 'deploy', 'judgment-desk', 'ask_host_evidence.sh'), H.ROOT, fs.mkdtempSync(path.join(os.tmpdir(), 'he-'))], { env: { ...process.env, SD_SCOPE: '--system' }, encoding: 'utf8' });
+    assert.equal(r.status, 3);
+    assert.match(r.stderr, /must be run as root/);
+  }
+});

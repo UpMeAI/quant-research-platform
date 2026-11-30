@@ -3,7 +3,7 @@
 # directives as qrp-ask.service, against scratch dirs, and records what the sandbox allows and refuses. Installs nothing; --collect leaves no
 # unit behind; writes only under <scratch-dir>; deletes nothing. Connects to the gateway socket without sending a request (no model call).
 #   ask_host_evidence.sh <repo-checkout> <scratch-dir> [node-binary]
-#   SD_SCOPE=--system (sudo, ops-coord; the scope qrp-ask.service runs in) | --user (default; the mount and IP checks are then INCONCLUSIVE:
+#   SD_SCOPE=--system (as root, the Owner; the scope qrp-ask.service runs in; never calls sudo) | --user (default; the mount and IP checks are then INCONCLUSIVE:
 #   on this host a --user manager does not apply ReadOnlyPaths / ProtectSystem / IPAddressDeny, measured 12-01)
 # Exit 0 = every check passed; 1 = a check failed; 2 = no failure, but some checks INCONCLUSIVE (re-run with SD_SCOPE=--system).
 set -u
@@ -17,7 +17,8 @@ props=(-p ProtectSystem=strict -p "ReadOnlyPaths=$S/export $S/playbooks" -p "Rea
        -p IPAddressDeny=any -p IPAddressAllow=localhost -p LockPersonality=yes -p RestrictNamespaces=yes -p UMask=0077)
 envs=(-E "JD_EXPORT_DIR=$S/export" -E "JD_PLAYBOOK_STATE_DIR=$S/playbooks" -E "JD_ARCHIVE_DIR=$S/archive" -E "JD_GATEWAY_SOCKET=$SOCK" -E TZ=Asia/Shanghai)
 if [ "$SCOPE" = --system ]; then
-  props+=(-p CapabilityBoundingSet= -p User=kayla -p Group=kayla); RUN=(sudo systemd-run --system)
+  [ "$(id -u)" = 0 ] || { echo "SD_SCOPE=--system must be run as root (this script never calls sudo)" >&2; exit 3; }
+  props+=(-p CapabilityBoundingSet= -p User=kayla -p Group=kayla); RUN=(systemd-run --system)
 else RUN=(systemd-run --user); fi
 run() { "${RUN[@]}" --wait --collect --quiet --pipe --expand-environment=no "${props[@]}" "${envs[@]}" "$@"; }
 FAIL=0; INC=0
