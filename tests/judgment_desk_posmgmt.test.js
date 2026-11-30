@@ -77,7 +77,7 @@ test('shapes: the schema file is the contract P1 matches and agrees with the val
   const s = JSON.parse(fs.readFileSync(path.join(H.ROOT, 'config', 'posmgmt_fact_shapes.v1.json'), 'utf8'));
   assert.equal(s.schema, 'POSMGMT_FACT_SHAPES_V1');
   assert.equal(s.class, 'E');
-  assert.deepEqual(Object.keys(s.facts).sort(), ['posmgmt_manual_record_count', 'posmgmt_roll_reading', 'posmgmt_t_reading']);
+  assert.deepEqual(Object.keys(s.facts).sort(), ['posmgmt_manual_record_count', 'posmgmt_position_guard', 'posmgmt_roll_reading', 'posmgmt_t_reading']);
   assert.deepEqual([...s.facts.posmgmt_roll_reading.keys].sort(), Object.keys(m2()).sort());
   assert.deepEqual([...s.facts.posmgmt_t_reading.keys].sort(), Object.keys(m3()).sort());
   assert.deepEqual([...s.facts.posmgmt_manual_record_count.keys].sort(), Object.keys(count()).sort());
