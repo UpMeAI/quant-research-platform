@@ -2,6 +2,25 @@
 import json, pathlib, plistlib, tempfile, unittest
 from helpers import *  # noqa
 from rq import relay
+import re
+
+# #137 exception (Owner-approved, snapshot script pinned at d8281028): exactly these two files may name exactly this key once.
+KEY_NAME_ALLOWED_FILES = frozenset({"q137-mac-snapshot.sh", "q122-hk7a-readback.sh"})
+KEY_NAME_ALLOWED_TOKEN = "id_ed25519_linux_research"
+
+
+def key_name_violations(filename, text):
+    """Relay transport uses existing ssh aliases only: no ssh-keygen, no id_ed25519* anywhere, except the exact #137 token in the exact two files (once each)."""
+    out = []
+    if "ssh-keygen" in text:
+        out.append("ssh-keygen")
+    if filename in KEY_NAME_ALLOWED_FILES:
+        rest = re.sub(re.escape(KEY_NAME_ALLOWED_TOKEN) + r"(?![A-Za-z0-9_])", "", text, count=1)
+    else:
+        rest = text
+    if "id_ed25519" in rest:
+        out.append("id_ed25519")
+    return out
 
 
 class StubTransport:
@@ -100,8 +119,21 @@ class Relay(unittest.TestCase):
         self.assertTrue(c["hosts"]["linux"]["ssh"][0].endswith("bin-v6q0/lx"))
         for src in (ROOT / "services/research-queue/rq/relay.py", *(ROOT / "deploy/research-queue/mac").iterdir()):
             s = src.read_text()
-            self.assertNotIn("ssh-keygen", s)
-            self.assertNotIn("id_ed25519", s)
+            self.assertEqual(key_name_violations(src.name, s), [], src.name)
+
+    def test_key_name_allowance_is_exact_filename_and_exact_token_only(self):
+        ok = "LINUX_KEY=${Q137_LINUX_KEY:-$HOME/.ssh/id_ed25519_linux_research}\n"
+        for name in sorted(KEY_NAME_ALLOWED_FILES):
+            self.assertEqual(key_name_violations(name, ok), [])
+            # any other id_ed25519* string in an allowed file still fails
+            self.assertTrue(key_name_violations(name, ok + "KEY=$HOME/.ssh/id_ed25519\n"))
+            self.assertTrue(key_name_violations(name, ok + "KEY=$HOME/.ssh/id_ed25519_other\n"))
+            self.assertTrue(key_name_violations(name, "KEY=$HOME/.ssh/id_ed25519_linux_research2\n"))
+        # any other file may not carry even the allowed token
+        self.assertTrue(key_name_violations("relay.py", ok))
+        self.assertTrue(key_name_violations("q137-mac-snapshot.sh.copy", ok))
+        self.assertTrue(key_name_violations("other.sh", "id_ed25519"))
+        self.assertTrue(key_name_violations("other.sh", "ssh-keygen"))
 
     def test_plist_template_is_valid_and_every_15_minutes(self):
         s = (ROOT / "deploy/research-queue/mac/com.upmeai.research-queue-relay.plist.template").read_text().replace("__HOME__", "/h").replace("__QRP_CHECKOUT__", "/q")

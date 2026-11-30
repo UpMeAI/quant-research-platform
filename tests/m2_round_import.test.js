@@ -393,7 +393,7 @@ function importRealBaselines() {
   k3.clearCache();
 }
 
-test('T3 / T9 真实页面：总览卡片两句逐字、页头计数句、详情一句话与下一步研究、研究页轮次卡（card=R1 展开）；US_V5、US_CORE 的详情投影与没有轮次时逐字节相同', { skip: SKIP_PAGE }, async () => {
+test('T3 / T9 真实页面：总览卡片两句逐字与轮次数、详情一句话与下一步研究、研究页轮次卡（card=R1 展开）；US_V5、US_CORE 的详情投影与没有轮次时逐字节相同', { skip: SKIP_PAGE }, async () => {
   importRealBaselines();
   const before = {};
   for (const ref of ['US_V5_ETF_3000USD', 'US_CORE_9000USD_3X_GATEOBS']) before[ref] = JSON.stringify((await workspace.readModel({ strategyRef: ref })).views['strategy-detail']);
@@ -407,7 +407,9 @@ test('T3 / T9 真实页面：总览卡片两句逐字、页头计数句、详情
   assert.equal(card(QS.strategy_ref).headline_zh, QS_HEAD);
   assert.equal(card(QS.strategy_ref).steps[1].text_zh, '第 1 轮已做（2026-10-27 冻结）：缺口分解 12 项，组合候选「只做空」（12 项里只有它通过 R1–R4）');
   const overview = textOf(await renderPage(model, '#strategies'));
-  assert.ok(overview.includes('2 个已做第 1 轮、前向影子运行中'), '页头计数句缺轮次');
+  // 页头不再显示计数句（eeaf5dc 起总览页头不调用 countsSentence）；轮次数以卡片文字为准：C17 与 QS 两张卡各一句，共 2 处
+  const ROUND_DONE = '第 1 轮已做：缺口分解 + 组合候选已冻结，前向影子运行中';
+  assert.equal(overview.split(ROUND_DONE).length - 1, 2, '总览卡片的第 1 轮已做句应正好出现 2 次（C17、QS）');
   assert.ok(overview.includes(`Research：${C17_HEAD}`) && overview.includes(`Research：${QS_HEAD}`));
   assert.ok(!overview.includes('方案对比尚未开始，1 题待研究'), '加密卡片不再写「方案对比尚未开始」');
   const view = model.views['strategy-detail'];
