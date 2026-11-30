@@ -3,8 +3,10 @@
  * B-level answer -> a MECHANISM_REQUEST_V1 row (spec section 6, JD-7). Produced by this program, not by the model, and only from facts:
  *   {requestSchema, week, ledgerId, findingId, decisionPoint, registeredMechanismIds, evidenceRefs, readingsAvailable}
  * The model's action text never enters the row. The row passes the PREDICTIVE_TERMS scan or it is not filed (fail closed).
- * The row goes to a file in the desk's own archive directory (mechanism_requests.jsonl). It is NOT a QRP ledger row and not a week file: the weekly
- * review compiles it and routes it as RULING_LOOP_1130 F3 says (SELECT with expressible mechanisms -> the mining space, the rest -> F4).
+ * Routes (plan-coord condition on #210): a row with a KNOWN decisionPoint goes to the F3 intake file (mechanism_requests.jsonl), which the weekly review
+ * compiles like its own findings and routes as RULING_LOOP_1130 F3 says (SELECT with expressible mechanisms -> the mining space, the rest -> F4).
+ * A row with decisionPoint UNKNOWN goes only to mechanism_requests_unknown.jsonl in the desk archive; unknownCount() gives the weekly count.
+ * Neither file is a QRP ledger and neither is a week file.
  * requestSchema is the F3 row's own key and is kept so the row has the F3 shape; the F3 routing keys (routedTo, routeReason) are the router's, not ours.
  * Dedup (spec 6.4): the same registeredMechanismIds + decisionPoint inside the window appends a reference only. RULING_LOOP_1130 F3 defines no
  * key-and-window rule (only same week bytes, and one row per finding id), so the 28 days of the spec stands as a judgment, recorded in the config.
@@ -15,7 +17,8 @@ const path = require('path');
 const { SCHEMAS, READING, need, isObj, isText, HEX64 } = require('./common');
 const { scanText } = require('./terms');
 
-const FILE = 'mechanism_requests.jsonl';
+const FILE = 'mechanism_requests.jsonl'; // the F3 intake file: MECHANISM_REQUEST_V1 rows with a known decisionPoint, compiled by the weekly review like its own findings
+const UNKNOWN_FILE = 'mechanism_requests_unknown.jsonl'; // decisionPoint UNKNOWN only; never compiled into F3, counted in the weekly review (unknownCount)
 const DECISION_POINTS = ['SELECT', 'EXIT', 'SIZE', 'ADMIT', 'UNKNOWN'];
 const DAY_MS = 86400000;
 
@@ -88,14 +91,24 @@ function fileMechanismRequest({ archiveDir, row, askedAt, windowDays }) {
   if (hits.length) return { filed: false, requestId: null, deduplicated: false, reason: `ROW_WORDING_SCAN:${hits[0]}` };
   const file = path.join(archiveDir, FILE);
   fs.mkdirSync(archiveDir, { recursive: true });
+  if (row.decisionPoint === 'UNKNOWN') {
+    fs.appendFileSync(path.join(archiveDir, UNKNOWN_FILE), `${JSON.stringify({ kind: 'UNKNOWN', askedAt, week: row.week, row })}\n`);
+    return { filed: true, requestId: row.findingId, deduplicated: false, reason: null, route: 'DESK_ARCHIVE_UNKNOWN' };
+  }
   const key = keyOf(row); const t = Date.parse(askedAt);
   const first = readLines(file).find((l) => l.kind === 'REQUEST' && l.key === key && Math.abs(t - Date.parse(l.askedAt)) <= windowDays * DAY_MS);
   if (first) {
     fs.appendFileSync(file, `${JSON.stringify({ kind: 'REF', key, askedAt, findingId: row.findingId, refersTo: first.row.findingId, evidenceRefs: row.evidenceRefs })}\n`);
-    return { filed: true, requestId: first.row.findingId, deduplicated: true, reason: null };
+    return { filed: true, requestId: first.row.findingId, deduplicated: true, reason: null, route: 'F3' };
   }
   fs.appendFileSync(file, `${JSON.stringify({ kind: 'REQUEST', key, askedAt, row })}\n`);
-  return { filed: true, requestId: row.findingId, deduplicated: false, reason: null };
+  return { filed: true, requestId: row.findingId, deduplicated: false, reason: null, route: 'F3' };
 }
 
-module.exports = { FILE, DECISION_POINTS, decisionPointOf, isoWeekOf, buildRequestRow, checkRow, fileMechanismRequest };
+/** How many UNKNOWN rows the desk archived in one ISO week: the weekly review reports this number. Read-only. */
+function unknownCount({ archiveDir, week }) {
+  need(/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(String(week)), 'JD_WEEK_INVALID', String(week));
+  return { week, count: readLines(path.join(archiveDir, UNKNOWN_FILE)).filter((l) => l.kind === 'UNKNOWN' && l.week === week).length };
+}
+
+module.exports = { FILE, UNKNOWN_FILE, unknownCount, DECISION_POINTS, decisionPointOf, isoWeekOf, buildRequestRow, checkRow, fileMechanismRequest };

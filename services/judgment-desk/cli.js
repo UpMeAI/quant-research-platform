@@ -6,7 +6,7 @@
  * The environment must carry exactly JD_EXPORT_DIR, JD_PLAYBOOK_STATE_DIR, JD_ARCHIVE_DIR, JD_GATEWAY_SOCKET (guard.js); the process refuses to start
  * with a database account, an exchange key or a model key in it. With the config switch OFF (the shipped default) it prints {"status":"OFF"} and does nothing.
  */
-const { startupGuard } = require('./guard');
+const { startupGuard, pathsFromEnv: pathsFromEnvCli } = require('./guard');
 const { loadConfig } = require('./config');
 const { createDesk } = require('./desk');
 const { createGatewayAdapter } = require('./gateway-adapter');
@@ -20,7 +20,12 @@ const nowBeijing = () => `${new Date(Date.now() + 8 * 3600000).toISOString().sli
 
 async function main(argv, env) {
   const [cmd, ...rest] = argv;
-  if (cmd !== 'ask') { process.stderr.write('usage: cli.js ask --market CN|US|CRYPTO --question TEXT [--config FILE] [--asked-at ISO]\n'); return 2; }
+  if (cmd === 'unknown-count') {
+    const a = argsOf(rest); const { archiveDir } = pathsFromEnvCli(env);
+    process.stdout.write(`${JSON.stringify(require('./mechanism-request').unknownCount({ archiveDir, week: a.week }))}\n`);
+    return 0;
+  }
+  if (cmd !== 'ask') { process.stderr.write('usage: cli.js ask --market CN|US|CRYPTO --question TEXT [--config FILE] [--asked-at ISO] | unknown-count --week YYYY-Www\n'); return 2; }
   const a = argsOf(rest);
   const { paths } = startupGuard({ env });
   const config = loadConfig(a.config);

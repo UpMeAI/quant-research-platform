@@ -270,3 +270,42 @@ test('JD-7 a row that fails the wording scan is not filed (fail closed), and the
   assert.equal(r.response.mechanismRequest.filed, false);
   assert.equal(requests(w0.dirs).length, 0);
 });
+
+// ---- plan-coord condition on #210: B-level rows go through the F3 path; only UNKNOWN goes to the desk archive, counted for the weekly review ----
+const unknownRows = (dirs) => { const f = path.join(dirs.archiveDir, 'mechanism_requests_unknown.jsonl'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; };
+
+test('route 1: a row with a known decisionPoint is a MECHANISM_REQUEST_V1 row in the F3 intake file and nowhere else', async () => {
+  const w = world({ state: S0() });
+  const q = '要不要买入？';
+  const gw = H.fakeGateway([H.modelB(w.packOf(q).pack)]);
+  const desk = createDesk({ config: w.config, paths: w.dirs, gateway: gw, env: {} });
+  const r = await desk.ask({ question: q, market: 'CN', askedAt: ASKED });
+  const f3 = requests(w.dirs).filter((x) => x.kind === 'REQUEST');
+  assert.equal(f3.length, 1);
+  assert.equal(f3[0].row.requestSchema, 'MECHANISM_REQUEST_V1');
+  assert.equal(f3[0].row.decisionPoint, 'ADMIT');
+  assert.equal(unknownRows(w.dirs).length, 0);
+  assert.equal(r.response.mechanismRequest.requestId, f3[0].row.findingId);
+  const { unknownCount } = require('../services/judgment-desk/mechanism-request');
+  assert.deepEqual(unknownCount({ archiveDir: w.dirs.archiveDir, week: '2026-W49' }), { week: '2026-W49', count: 0 });
+});
+
+test('route 2: a row with decisionPoint UNKNOWN goes only to the desk archive, never to the F3 intake file, and is counted per week', async () => {
+  const w = world({ state: S0() });
+  const q = '今天天气如何？';
+  const gw = H.fakeGateway([H.modelB(w.packOf(q).pack), H.modelB(w.packOf(q, '2026-12-03T09:00:00+08:00').pack), H.modelB(w.packOf(q, '2026-12-09T09:00:00+08:00').pack)]);
+  const desk = createDesk({ config: w.config, paths: w.dirs, gateway: gw, env: {} });
+  const r = await desk.ask({ question: q, market: 'CN', askedAt: ASKED });
+  await desk.ask({ question: q, market: 'CN', askedAt: '2026-12-03T09:00:00+08:00' });
+  await desk.ask({ question: q, market: 'CN', askedAt: '2026-12-09T09:00:00+08:00' });
+  assert.equal(requests(w.dirs).length, 0);
+  const u = unknownRows(w.dirs);
+  assert.equal(u.length, 3); // no dedup: every UNKNOWN is counted
+  assert.equal(u[0].row.decisionPoint, 'UNKNOWN');
+  assert.equal(r.response.mechanismRequest.filed, true);
+  const { unknownCount } = require('../services/judgment-desk/mechanism-request');
+  assert.deepEqual(unknownCount({ archiveDir: w.dirs.archiveDir, week: '2026-W49' }), { week: '2026-W49', count: 2 });
+  assert.deepEqual(unknownCount({ archiveDir: w.dirs.archiveDir, week: '2026-W50' }), { week: '2026-W50', count: 1 });
+  assert.deepEqual(unknownCount({ archiveDir: w.dirs.archiveDir, week: '2026-W48' }), { week: '2026-W48', count: 0 });
+  assert.throws(() => unknownCount({ archiveDir: w.dirs.archiveDir, week: 'bad' }), /JD_WEEK_INVALID/);
+});
