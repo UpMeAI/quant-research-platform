@@ -39,6 +39,49 @@ FORBIDDEN_SOURCE = (
 )
 
 
+MANUAL_SCHEMA = "MANUAL_PAUSE_V1"
+MANUAL_KEYS = {"schema", "row_id", "ruling_path", "ruling_sha256", "reasons", "trigger", "paused_at"}
+MANUAL_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def manual_pause_error(value):
+    """Return a MANUAL_* refusal code for a MANUAL_PAUSE_V1 document, or None."""
+    if not isinstance(value, dict):
+        return "MANUAL_NOT_OBJECT"
+    if set(value) - MANUAL_KEYS:
+        return "MANUAL_UNKNOWN_KEYS"
+    if MANUAL_KEYS - set(value):
+        return "MANUAL_MISSING_KEYS"
+    if value["schema"] != MANUAL_SCHEMA:
+        return "MANUAL_SCHEMA_INVALID"
+    if not isinstance(value["row_id"], str) or not MANUAL_ID.fullmatch(value["row_id"]):
+        return "MANUAL_ROW_ID_INVALID"
+    path = value["ruling_path"]
+    if (not _text(path) or path.startswith("/") or "\\" in path or "\0" in path
+            or any(part in ("", ".", "..") for part in path.split("/"))):
+        return "MANUAL_RULING_PATH_INVALID"
+    if not isinstance(value["ruling_sha256"], str) or not SHA64.fullmatch(value["ruling_sha256"]):
+        return "MANUAL_RULING_SHA_INVALID"
+    reasons = value["reasons"]
+    if not isinstance(reasons, list) or not reasons or not all(_text(x) for x in reasons):
+        return "MANUAL_REASONS_INVALID"
+    trigger = value["trigger"]
+    if (not isinstance(trigger, dict) or set(trigger) != {"kind", "condition"}
+            or not _text(trigger["kind"]) or not _text(trigger["condition"])):
+        return "MANUAL_TRIGGER_INVALID"
+    try:
+        stamp = datetime.fromisoformat(value["paused_at"])
+    except (TypeError, ValueError):
+        return "MANUAL_PAUSED_AT_INVALID"
+    if stamp.tzinfo is None:
+        return "MANUAL_PAUSED_AT_INVALID"
+    return None
+
+
 class ConfigError(RuntimeError):
     pass
 
@@ -299,6 +342,72 @@ class Supervisor:
         return {"present": True, "root": root, "seen": seen,
                 "candidates": len(groups), "rows": rows}
 
+    def _scan_manual(self):
+        """Read MANUAL_PAUSE_V1 files; every refused file yields an invalid entry."""
+        pause_dir = self.config.data_dir / "research" / "pause"
+        root = pause_dir / "manual"
+        rulings = pause_dir / "rulings"
+        if not root.is_dir():
+            return {"present": False, "root": root, "seen": 0, "entries": []}
+        entries = []
+        ids = {}
+        for path in sorted(root.glob("*.json")):
+            entry = {"file": path.name, "value": None, "invalid": None, "ruling": None}
+            try:
+                value = json.loads(path.read_text())
+            except (OSError, ValueError):
+                entry["invalid"] = "MANUAL_JSON_INVALID"
+                entries.append(entry)
+                continue
+            entry["value"] = value
+            entry["invalid"] = manual_pause_error(value)
+            if not entry["invalid"]:
+                ids.setdefault(value["row_id"], []).append(entry)
+            entries.append(entry)
+        for group in ids.values():
+            if len(group) > 1:
+                for entry in group:
+                    entry["invalid"] = "MANUAL_DUPLICATE_ROW_ID"
+        for entry in entries:
+            if entry["invalid"]:
+                continue
+            value = entry["value"]
+            target = rulings / value["ruling_path"]
+            try:
+                inside = target.resolve().is_relative_to(rulings.resolve())
+                digest = sha256_file(target) if inside and target.is_file() else None
+            except OSError:
+                digest = None
+            if digest is None:
+                entry["ruling"] = "RULING_FILE_UNREADABLE"
+            elif digest != value["ruling_sha256"]:
+                entry["ruling"] = "RULING_SHA_MISMATCH"
+            else:
+                entry["ruling"] = "VERIFIED"
+        return {"present": True, "root": root, "seen": len(entries), "entries": entries}
+
+    def _manual_row(self, month, entry):
+        value = entry["value"] if isinstance(entry["value"], dict) else {}
+        row_id = value.get("row_id") if isinstance(value.get("row_id"), str) else Path(entry["file"]).stem
+        row = {
+            "source": "MANUAL", "candidate_id": row_id, "row_id": row_id,
+            "manual_file": entry["file"], "month": month, "market": None, "layer": None,
+            "ruling_path": value.get("ruling_path"), "ruling_sha256": value.get("ruling_sha256"),
+            "reasons": value.get("reasons"), "trigger": value.get("trigger"),
+            "paused_at": value.get("paused_at"), "failed_rechecks": None,
+            "recheck_output_sha256": None, "observed_sha256": None, "next_action": None,
+        }
+        if entry["invalid"]:
+            row["month_state"] = f"INPUT_INVALID:{entry['invalid']}"
+        elif entry["ruling"] == "RULING_FILE_UNREADABLE":
+            row["month_state"] = "RULING_FILE_UNREADABLE"
+        elif entry["ruling"] == "RULING_SHA_MISMATCH":
+            row["month_state"] = "INPUT_INVALID:RULING_SHA_MISMATCH"
+        else:
+            row["month_state"] = "MANUAL_PAUSE_STANDING"
+            row["next_action"] = "RESUME_REQUIRES_RULING"
+        return row
+
     def _find_terms(self, terms_sha):
         root = self.config.data_dir / "research" / "promotion" / "terms"
         for path in sorted(root.glob("*.json")) if root.is_dir() else []:
@@ -338,6 +447,7 @@ class Supervisor:
     def _row_base(result):
         resolution = result.get("resolution") or {}
         return {
+            "source": "PROMOTION_RESULT_V1",
             "candidate_id": result.get("candidate_id"),
             "market": result.get("market") or result.get("inputs", {}).get("market") or None,
             "layer": result.get("layer") or result.get("inputs", {}).get("layer") or None,
@@ -693,6 +803,19 @@ class Supervisor:
                         return self._refused(month, str(exc))
                     self.append_event(month, "CARD_REQUESTED", {"candidate_id": item["candidate_id"]})
 
+        manual = self._scan_manual()
+        for entry in manual["entries"]:
+            row = self._manual_row(month, entry)
+            rows.append(row)
+            if row["month_state"] != "MANUAL_PAUSE_STANDING":
+                code = row["month_state"].split(":", 1)[-1]
+                self._alert(month, f"{code}:MANUAL:{row['row_id']}:{entry['file']}", {"code": code})
+                self.append_event(month, "ROW_UNKNOWN", {"row_id": row["row_id"], "source": "MANUAL",
+                                  "state": row["month_state"]})
+            else:
+                self.append_event(month, "MANUAL_PAUSE_LISTED", {"row_id": row["row_id"],
+                                  "ruling_sha256": row["ruling_sha256"]})
+
         source_state = "PRESENT" if source["present"] else "ABSENT"
         list_state = "ROWS" if rows else ("NO_PAUSED_ROWS" if source["present"] else "SOURCE_ABSENT")
         by_state = {}
@@ -703,6 +826,8 @@ class Supervisor:
             "spec_sha256": SPEC_SHA256, "engine_code_commit": self.config.engine_code_commit,
             "source": {"root": str(source["root"]), "results_seen": source["seen"],
                        "candidates_seen": source["candidates"], "state": source_state},
+            "manual_source": {"root": str(manual["root"]), "files_seen": manual["seen"],
+                              "state": "PRESENT" if manual["present"] else "ABSENT"},
             "list_state": list_state, "paused_rows": len(rows), "by_state": by_state,
             "rows": rows,
             "ai_checks": "NOT_REQUESTED_NO_ROWS" if not rows else "PENDING",
