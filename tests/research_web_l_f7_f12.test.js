@@ -108,7 +108,10 @@ test('F12：首屏是加载骨架，不是「正在读取…」文字', async ()
   const page = runPage('#strategies', () => null);
   await settle();
   assert.match(page.elements.workspace.innerHTML, /class="skeleton/);
-  assert.doesNotMatch(page.elements.workspace.innerHTML + page.elements['context-title'].textContent, /正在读取/);
+  assert.doesNotMatch(page.elements.workspace.innerHTML, /正在读取/);
+  // 页头骨架是静态 HTML（数据回来之前脚本不碰页头），由上面的 PAGE 断言覆盖
+  assert.match(PAGE, /<h2 id="context-title"><span class="skeleton skeleton-line"/);
+  assert.equal(page.elements['context-title'], undefined);
 });
 
 test('F12：切换标签时页面标题在同一个 tick 更新，不等数据返回', async () => {
