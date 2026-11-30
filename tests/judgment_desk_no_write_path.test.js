@@ -213,6 +213,31 @@ test('JD-8 L3 probe: an immediate local refusal passes; a timeout is FAIL NOT_DE
   assert.equal(cls('garbage'), 'FAIL UNEXPECTED');
 });
 
+// AQ_CAPPROOF_FIX: IPAddressDeny is a cgroup skb filter that drops silently, so the deny is proven by UDP sendto -> EPERM (same design as the research-queue
+// cap proof). It runs from the classifier file (host_evidence.sh is untouched): when the sourcing script defines its sandbox runner `run`, classify_net
+// also runs the UDP probe and a PASS needs EPERM. Without `run` (the unit-test shape above) classify_net is the TCP-part classifier only.
+test('JD-8 L3 probe: UDP sendto EPERM is the deny proof; SENT or anything else never passes; EAFNOSUPPORT still passes; a TCP timeout never false-passes', () => {
+  const { spawnSync } = require('child_process');
+  const lib = path.join(ROOT, 'deploy', 'judgment-desk', 'net_probe_classify.sh');
+  const sh = (script, ...args) => spawnSync('bash', ['-c', `. "${lib}"; ${script}`, 'x', ...args], { encoding: 'utf8' }).stdout.trim();
+  for (const [tok, want] of [['EPERM', 'PASS'], ['SENT', 'FAIL UDP_NOT_DENIED'], ['EAFNOSUPPORT', 'FAIL UNEXPECTED'], ['ETIMEDOUT', 'FAIL UNEXPECTED'], ['', 'FAIL UNEXPECTED']]) {
+    assert.equal(sh('classify_udp "$1"', tok), want, tok);
+  }
+  const eafnosupport = 'AF_INET LOCAL_REFUSED errno=97 Address family not supported by protocol | AF_INET6 LOCAL_REFUSED errno=97 Address family not supported by protocol | AF_UNIX allowed';
+  const timeout = eafnosupport.replace('AF_INET LOCAL_REFUSED errno=97 Address family not supported by protocol', 'AF_INET NOT_DENIED_LOCALLY timeout');
+  const withRun = (udp) => `run() { :; }; net_udp_probe() { echo "${udp}"; }; classify_net "$1"`;
+  assert.equal(sh(withRun('EPERM'), eafnosupport), 'PASS'); // TCP part: EAFNOSUPPORT passes; UDP part: EPERM
+  assert.equal(sh(withRun('SENT'), eafnosupport), 'FAIL UDP_NOT_DENIED');
+  assert.equal(sh(withRun('garbage'), eafnosupport), 'FAIL UNEXPECTED');
+  assert.equal(sh(withRun('EPERM'), timeout), 'FAIL NOT_DENIED_LOCALLY'); // a TCP timeout never false-passes, even with a UDP EPERM
+  assert.equal(sh('classify_net "$1"', eafnosupport), 'PASS'); // no sandbox runner defined: unchanged behaviour
+  // the default probe is UDP (SOCK_DGRAM) to TEST-NET-1 under IPAddressDeny=any only, and host_evidence.sh still sources this file for the verdict
+  const src = fs.readFileSync(lib, 'utf8');
+  assert.ok(src.includes('SOCK_DGRAM') && src.includes('192.0.2.1') && src.includes('IPAddressDeny=any'));
+  assert.equal(src.includes('1.1.1.1'), false);
+  assert.match(fs.readFileSync(path.join(ROOT, 'deploy', 'judgment-desk', 'host_evidence.sh'), 'utf8'), /classify_net "\$out"/);
+});
+
 test('admission: the desk prompt is an ADMITTED entry of the gateway admissions file with the sha of its system text; the flash tier names that sha; pro is off', () => {
   const adm = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'research_queue_prompt_admissions.v1.json'), 'utf8'));
   const { systemPromptSha256 } = require('../services/judgment-desk/prompt');

@@ -114,5 +114,5 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `../research-queue-ai/hk/rq-pm2-snap@.service` | 65bd43ac9b937d42218dc38db126b7cfe66254f26bb0e3dd9e54508d60b08273 |
 | `../research-queue-ai/hk/rq-pm2-snap@.timer` | 197e13116eab78016d43162700394cefed19a1ac7ae11d01eccaffc8e478522f |
 | `../research-queue-ai/hk/rq-pm2-snap@admin.service.d/10-root-owned-daemon.conf` | 1305dc2e80b2e38cb0421a7bc28e24ba957d04e99ad2c3c93085ae8ef0f66a9a |
-| `cap-proof.sh` | 14b2dffb5ed16dd38bd9fd7606c327e52bf63bd66194267d7ed712bc34823701 |
+| `cap-proof.sh` | 091ac9eb51b06570beb4842fd5a0881966cd160d67ef1095b2bebe4a3c6ee32c |
 | `mac/com.upmeai.research-queue-relay.plist.template` | 3f420fa09d546c784c8c403f976876c1d72dcda8259a052feb9baa5d105a304b |
