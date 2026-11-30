@@ -109,14 +109,27 @@ class HKUnits(unittest.TestCase):
         self.assertNotIn("/var/lib/research-queue/gateway", t)
 
     def test_cap_proof_evaluator_hk(self):
-        good = {"cpu_seconds": 120.0, "window_s": 120, "oom_kill": 1, "peak_bytes": 500 * 2**20, "pm2_restarts": 0, "new_error_lines": 0,
-                "load5": 1.2, "agent_tcp_connect": "EPERM", "db_from_rq": "UNREACHABLE"}
+        good = {"cpu_seconds": 119.0, "window_s": 120, "burner_procs": 2, "burner_cpu_quota_pct": 100, "slice_cpu_quota_pct": 100,
+                "oom_kill": 1, "peak_bytes": 250 * 2**20, "child_memory_max_bytes": 256 * 2**20, "slice_memory_max_bytes": 512 * 2**20,
+                "sibling_active_before": "active", "sibling_active_after": "active", "pm2_restarts": 0, "new_error_lines": 0,
+                "load5": 1.2, "agent_udp_sendto": "EPERM", "agent_af_inet_socket": "EAFNOSUPPORT", "db_from_rq": "UNREACHABLE",
+                "agent_tcp_connect_info": "TIMEOUT"}
         self.assertEqual(capproof.evaluate("HK", good), [])
-        for key, bad in (("cpu_seconds", 130.0), ("oom_kill", 0), ("peak_bytes", 600 * 2**20), ("pm2_restarts", 1), ("new_error_lines", 2),
-                         ("load5", 3.0), ("agent_tcp_connect", "OK"), ("db_from_rq", "REACHABLE")):
+        for key, bad in (("cpu_seconds", 130.0), ("cpu_seconds", 0.0), ("oom_kill", 0), ("peak_bytes", 600 * 2**20), ("pm2_restarts", 1), ("new_error_lines", 2),
+                         ("load5", 3.0), ("agent_udp_sendto", "SENT"), ("agent_af_inet_socket", "OK"), ("agent_af_inet_socket", "EPERM"),
+                         ("db_from_rq", "NOT_DENIED:SENT"), ("burner_procs", 1), ("burner_cpu_quota_pct", 200), ("child_memory_max_bytes", 2**30),
+                         ("slice_memory_max_bytes", 2**30), ("slice_cpu_quota_pct", 200), ("sibling_active_after", "failed")):
             errs = capproof.evaluate("HK", dict(good, **{key: bad}))
-            self.assertTrue(any(key in e for e in errs), key)
+            self.assertTrue(any(key in e for e in errs), (key, bad))
+        # the TCP connect result is information only: whatever it says, it neither passes nor fails; the retired key is ignored too
+        for tcp in ("TIMEOUT", "OK", "CONNECTED", "EPERM", None):
+            self.assertEqual(capproof.evaluate("HK", dict(good, agent_tcp_connect_info=tcp)), [], tcp)
+        self.assertEqual(capproof.evaluate("HK", {k: v for k, v in good.items() if k != "agent_tcp_connect_info"}), [])
+        self.assertEqual(capproof.evaluate("HK", dict(good, agent_tcp_connect="OK")), [])
+        # a sibling that was not running before is not a failure; one that was running must still be running
+        self.assertEqual(capproof.evaluate("HK", dict(good, sibling_active_before="inactive", sibling_active_after="inactive")), [])
         self.assertTrue(capproof.evaluate("HK", {k: v for k, v in good.items() if k != "load5"}))  # missing evidence is a failure
+        self.assertTrue(capproof.evaluate("HK", {k: v for k, v in good.items() if k != "agent_udp_sendto"}))
 
 
 class DeployDoc(unittest.TestCase):
