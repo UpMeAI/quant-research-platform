@@ -46,6 +46,15 @@
         "datasets.v1.json": "7d316ca2b1a39ae35fe0656740b5cf254651a31fd22af12ade26cfb4ff1b00e8",
         "dataset-registry-scan.cjs": "461611f5467c228850162a6ed677a479f1dc79c426310c2f1ef3fcc9db9c40af"
       }
+    },
+    {
+      "version": "1.23.0",
+      "commit": "ba257bedee71cdc33c427c6837025d32e1bdf657",
+      "dir": "1.23.0-64c8671e",
+      "files": {
+        "datasets.v1.json": "64c8671e79eb5a8c7855a0d7a1e014e7a5f7f9b3a835a4d64dd3bf086919008f",
+        "dataset-registry-scan.cjs": "1560ddc6281254909212fbbcd8371c0d90e79f278da740c251e70d3ab2380e1b"
+      }
     }
   ]
 }
