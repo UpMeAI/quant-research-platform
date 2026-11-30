@@ -323,7 +323,7 @@ systemctl --user stop kayla-alert-checks.service kayla-five-machine-probe.servic
 inactive() {
   test "$(systemctl --user is-enabled "$1.timer" || true)" = disabled &&
   test "$(systemctl --user is-active "$1.timer" || true)" = inactive &&
-  test "$(systemctl --user is-active "$1.service" || true)" = inactive
+  test "$(systemctl --user is-active "$1.service" || true)" = inactive   # andlist-ok: predicate, consumed by `if`
 }
 ok=no
 for i in $(seq 1 60); do
