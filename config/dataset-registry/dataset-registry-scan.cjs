@@ -12,7 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const EXCEPTION_CLASSES = Object.freeze(['TRADING_PATH', 'RECONCILIATION_ONLY', 'INTERIM']);
+const EXCEPTION_CLASSES = Object.freeze(['TRADING_PATH', 'RECONCILIATION_ONLY', 'RECORD_ONLY', 'INTERIM']);
 const CODE_EXTENSIONS = new Set(['.js', '.cjs', '.mjs', '.ts', '.py', '.sh', '.zsh', '.bash']);
 const SKIP_DIRECTORIES = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.wrangler', '__pycache__', 'fixtures']);
 // A host written in code: a URL (https://host/…), or a quoted bare host with a known public suffix.
