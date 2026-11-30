@@ -64,7 +64,8 @@ test('a missing file: FILE_NOT_FOUND for that one name, the other three facts st
   for (const gone of FOUR) {
     const p = pack(world({ [gone]: undefined }));
     assert.ok(p.missing.includes(`E:FILE_NOT_FOUND:${gone}`), gone);
-    assert.equal(p.classes.E.status, 'OK');
+    assert.equal(p.classes.E.status, 'PARTIAL'); // three OK files and one MISSING: not OK overall, not MISSING either
+    assert.equal(p.classes.E.files.find((f) => f.file === `export/${gone}`).status, 'MISSING');
     assert.equal(p.facts.filter((f) => f.class === 'E').length, 3);
   }
 });
@@ -94,7 +95,7 @@ test('an allowed path with facts [] is EMPTY (factCount 0, the file\'s own asOf 
   assert.equal(entry.asOf, AT);
   assert.equal(entry.dataCutoff, CUT);
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(p.classes.E.status, 'OK');
+  assert.equal(p.classes.E.status, 'OK'); // three OK files and one EMPTY: nothing is missing or bad, so OK (PARTIAL is for a missing, invalid or stale file)
   assert.ok(!p.missing.some((m) => m.includes(T)), 'an empty file is not listed as missing or invalid');
   assert.equal(p.facts.filter((f) => f.class === 'E').length, 3); // no sentinel fact for the empty file
   assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
@@ -126,13 +127,122 @@ test('a path that is not allowed to be empty: facts [] is still INVALID (FACTS),
   assert.ok(packWith(other, cb).missing.includes('B:EXPORT_INVALID:market_regime_cn.json:FACTS'));
 });
 
-test('a missing file is still FILE_NOT_FOUND and the class MISSING even when the others are EMPTY', () => {
+test('a missing file is still FILE_NOT_FOUND; with the others EMPTY the class is PARTIAL (a measured 0 positions is not hidden behind "no data")', () => {
   const dirs = H.makeRoot(); H.writeState(dirs, H.stateDoc());
   for (const rel of [GUARD, ROLL, T]) H.writeExport(dirs, rel, 'E', []);
   const p = pack(dirs);
   assert.ok(p.missing.includes(`E:FILE_NOT_FOUND:${COUNT}`));
-  assert.equal(p.classes.E.status, 'MISSING');
-  assert.deepEqual(p.classes.E.files.map((f) => f.status), ['EMPTY', 'EMPTY', 'EMPTY']);
+  assert.equal(p.classes.E.status, 'PARTIAL');
+  assert.deepEqual(p.classes.E.files.map((f) => [f.file.split('/').pop(), f.status]).sort(), [['posmgmt_manual_record_count_v1.json', 'MISSING'], ['posmgmt_position_guard_v1.json', 'EMPTY'], ['posmgmt_roll_reading_v1.json', 'EMPTY'], ['posmgmt_t_reading_v1.json', 'EMPTY']]);
+});
+
+// ---- JD_SOURCES_E follow-up: class E age rule (playbookStateMaxAgeDays = 4, a judgment, from each file's dataCutoff) and a class status derived per file ----
+const FRESH = '2026-12-01T15:00:00+08:00'; // 1 calendar day before ASKED
+const OLD = '2026-11-26T15:00:00+08:00'; // 6 days: older than the limit
+const writeE = (dirs, rel, facts, dataCutoff) => H.writeExport(dirs, rel, 'E', facts, { dataCutoff });
+const NAME = { [GUARD]: 'posmgmt_position_guard', [ROLL]: 'posmgmt_roll_reading', [T]: 'posmgmt_t_reading', [COUNT]: 'posmgmt_manual_record_count' };
+const VAL = { [GUARD]: guard(), [ROLL]: roll(), [T]: tr(), [COUNT]: count() };
+const okFile = (dirs, rel, cut = FRESH) => writeE(dirs, rel, [{ name: NAME[rel], value: VAL[rel] }], cut);
+const state = (p, rel) => p.classes.E.files.find((f) => f.file === `export/${rel}`);
+const fresh = () => { const d = H.makeRoot(); H.writeState(d, H.stateDoc()); return d; };
+
+test('age rule: the limit is the config\'s playbookStateMaxAgeDays = 4, measured from the file\'s dataCutoff in calendar days; 4 days old is fresh, 5 is STALE', () => {
+  assert.equal(shipped().playbookStateMaxAgeDays, 4);
+  const edge = (cut) => { const d = fresh(); for (const rel of FOUR) okFile(d, rel, rel === T ? cut : FRESH); return state(pack(d), T).status; };
+  assert.equal(edge('2026-11-28T15:00:00+08:00'), 'OK'); // 2026-12-02 minus 2026-11-28 = 4
+  assert.equal(edge('2026-11-27T15:00:00+08:00'), 'STALE'); // 5
+});
+
+test('stale non-empty: STALE, its facts are not in the pack (never shown as current), listed in missing; the fresh files still load', () => {
+  const d = fresh(); for (const rel of FOUR) okFile(d, rel, rel === T ? OLD : FRESH);
+  const p = pack(d);
+  const s = state(p, T);
+  assert.equal(s.status, 'STALE');
+  assert.equal(s.ageDays, 6);
+  assert.equal(s.dataCutoff, OLD);
+  assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
+  assert.ok(p.missing.includes(`E:STALE_EXPORT:${T}`));
+  assert.equal(p.facts.filter((f) => f.class === 'E').length, 3);
+  assert.equal(p.classes.E.status, 'PARTIAL');
+});
+
+test('stale empty: STALE, not EMPTY', () => {
+  const d = fresh(); for (const rel of [GUARD, ROLL, COUNT]) okFile(d, rel); writeE(d, T, [], OLD);
+  const p = pack(d);
+  assert.equal(state(p, T).status, 'STALE');
+  assert.ok(!p.classes.E.files.some((f) => f.status === 'EMPTY'));
+  assert.ok(p.missing.includes(`E:STALE_EXPORT:${T}`));
+});
+
+test('fresh: a fresh non-empty file is OK and a fresh empty file is EMPTY', () => {
+  const d = fresh(); for (const rel of [GUARD, ROLL, COUNT]) okFile(d, rel); writeE(d, T, [], FRESH);
+  const p = pack(d);
+  assert.equal(state(p, GUARD).status, 'OK');
+  assert.equal(state(p, T).status, 'EMPTY');
+  assert.ok(!p.missing.some((m) => m.startsWith('E:')));
+});
+
+test('a stale file is distinct from MISSING and INVALID, and an unreadable dataCutoff is INVALID (TIMES), never silently fresh', () => {
+  const d = fresh(); okFile(d, GUARD, OLD); okFile(d, ROLL); writeE(d, T, [], 'not-a-time');
+  const p = pack(d);
+  assert.deepEqual([state(p, GUARD).status, state(p, ROLL).status, state(p, T).status, state(p, COUNT).status], ['STALE', 'OK', 'INVALID', 'MISSING']);
+  assert.ok(p.missing.includes(`E:EXPORT_INVALID:${T}:TIMES`));
+  assert.ok(p.missing.includes(`E:FILE_NOT_FOUND:${COUNT}`));
+  assert.ok(p.missing.includes(`E:STALE_EXPORT:${GUARD}`));
+});
+
+test('the age rule is class E only: a class B export of any age is not STALE', () => {
+  const d = fresh(); H.writeExport(d, 'market_regime_cn.json', 'B', [{ name: 'market_regime_cn', value: 'REGIME_SYNTH_1' }], { dataCutoff: OLD });
+  const cfg = shipped(); cfg.sources.B = ['market_regime_cn.json'];
+  const p = packWith(d, cfg);
+  assert.equal(p.classes.B.status, 'OK');
+  assert.ok(p.facts.some((f) => f.class === 'B' && f.status === 'OK'));
+});
+
+test('class status derived per file: all OK is OK; all EMPTY is EMPTY; all MISSING is MISSING; three EMPTY plus one MISSING is PARTIAL', () => {
+  const allOk = fresh(); for (const rel of FOUR) okFile(allOk, rel);
+  const a = pack(allOk); assert.equal(a.classes.E.status, 'OK'); assert.deepEqual(a.classes.E.files.map((f) => f.status), ['OK', 'OK', 'OK', 'OK']);
+  const allEmpty = fresh(); for (const rel of FOUR) writeE(allEmpty, rel, [], FRESH);
+  assert.equal(pack(allEmpty).classes.E.status, 'EMPTY');
+  const none = fresh(); const n = pack(none);
+  assert.equal(n.classes.E.status, 'MISSING');
+  assert.deepEqual(n.classes.E.files.map((f) => f.status), ['MISSING', 'MISSING', 'MISSING', 'MISSING']);
+  const threeEmpty = fresh(); for (const rel of [GUARD, ROLL, T]) writeE(threeEmpty, rel, [], FRESH);
+  const t = pack(threeEmpty);
+  assert.equal(t.classes.E.status, 'PARTIAL');
+  assert.equal(t.classes.E.reason, null);
+});
+
+test('class status table: OK + EMPTY with no bad file is OK (some files have positions, some have none); PARTIAL only with a MISSING, INVALID or STALE file beside an OK or EMPTY one', () => {
+  const oneEmpty = fresh(); for (const rel of [GUARD, ROLL, COUNT]) okFile(oneEmpty, rel); writeE(oneEmpty, T, [], FRESH);
+  assert.equal(pack(oneEmpty).classes.E.status, 'OK');
+  const twoEmpty = fresh(); okFile(twoEmpty, GUARD); okFile(twoEmpty, COUNT); writeE(twoEmpty, ROLL, [], FRESH); writeE(twoEmpty, T, [], FRESH);
+  assert.equal(pack(twoEmpty).classes.E.status, 'OK');
+  const emptyMissing = fresh(); writeE(emptyMissing, GUARD, [], FRESH); // EMPTY + MISSING
+  assert.equal(pack(emptyMissing).classes.E.status, 'PARTIAL');
+  const emptyStale = fresh(); writeE(emptyStale, GUARD, [], FRESH); okFile(emptyStale, ROLL, OLD); writeE(emptyStale, T, [], FRESH); writeE(emptyStale, COUNT, [], FRESH); // EMPTY + STALE
+  assert.equal(pack(emptyStale).classes.E.status, 'PARTIAL');
+  const mix = fresh(); fs.mkdirSync(path.join(mix.exportDir, 'ashare-v6'), { recursive: true }); fs.writeFileSync(path.join(mix.exportDir, GUARD), '{'); okFile(mix, ROLL, OLD); // INVALID + STALE + MISSING, nothing OK or EMPTY
+  const m = pack(mix); assert.equal(m.classes.E.status, 'MISSING');
+  assert.deepEqual(m.classes.E.files.map((f) => f.status).sort(), ['INVALID', 'MISSING', 'MISSING', 'STALE']); // the per-file states are kept
+});
+
+test('PARTIAL also when OK and INVALID mix, or OK and STALE mix; MISSING only when no file is OK or EMPTY; all STALE is STALE', () => {
+  const m = fresh(); okFile(m, GUARD); fs.writeFileSync(path.join(m.exportDir, ROLL), '{');
+  assert.equal(pack(m).classes.E.status, 'PARTIAL');
+  const s = fresh(); okFile(s, GUARD, OLD); okFile(s, ROLL);
+  assert.equal(pack(s).classes.E.status, 'PARTIAL');
+  const bad = fresh(); fs.mkdirSync(path.join(bad.exportDir, 'ashare-v6'), { recursive: true }); fs.writeFileSync(path.join(bad.exportDir, GUARD), '{');
+  const b = pack(bad); assert.equal(b.classes.E.status, 'MISSING'); assert.match(b.classes.E.reason, /^EXPORT_INVALID:|^FILE_NOT_FOUND:/);
+  const allStale = fresh(); for (const rel of FOUR) okFile(allStale, rel, OLD);
+  const st = pack(allStale); assert.equal(st.classes.E.status, 'STALE'); assert.equal(st.classes.E.reason, 'STALE_EXPORT');
+});
+
+test('per-file states reach the fact pack unchanged: every configured path has exactly one entry with its own state', () => {
+  const d = fresh(); okFile(d, GUARD); writeE(d, ROLL, [], FRESH); okFile(d, T, OLD); fs.mkdirSync(path.join(d.exportDir, 'smartflow'), { recursive: true }); fs.writeFileSync(path.join(d.exportDir, COUNT), '{');
+  const p = pack(d);
+  assert.deepEqual(p.classes.E.files.map((f) => [f.file.split('/').pop(), f.status]), [['posmgmt_position_guard_v1.json', 'OK'], ['posmgmt_roll_reading_v1.json', 'EMPTY'], ['posmgmt_t_reading_v1.json', 'STALE'], ['posmgmt_manual_record_count_v1.json', 'INVALID']]); // the config's own order (sorted by path)
+  assert.equal(p.classes.E.files[3].code, 'JSON');
 });
 
 test('an empty file with anything else wrong is still INVALID: an extra key, a wrong class, bad times, a wrong schema, a non-array, bad JSON, a missing key', () => {

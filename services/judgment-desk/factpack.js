@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SCHEMAS, CLASSES, READING, ISO8, isObj, isText, need, canonicalJson, sha256 } = require('./common');
-const { latestState } = require('./playbook-state');
+const { latestState, calendarDaysBetween } = require('./playbook-state');
 const { isPosmgmtName, validateReading } = require('./posmgmt-readings');
 
 const EXPORT_KEYS = ['schema', 'class', 'asOf', 'dataCutoff', 'facts'];
@@ -25,6 +25,8 @@ function readExport(file, cls, allowEmpty = false) {
   if (doc.schema !== SCHEMAS.EXPORT) throw new ExportInvalid('SCHEMA');
   if (doc.class !== cls) throw new ExportInvalid('CLASS');
   if (!isText(doc.asOf) || !isText(doc.dataCutoff)) throw new ExportInvalid('TIMES');
+  // class E: the age is measured from dataCutoff, so it must start with a calendar date (an unreadable one is INVALID, never silently fresh)
+  if (cls === 'E' && !/^\d{4}-\d{2}-\d{2}T/.test(doc.dataCutoff)) throw new ExportInvalid('TIMES');
   // facts [] is valid only for a path the config marks allowEmpty (JD_SOURCES_E: the posmgmt exports have nothing to say at 0 positions); every other file keeps the non-empty rule
   if (!Array.isArray(doc.facts) || (!doc.facts.length && !allowEmpty)) throw new ExportInvalid('FACTS');
   for (const f of doc.facts) {
@@ -79,14 +81,25 @@ function buildFactPack({ askedAt, question, config, paths }) {
       let ex;
       try { ex = readExport(path.join(paths.exportDir, rel), c, allowEmpty); } catch (e) {
         problems.push(e instanceof ExportInvalid ? `${c}:EXPORT_INVALID:${rel}:${e.code}` : `${c}:FILE_NOT_FOUND:${rel}`);
+        if (c === 'E') files.push(e instanceof ExportInvalid ? { file: `export/${rel}`, sha256: null, status: 'INVALID', code: e.code } : { file: `export/${rel}`, sha256: null, status: 'MISSING' });
         continue;
+      }
+      // class E age rule (JD_SOURCES_E, plan-coord): the same limit as class A, config.playbookStateMaxAgeDays (4, a judgment: a Friday file read on Monday is 3 calendar days old),
+      // measured from the file's own dataCutoff. A file past the limit is STALE: its facts are not loaded and it is never EMPTY, MISSING or INVALID.
+      if (c === 'E') {
+        const ageDays = calendarDaysBetween(ex.doc.dataCutoff.slice(0, 10), askedAt.slice(0, 10));
+        if (ageDays > config.playbookStateMaxAgeDays) {
+          files.push({ file: `export/${rel}`, sha256: ex.sha, status: 'STALE', factCount: ex.doc.facts.length, asOf: ex.doc.asOf, dataCutoff: ex.doc.dataCutoff, ageDays });
+          problems.push(`${c}:STALE_EXPORT:${rel}`);
+          continue;
+        }
       }
       if (ex.doc.facts.length === 0) { // an allowed empty file: EMPTY, not MISSING / INVALID / STALE; no fact, no sentinel
         files.push({ file: `export/${rel}`, sha256: ex.sha, status: 'EMPTY', factCount: 0, asOf: ex.doc.asOf, dataCutoff: ex.doc.dataCutoff });
         empty++;
         continue;
       }
-      files.push({ file: `export/${rel}`, sha256: ex.sha });
+      files.push(c === 'E' ? { file: `export/${rel}`, sha256: ex.sha, status: 'OK', factCount: ex.doc.facts.length, asOf: ex.doc.asOf, dataCutoff: ex.doc.dataCutoff } : { file: `export/${rel}`, sha256: ex.sha });
       ex.doc.facts.forEach((f, i) => {
         const isMissing = f.value === null;
         facts.push({ class: c, name: f.name, status: isMissing ? 'MISSING' : 'OK', value: f.value, source: { file: `export/${rel}`, path: `/facts/${i}/value`, sha256: ex.sha }, asOf: ex.doc.asOf, dataCutoff: ex.doc.dataCutoff });
@@ -94,7 +107,18 @@ function buildFactPack({ askedAt, question, config, paths }) {
       });
     }
     missing.push(...problems);
-    if (ok > 0) classes[c] = { status: 'OK', reason: null, files };
+    if (c === 'E' && list.length) {
+      // class E status is derived from the per-file states (OK, EMPTY, MISSING, INVALID, STALE), which are in files unchanged.
+      // MISSING only when no file is OK or EMPTY; a measured "0 positions" is never hidden behind "no data".
+      const states = files.map((f) => f.status);
+      const has = (s) => states.includes(s);
+      let status; let reason = null;
+      // PARTIAL means something is missing or bad; it never means "some files have positions and some have none".
+      if (states.every((s) => s === 'OK' || s === 'EMPTY')) status = has('OK') ? 'OK' : 'EMPTY';
+      else if (has('OK') || has('EMPTY')) status = 'PARTIAL'; // at least one OK or EMPTY, plus a MISSING, INVALID or STALE file
+      else if (states.every((s) => s === 'STALE')) { status = 'STALE'; reason = 'STALE_EXPORT'; } else { status = 'MISSING'; reason = (problems[0] || 'NO_USABLE_FACT').replace(/^[A-I]:/, ''); }
+      classes[c] = { status, reason, files };
+    } else if (ok > 0) classes[c] = { status: 'OK', reason: null, files };
     else if (empty > 0 && !problems.length && empty === list.length) classes[c] = { status: 'EMPTY', reason: null, files };
     else {
       const reason = !list.length ? 'NO_SOURCE_CONFIGURED' : (problems[0] || 'NO_USABLE_FACT').replace(/^[A-I]:/, '');

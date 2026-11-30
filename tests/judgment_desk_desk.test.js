@@ -229,8 +229,8 @@ test('JD-7 decisionPoint is mapped by the program from the question; an unmappab
 
 test('JD-7 dedup: same register ids + decision point inside 28 days appends a reference only; after 28 days a new row; F3 defines no window so 28 days is recorded as a judgment', async () => {
   const q = '要不要买入？';
-  const w = world({ state: S0() });
-  const pack1 = w.packOf(q, ASKED).pack;
+  const w = world({ state: S0(), cfg: H.baseConfig({ playbookStateMaxAgeDays: 60 }) }); // later asks below: this test is about dedup, not freshness (class E now has the age limit too)
+  const pack1 =w.packOf(q, ASKED).pack;
   const gw = H.fakeGateway([H.modelB(pack1), H.modelB(w.packOf(q, '2026-12-10T09:00:00+08:00').pack), H.modelB(w.packOf(q, '2026-12-31T09:00:00+08:00').pack)]);
   const desk = createDesk({ config: w.config, paths: w.dirs, gateway: gw, env: {} });
   const a = await desk.ask({ question: q, market: 'CN', askedAt: ASKED });
@@ -291,7 +291,7 @@ test('route 1: a row with a known decisionPoint is a MECHANISM_REQUEST_V1 row in
 });
 
 test('route 2: a row with decisionPoint UNKNOWN goes only to the desk archive, never to the F3 intake file, and is counted per week', async () => {
-  const w = world({ state: S0() });
+  const w = world({ state: S0(), cfg: H.baseConfig({ playbookStateMaxAgeDays: 60 }) }); // later asks below: this test is about routing, not freshness (class E now has the age limit too)
   const q = '今天天气如何？';
   const gw = H.fakeGateway([H.modelB(w.packOf(q).pack), H.modelB(w.packOf(q, '2026-12-03T09:00:00+08:00').pack), H.modelB(w.packOf(q, '2026-12-09T09:00:00+08:00').pack)]);
   const desk = createDesk({ config: w.config, paths: w.dirs, gateway: gw, env: {} });
