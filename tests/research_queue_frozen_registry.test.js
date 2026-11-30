@@ -81,9 +81,19 @@ for (const market of ['US_EQUITY', 'CRYPTO']) {
     assert.equal(reg.mining_space, null);
     assert.deepEqual(reg.holding_periods, []);
     const r = V.validateIdeaDraft(F.goodIdea({ readings: ['ret_1d', 'amount'], holding_periods: [5] }), F.ctx({ market, registry: reg }));
-    assert.ok(codes(r).includes('FACTOR_IDEA_NO_FROZEN_SPACE'));
+    assert.deepEqual(codes(r), ['FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET']);
   });
 }
+
+test('D1: the two cases stay distinct: CN_A with no verified space is a defect (FACTOR_IDEA_NO_FROZEN_SPACE), never FOR_MARKET', () => {
+  const reg = FR.buildFrozenRegistryView({ market: 'CN_A' });
+  const lost = { ...reg, mining_space: null, holding_periods: [] };
+  const r = V.validateIdeaDraft(F.goodIdea({ readings: ['ret_1d', 'amount'], holding_periods: [5] }), F.ctx({ registry: lost }));
+  assert.ok(codes(r).includes('FACTOR_IDEA_NO_FROZEN_SPACE'));
+  assert.equal(codes(r).includes('FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET'), false);
+  const wrongMarket = { ...reg, mining_space: { ...reg.mining_space, market: 'US' } };
+  assert.deepEqual(codes(V.validateIdeaDraft(F.goodIdea({ readings: ['ret_1d', 'amount'], holding_periods: [5] }), F.ctx({ market: 'US_EQUITY', registry: wrongMarket }))), ['FACTOR_IDEA_NO_FROZEN_SPACE'], 'malformed or foreign metadata is a defect, not by design');
+});
 
 test('D1: registryFor does not swallow a CN_A failure (only the no-space-for-market case falls back)', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qrp-frozen-space-empty-'));
