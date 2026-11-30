@@ -194,10 +194,10 @@ test('A13 review HOLD requires an allowed code and CONSISTENT requires null code
   assert.ok(codes(review.validateReviewOutput(consistent, p)).includes('MECH_REVIEW_SCHEMA'));
 });
 
-test('A14 prompt text hashes equal both PENDING_ADMISSION entries; changing text is refused on load', () => {
+test('A14 prompt text hashes equal both ADMITTED entries; changing text is refused on load', () => {
   const cfg = require('../config/research_queue_prompt_admissions.v1.json');
   for (const kind of ['AI_MECH_NOTE', 'AI_MECH_REVIEW']) {
-    const e = cfg.entries.find((x) => x.kind === kind); assert.ok(e); assert.equal(e.state, 'PENDING_ADMISSION'); assert.equal(e.system_sha256, sha256(prompts.TEXTS[kind]));
+    const e = cfg.entries.find((x) => x.kind === kind); assert.ok(e); assert.equal(e.state, 'ADMITTED'); assert.equal(e.system_sha256, sha256(prompts.TEXTS[kind]));
   }
   const save = prompts.TEXTS.AI_MECH_NOTE;
   try { prompts.TEXTS.AI_MECH_NOTE += 'x'; assert.throws(() => prompts.loadAdmissions(), /RQ_ADMISSION_SHA_MISMATCH/); } finally { prompts.TEXTS.AI_MECH_NOTE = save; }
