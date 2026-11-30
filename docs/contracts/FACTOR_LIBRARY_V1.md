@@ -106,3 +106,20 @@ DSL 解析与求值、白名单算子的 G-CAUSAL 证明、`MINING_SPACE_V1` / `
   - 版本缺失或不认识 → `MINE_SIZE_EXPOSURE_UNKNOWN`。
 - **这一项拦不住纯市值替身。** 它只拦 V1 那种大泄漏（0.48–0.82）；V2 下纯市值替身的暴露是 0.067–0.074，低于 0.10，靠第 3 项（IC ≥ 0.02）拦（它们的 IC 约 −0.006 / −0.009）。两道门叠着防（FREEZE_1 §1 ★S2；门槛冻结页 FREEZE_2 写明）。
 - 门槛：V2 的轮读 `config/mining_gate_thresholds.v2.json`（`MINING_GATE_THRESHOLDS_V2`：v1 的六个数加 `size_exposure_abs_max`），第 1、2 轮读 v1（字节不变）。v2 在 FREEZE_2 冻结之前是 `PENDING_FREEZE`，门失败即关（`MINE_THRESHOLDS_UNFROZEN`）。
+
+## 附：FACTOR_LIBRARY_ROLES_REGIME_V1 P0（Owner 2026-11-30 签字，签字文本 `FACTOR_LIBRARY_ROLES_REGIME_V1.signed.1896eb5a.md`，A1、A2、A3、A5、§5 P0）
+
+只改 schema 和校验器，不改任何已有条目的含义，也不改 RF1116 的挖掘范围、去重、DSR 和赛马门槛。★R（按状态切换选股因子）不在其中。
+
+- `layer` 增开 `RISK_LAYER_STATE`；`class` 增加 MAINLINE、GROWTH、EARNINGS_REVISION、SIZE、TREND、REVERSAL、FLOW、CROWDING、EVENT、MACRO、INDUSTRY_CYCLE、DERIVATIVES_STRUCTURE；`market` 增加 `CRYPTO`（id 前缀 `CRYPTO.`）；`origin` 增加 `LEGACY_DATA`（只补登记、不重新判定：dedupe `LEGACY_BASELINE`、evidence `NOT_REJUDGED`，源文件绑定可选）。
+- 新字段：`use`（RANK、GATE_EXCLUDE_ONLY、K_SCALE、CAP）、`input_scope`（SECURITY、INDUSTRY、MARKET）、`conformance`（`CONFORMING` 或 `NONCONFORMING_D<数字>`）、`pit_status`（HISTORICAL、FORWARD_ONLY、UNKNOWN）、`direction`（只有 `TIGHTEN_ONLY`）、`capFloor`（> 0）。
+- 允许清单（`ALLOW_LIST`，A2）：
+  - `SELECTION_CROSS_SECTION` × `RANK`：MAINLINE、MOMENTUM、TREND、REVERSAL、VOLUME_PRICE、LOW_VOL、LIQUIDITY；
+  - `SELECTION_CROSS_SECTION` × `GATE_EXCLUDE_ONLY`：VALUE、QUALITY、GROWTH、EARNINGS_REVISION，`market = CRYPTO` 拒绝；
+  - `RISK_LAYER_STATE` × `K_SCALE` / `CAP`：MACRO、SENTIMENT、FLOW、CROWDING、INDUSTRY_CYCLE、DERIVATIVES_STRUCTURE、TREND、LOW_VOL、LIQUIDITY，`input_scope` 只能是 MARKET、INDUSTRY；
+  - 其他任何组合拒绝。签字文本没有对选股层两行限定 `input_scope`，三个取值都收；`class = OTHER` 的新条目没有落格，拒绝（落格由 plan-coord 裁定）。
+  - `K_SCALE` 必须 `direction = TIGHTEN_ONLY`；`CAP` 必须 `capFloor > 0`；`FLOW` / `CROWDING` 在 `input_scope = SECURITY` 时拒绝（按 `VOLUME_PRICE` 登记）。
+- 只拒新条目：带 `conformance = NONCONFORMING_<D#>` 的已有条目（来源只能是 `LEGACY_RULE` 或 `LEGACY_DATA`）不按清单拒；新来源的条目带这个标签也拒（`FACTOR_LIBRARY_NONCONFORMING_NEW`）。
+- 未迁移：主库上的旧规则条目在 P1 迁移之前没有上面四个字段，P0 接受它们；`unmigrated(doc)` 列出尚待 P1 迁移的 factor_id。非旧规则来源的条目必须带 `use`、`input_scope`、`conformance`、`pit_status`。
+- FL-2、FL-3：`MINING_SPACE_V1` 的读数可写 `factor_id` 引用因子库；`market = CRYPTO` 的条目（`MINE_SPACE_READING_CRYPTO_NOT_MINABLE`）和 `RISK_LAYER_STATE` 的条目（`MINE_SPACE_READING_RISK_LAYER_STATE`）不能进任何挖掘空间。`miningEligible(entry)` 是同一条规则的纯函数。
+- 测试：`tests/factor_library_roles_regime.test.js`。

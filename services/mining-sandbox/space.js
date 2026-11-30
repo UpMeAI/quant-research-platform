@@ -36,7 +36,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
  * @param {{evidence: {functions: Array<{function_id: string, role?: string, t_c1: string, t_c2: string, t_c3: string}>}, evidenceBytes: Buffer}} proof
  *   绑定的算子因果证据（解析好的对象与原始字节；字节的 sha256 必须等于 operator_evidence.sha256）
  */
-function parseSpace(bytes, proof, { registry = null } = {}) {
+function parseSpace(bytes, proof, { registry = null, library = null } = {}) {
   need(Buffer.isBuffer(bytes), 'BYTES_MISSING');
   let s;
   try { s = JSON.parse(bytes.toString('utf8')); } catch { return fail('NOT_JSON'); }
@@ -52,6 +52,7 @@ function parseSpace(bytes, proof, { registry = null } = {}) {
       && (r.series === undefined || isText(r.series) || Array.isArray(r.series)), 'READING_INVALID', JSON.stringify(r));
     need(!Object.prototype.hasOwnProperty.call(dsl.OPERATORS, r.name), 'READING_SHADOWS_OPERATOR', r.name);
     need(!names.has(r.name), 'READING_DUPLICATE', r.name); names.add(r.name);
+    if (r.factor_id !== undefined) checkFactorReading(r, s.market, library);
     checkReadingRegistered(r, reg);
   }
   need(Array.isArray(s.operators) && s.operators.length, 'OPERATORS_MISSING');
@@ -139,6 +140,21 @@ function checkReadingRegistered(r, reg) {
     need(want !== null, 'READING_CLOCK_ORDER_UNDEFINED', `${r.name}:${series.map((x) => `${x}=${histBySeries[x]}`).join(',')}`);
   }
   need(head && token === want, 'READING_PIT_MISMATCH', `${r.name}:${token}≠${want}`);
+}
+
+const LIBRARY_MARKET_OF_SPACE = Object.freeze({ CN_A: 'CN_A', US: 'US_EQUITY', CRYPTO: 'CRYPTO' });
+/**
+ * FACTOR_LIBRARY_ROLES_REGIME_V1 FL-2、FL-3：读数可以写 factor_id 引用因子库的条目。引用的条目必须在库里；
+ * market = CRYPTO 的条目不进任何挖掘空间（RF1116 §7；A3 只登记、不挖掘）；RISK_LAYER_STATE 条目不进挖掘（A1）；条目的市场要和空间的市场一致。
+ */
+function checkFactorReading(r, spaceMarket, library) {
+  need(isText(r.factor_id), 'READING_INVALID', `${r.name}:factor_id`);
+  const doc = library || require('../factor-library').library();
+  const entry = doc.factors.find((f) => f.factor_id === r.factor_id);
+  need(entry, 'READING_FACTOR_UNKNOWN', `${r.name}:${r.factor_id}`);
+  need(entry.market !== 'CRYPTO', 'READING_CRYPTO_NOT_MINABLE', `${r.name}:${r.factor_id}`);
+  need(entry.layer !== 'RISK_LAYER_STATE', 'READING_RISK_LAYER_STATE', `${r.name}:${r.factor_id}`);
+  need(entry.market === LIBRARY_MARKET_OF_SPACE[spaceMarket], 'READING_FACTOR_MARKET', `${r.name}:${r.factor_id}:${entry.market}≠space ${spaceMarket}`);
 }
 
 /** 冻结页核对：页上写出清单 sha256、MINING_SPACE_V1 与 FROZEN（同 RACE_MANIFEST_V1 的冻结写法）。 */

@@ -32,6 +32,7 @@ function humanEntry(patch = {}) {
     economic_logic_zh: '合成：动量延续', origin: 'HUMAN', mining: null, status: 'RESEARCH', mechanism_id: null,
     correlation: { state: 'NOT_COMPUTED', reason_zh: '合成夹具' }, dedupe: { decision: 'NOT_EVALUATED', reason_zh: '合成夹具' },
     evidence: { state: 'NONE', refs: [] }, source: null, code_refs: [], rule_ref: null, weight_in_rule: null, composite: null, unverified: [],
+    use: 'RANK', input_scope: 'INDUSTRY', conformance: 'CONFORMING', pit_status: 'HISTORICAL', // FACTOR_LIBRARY_ROLES_REGIME_V1 P0：新条目必须带这四个字段
     ...patch,
   };
 }
@@ -92,10 +93,11 @@ test('缺 pit_available_at、economic_logic_zh 或 class 的条目被拒', () =>
 });
 
 test('未知 class 被拒；OTHER 必须写理由，其余类不得写理由', () => {
-  rejects(withEntry(humanEntry({ class: 'GROWTH' })), /^FACTOR_LIBRARY_CLASS_UNKNOWN:/);
+  rejects(withEntry(humanEntry({ class: 'FANTASY' })), /^FACTOR_LIBRARY_CLASS_UNKNOWN:/);
   rejects(withEntry(humanEntry({ class: 'OTHER', class_reason_zh: null })), /^FACTOR_LIBRARY_CLASS_OTHER_REASON:/);
   rejects(withEntry(humanEntry({ class: 'MOMENTUM', class_reason_zh: '多余' })), /^FACTOR_LIBRARY_CLASS_OTHER_REASON:/);
-  assert.doesNotThrow(() => lib.validate(withEntry(humanEntry({ class: 'OTHER', class_reason_zh: '成长类不在七类之内' }))));
+  // P0（FACTOR_LIBRARY_ROLES_REGIME_V1 A2）：GROWTH 已是正式类；OTHER 写了理由也没有落进允许清单的格子，新条目拒绝（落格由 plan-coord 裁定）
+  rejects(withEntry(humanEntry({ class: 'OTHER', class_reason_zh: '无法归类' })), /^FACTOR_LIBRARY_MATRIX:/);
 });
 
 test('未知 origin 被拒；AI 挖出的必须写轮次与候选编号，其余不得写', () => {
@@ -115,7 +117,7 @@ test('P0 里 DSL 公式被拒（DSL 留给 P1）；代码引用必须写成 CF:<
 test('其余字段：层只开 SELECTION_CROSS_SECTION、状态与市场取枚举、编号不重复、读数写命名空间', () => {
   rejects(withEntry(humanEntry({ layer: 'TIMING' })), /^FACTOR_LIBRARY_LAYER:/);
   rejects(withEntry(humanEntry({ status: 'LIVE' })), /^FACTOR_LIBRARY_STATUS:/);
-  rejects(withEntry(humanEntry({ market: 'CRYPTO' })), /^FACTOR_LIBRARY_MARKET:/);
+  rejects(withEntry(humanEntry({ market: 'FOREX' })), /^FACTOR_LIBRARY_MARKET:/);
   rejects(withEntry(humanEntry({ factor_id: RAW.factors[0].factor_id })), /^FACTOR_LIBRARY_DUPLICATE:/);
   rejects(withEntry(humanEntry({ inputs: [] })), /^FACTOR_LIBRARY_FIELD:/);
   rejects(withEntry(humanEntry({ inputs: ['close'] })), /^FACTOR_LIBRARY_INPUT:/);

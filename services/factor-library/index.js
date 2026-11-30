@@ -47,11 +47,29 @@ const CONTRACT_REF = Object.freeze({
   ref_zh: '协调会话目录的文件，不在 git 里，按 sha256 绑定；Owner 2026-11-16 23:50「签研究修订（默认）」，EFFECTIVE_FROM 2026-11-16T23:50:00+08:00',
 });
 
-const LAYERS = Object.freeze(['SELECTION_CROSS_SECTION']);
-const CLASSES = Object.freeze(['VALUE', 'QUALITY', 'MOMENTUM', 'LOW_VOL', 'LIQUIDITY', 'SENTIMENT', 'VOLUME_PRICE', 'OTHER']);
-const ORIGINS = Object.freeze(['LEGACY_RULE', 'HUMAN', 'AI_MINED_LLM', 'AI_MINED_GP']);
+const LAYERS = Object.freeze(['SELECTION_CROSS_SECTION', 'RISK_LAYER_STATE']);
+/** class 是标签，不授予用途（FACTOR_LIBRARY_ROLES_REGIME_V1 A2）：原有七类 + OTHER + 新增十二类。 */
+const CLASSES = Object.freeze(['VALUE', 'QUALITY', 'MOMENTUM', 'LOW_VOL', 'LIQUIDITY', 'SENTIMENT', 'VOLUME_PRICE', 'OTHER',
+  'MAINLINE', 'GROWTH', 'EARNINGS_REVISION', 'SIZE', 'TREND', 'REVERSAL', 'FLOW', 'CROWDING', 'EVENT', 'MACRO', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE']);
+const USES = Object.freeze(['RANK', 'GATE_EXCLUDE_ONLY', 'K_SCALE', 'CAP']);
+const INPUT_SCOPES = Object.freeze(['SECURITY', 'INDUSTRY', 'MARKET']);
+const PIT_STATUSES = Object.freeze(['HISTORICAL', 'FORWARD_ONLY', 'UNKNOWN']);
+const CONFORMANCE = /^(CONFORMING|NONCONFORMING_D[0-9]+)$/;
+/**
+ * A2 允许清单（签字文本 1896eb5a，三层合同 §1，修订 1、修订 3 T1）。不在清单里的 (layer, use, class, input_scope) 组合，新条目一律拒绝。
+ * 选股层两行的 input_scope 签字文本没有限制（只有「单个标的的 FLOW / CROWDING 按 VOLUME_PRICE 登记」一条），所以三个取值都收。
+ */
+const ALLOW_LIST = Object.freeze([
+  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['RANK'], classes: ['MAINLINE', 'MOMENTUM', 'TREND', 'REVERSAL', 'VOLUME_PRICE', 'LOW_VOL', 'LIQUIDITY'], scopes: ['SECURITY', 'INDUSTRY', 'MARKET'] }),
+  Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['GATE_EXCLUDE_ONLY'], classes: ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'], scopes: ['SECURITY', 'INDUSTRY', 'MARKET'] }),
+  Object.freeze({ layer: 'RISK_LAYER_STATE', uses: ['K_SCALE', 'CAP'], classes: ['MACRO', 'SENTIMENT', 'FLOW', 'CROWDING', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'TREND', 'LOW_VOL', 'LIQUIDITY'], scopes: ['MARKET', 'INDUSTRY'] }),
+]);
+const matrixAllows = (f) => ALLOW_LIST.some((r) => r.layer === f.layer && r.uses.includes(f.use) && r.classes.includes(f.class) && r.scopes.includes(f.input_scope));
+const ROLE_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'pit_status']);
+
+const ORIGINS = Object.freeze(['LEGACY_RULE', 'HUMAN', 'AI_MINED_LLM', 'AI_MINED_GP', 'LEGACY_DATA']);
 const STATUSES = Object.freeze(['LIVE_IN_RULE', 'RESEARCH', 'CANDIDATE', 'RETIRED']);
-const MARKETS = Object.freeze(['CN_A', 'US_EQUITY']);
+const MARKETS = Object.freeze(['CN_A', 'US_EQUITY', 'CRYPTO']);
 const HORIZON_STATES = Object.freeze(['DEFINED', 'NOT_DEFINED_BY_SOURCE']);
 const CORRELATION_STATES = Object.freeze(['NOT_COMPUTED', 'COMPUTED']);
 const DEDUPE_DECISIONS = Object.freeze(['LEGACY_BASELINE', 'NOT_EVALUATED', 'NO_CONFLICT', 'KEEP_NEW', 'KEEP_EXISTING', 'ORTHOGONALISED']);
@@ -69,7 +87,7 @@ const REPO_ROOTS = Object.freeze({
  */
 const DEDUPE = Object.freeze({ RHO_MAX: 0.7, rule: 'ABS_RHO_GT_THRESHOLD_CONFLICTS', state: 'PENDING_FREEZE', source: '签字文本 fd22876f §2.3' });
 
-const FACTOR_ID = /^(CN_A|US_EQUITY)(_[A-Z0-9]+)?\.[A-Z0-9_]+\.[A-Z0-9_]+$/;
+const FACTOR_ID = /^(CN_A|US_EQUITY|CRYPTO)(_[A-Z0-9]+)?\.[A-Z0-9_]+\.[A-Z0-9_]+$/;
 const CODE_REF = /^CF:([a-z0-9][a-z0-9-]*):([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)#([A-Za-z_$][A-Za-z0-9_$.]*)$/;
 const INPUT = /^[A-Z][A-Z0-9_]*:[A-Za-z0-9_.]+$/;
 const SHA64 = /^[0-9a-f]{64}$/;
@@ -113,6 +131,35 @@ function validateBinding(b, where) {
   validateExtract(b.extract, where);
 }
 
+/** 旧规则条目还没迁移（P1 才迁）：origin = LEGACY_RULE 且四个角色字段、direction、capFloor 一个都没有。 */
+const isUnmigrated = (f) => f.origin === 'LEGACY_RULE' && ROLE_KEYS.every((k) => f[k] === undefined) && f.direction == null && f.capFloor == null;
+
+/**
+ * FACTOR_LIBRARY_ROLES_REGIME_V1（A1、A2、A3）：use、input_scope、conformance、pit_status 的取值与 A2 允许清单。
+ *   - 新条目（所有不是 LEGACY_RULE / LEGACY_DATA 的来源，以及带 CONFORMING 的条目）按允许清单校验，清单外的组合拒绝；
+ *   - 带 conformance = NONCONFORMING_<D#> 的条目只能是已有来源（LEGACY_RULE、LEGACY_DATA），不按清单拒（因子库记录真实用途）；新条目不能靠这个标签绕过；
+ *   - 旧规则条目四个字段都没有 = 未迁移，P0 接受，P1 迁移（unmigrated() 列出）。
+ */
+function validateRoles(f, where) {
+  if (isUnmigrated(f)) return;
+  for (const k of ROLE_KEYS) need(f[k] !== undefined && f[k] !== null, 'FACTOR_LIBRARY_ROLE_FIELDS_REQUIRED', `${where}.${k}`);
+  need(USES.includes(f.use), 'FACTOR_LIBRARY_USE', `${where}:${f.use}`);
+  need(INPUT_SCOPES.includes(f.input_scope), 'FACTOR_LIBRARY_INPUT_SCOPE', `${where}:${f.input_scope}`);
+  need(typeof f.conformance === 'string' && CONFORMANCE.test(f.conformance), 'FACTOR_LIBRARY_CONFORMANCE', `${where}:${f.conformance}`);
+  need(PIT_STATUSES.includes(f.pit_status), 'FACTOR_LIBRARY_PIT_STATUS', `${where}:${f.pit_status}`);
+  need(f.direction == null || f.direction === 'TIGHTEN_ONLY', 'FACTOR_LIBRARY_K_SCALE_DIRECTION', `${where}:${f.direction}`);
+  need(f.capFloor == null || (isNum(f.capFloor) && f.capFloor > 0), 'FACTOR_LIBRARY_CAP_FLOOR', `${where}:${f.capFloor}`);
+  if (f.conformance !== 'CONFORMING') {
+    need(f.origin === 'LEGACY_RULE' || f.origin === 'LEGACY_DATA', 'FACTOR_LIBRARY_NONCONFORMING_NEW', `${where}:新条目不能标 ${f.conformance}，只有已有的旧规则 / 旧数据条目可以`);
+    return;
+  }
+  need(!((f.class === 'FLOW' || f.class === 'CROWDING') && f.input_scope === 'SECURITY'), 'FACTOR_LIBRARY_FLOW_CROWDING_SECURITY', `${where}:单个标的的 ${f.class} 按 VOLUME_PRICE 登记`);
+  need(!(f.use === 'GATE_EXCLUDE_ONLY' && f.market === 'CRYPTO'), 'FACTOR_LIBRARY_GATE_CRYPTO', `${where}:加密没有初筛`);
+  need(matrixAllows(f), 'FACTOR_LIBRARY_MATRIX', `${where}:${f.layer} × ${f.class} × ${f.use} × ${f.input_scope} 不在 A2 允许清单里`);
+  if (f.use === 'K_SCALE') need(f.direction === 'TIGHTEN_ONLY', 'FACTOR_LIBRARY_K_SCALE_DIRECTION', `${where}:K_SCALE 只能收紧`);
+  if (f.use === 'CAP') need(isNum(f.capFloor) && f.capFloor > 0, 'FACTOR_LIBRARY_CAP_FLOOR', `${where}:CAP 的 capFloor 必须 > 0`);
+}
+
 function validateEntry(f, where, known) {
   need(isObject(f), 'FACTOR_LIBRARY_FIELD', where);
   const structural = validateRecord(f, ENTRY_SCHEMA);
@@ -125,6 +172,7 @@ function validateEntry(f, where, known) {
 
   need(FACTOR_ID.test(f.factor_id), 'FACTOR_LIBRARY_ID_FORMAT', `${where}:${f.factor_id}`);
   need(MARKETS.includes(f.market), 'FACTOR_LIBRARY_MARKET', `${where}:${f.market}`);
+  need(f.factor_id.startsWith(`${f.market}.`) || f.factor_id.startsWith(`${f.market}_`), 'FACTOR_LIBRARY_ID_FORMAT', `${where}:${f.factor_id} 的前缀要和 market ${f.market} 一致`);
   need(LAYERS.includes(f.layer), 'FACTOR_LIBRARY_LAYER', `${where}:${f.layer}`);
   need(isObject(f.universe) && isText(f.universe.id) && isText(f.universe.version) && oneLine(f.universe.definition_zh), 'FACTOR_LIBRARY_FIELD', `${where}.universe`);
   need(CLASSES.includes(f.class), 'FACTOR_LIBRARY_CLASS_UNKNOWN', `${where}:${f.class}`);
@@ -171,12 +219,18 @@ function validateEntry(f, where, known) {
     need(f.formula.split(':')[1] === f.source.repo || f.code_refs.some((b) => b.repo === f.formula.split(':')[1]), 'FACTOR_LIBRARY_FORMULA', `${where}:公式的仓要和绑定的源文件一致`);
     need(f.dedupe.decision === 'LEGACY_BASELINE' && f.evidence.state === 'NOT_REJUDGED', 'FACTOR_LIBRARY_LEGACY_REJUDGED', where);
     need(f.status === 'LIVE_IN_RULE' || f.status === 'RETIRED', 'FACTOR_LIBRARY_STATUS', `${where}:旧规则因子只能是 LIVE_IN_RULE 或 RETIRED`);
+  } else if (f.origin === 'LEGACY_DATA') {
+    // A5：只补登记、不判定、不改用途；源文件绑定可有可无，但有就按钉版核对
+    need(f.source === null || isObject(f.source), 'FACTOR_LIBRARY_SOURCE', where);
+    if (f.source !== null) validateBinding(f.source, `${where}.source`);
+    need(f.dedupe.decision === 'LEGACY_BASELINE' && f.evidence.state === 'NOT_REJUDGED', 'FACTOR_LIBRARY_LEGACY_REJUDGED', where);
   } else {
     need(f.source === null || isObject(f.source), 'FACTOR_LIBRARY_SOURCE', where);
     if (f.source !== null) validateBinding(f.source, `${where}.source`);
     need(f.dedupe.decision !== 'LEGACY_BASELINE' && f.evidence.state !== 'NOT_REJUDGED', 'FACTOR_LIBRARY_DEDUPE', `${where}:只有旧规则因子是基准`);
     need(f.status !== 'LIVE_IN_RULE', 'FACTOR_LIBRARY_STATUS', `${where}:只有补登记的旧规则因子是 LIVE_IN_RULE（新因子上线照旧走 K2、封存、签字）`);
   }
+  validateRoles(f, where);
   f.code_refs.forEach((b, i) => validateBinding(b, `${where}.code_refs[${i}]`));
   need(f.rule_ref === null || (isObject(f.rule_ref) && isText(f.rule_ref.key) && isText(f.rule_ref.version) && isText(f.rule_ref.authority_state)), 'FACTOR_LIBRARY_FIELD', `${where}.rule_ref`);
   f.unverified.forEach((u, i) => need(isObject(u) && isText(u.field) && oneLine(u.reason_zh), 'FACTOR_LIBRARY_FIELD', `${where}.unverified[${i}]`));
@@ -240,7 +294,9 @@ function parse(bytes) {
 const ENTRY_KEYS = Object.freeze(['factor_id', 'market', 'universe', 'layer', 'class', 'class_reason_zh', 'definition_zh', 'formula', 'inputs', 'pit_available_at',
   'horizon', 'economic_logic_zh', 'origin', 'mining', 'status', 'mechanism_id', 'rule_ref', 'weight_in_rule', 'composite', 'correlation', 'dedupe', 'evidence',
   'source', 'code_refs', 'unverified']);
-const ordered = (entry) => Object.fromEntries(ENTRY_KEYS.map((k) => [k, entry[k] === undefined ? null : entry[k]]));
+/** 旧字段按固定顺序、缺的写 null（保持已提交字节不变）；P0 新增字段（使用、范围、一致性、方向、下限、PIT 状态）只在条目里有时才写出。 */
+const ROLE_ENTRY_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'direction', 'capFloor', 'pit_status']);
+const ordered = (entry) => Object.fromEntries([...ENTRY_KEYS.map((k) => [k, entry[k] === undefined ? null : entry[k]]), ...ROLE_ENTRY_KEYS.filter((k) => entry[k] !== undefined).map((k) => [k, entry[k]])]);
 
 /** 按 legacy.js 构建因子库对象（确定的：同样的代码给同样的对象）。 */
 function build() {
@@ -345,6 +401,12 @@ const comparisonExclusions = (market) => COMPARISON_EXCLUSIONS.filter((x) => x.m
 /** 第 7、8 项的比较集：同市场、LIVE_IN_RULE、不在 R1.9 的排除表里。 */
 const comparisonFactorIds = (doc, market) => bookFactorIds(doc, market).filter((id) => !COMPARISON_EXCLUSIONS.some((x) => x.factor_id === id));
 
+/** 还没迁移的旧规则条目（P1 迁移：按真实用途登记 use、input_scope、conformance、pit_status）。按 factor_id 排序。 */
+const unmigrated = (doc) => doc.factors.filter(isUnmigrated).map((f) => f.factor_id).sort();
+
+/** FL-2、FL-3：挖掘沙箱只收选股层的条目；风控层读数（RISK_LAYER_STATE）与加密（market = CRYPTO）都不进挖掘。 */
+const miningEligible = (f) => f.market !== 'CRYPTO' && f.layer !== 'RISK_LAYER_STATE';
+
 /** 提交的因子库（首次读取时校验并缓存；文件不合规就抛错）。build.js 写文件之前不读它。 */
 let cached = null;
 function library() {
@@ -353,8 +415,8 @@ function library() {
 }
 
 module.exports = {
-  FILE, LIBRARY_PATH, SCHEMA, ENTRY_SCHEMA, PRODUCER, CONTRACT_REF, LAYERS, CLASSES, ORIGINS, STATUSES, MARKETS, DEDUPE_DECISIONS, REPO_ROOTS, DEDUPE,
+  FILE, LIBRARY_PATH, SCHEMA, ENTRY_SCHEMA, PRODUCER, CONTRACT_REF, LAYERS, CLASSES, USES, INPUT_SCOPES, PIT_STATUSES, ALLOW_LIST, ORIGINS, STATUSES, MARKETS, DEDUPE_DECISIONS, REPO_ROOTS, DEDUPE,
   FactorLibraryError, validate, parse, build, bytes, library, bindingsOf, rootOf, verifyBinding, verifySources, bookFactorIds,
-  COMPARISON_EXCLUSIONS, comparisonExclusions, comparisonFactorIds,
+  COMPARISON_EXCLUSIONS, comparisonExclusions, comparisonFactorIds, unmigrated, miningEligible,
 };
 Object.defineProperty(module.exports, 'LIBRARY', { enumerable: true, get: library });
