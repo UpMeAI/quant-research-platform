@@ -1,7 +1,8 @@
 'use strict';
 /**
+/**
  * Host-side FACTOR_IDEA registry view with the frozen mining space (D1, DISCOVERY_CHAIN_FIX_OWNERS_20261130 acceptance).
- * The validator reads reg.holding_periods and reg.mining_space from the view and never reads files (factor-idea.js). Before D1 the two call sites
+ * The validator reads reg.holding_periods and reg.mining_space from the view and never reads files (factor-idea.js). Lives outside services/research-queue-agent so the AQ-34 static guard (fs only in cli.js and registries.js) stays unchanged. Before D1 the two call sites
  * built the view with no space, so holding_periods was always [] and every idea was refused. Here the host reads the repo copy of the frozen space and its
  * freeze page, checks both sha256 values against the pins, and passes them to buildRegistryView.
  *   NO_FROZEN_SPACE             a pinned file is missing, its sha256 differs from the pin, or the space fails parseSpace / the freeze page check. Never an empty space.
@@ -12,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { buildRegistryView } = require('./registries');
+const { buildRegistryView } = require('../research-queue-agent/registries');
 
 const REPO = path.join(__dirname, '..', '..');
 const FROZEN_MARKETS = Object.freeze(['CN_A']);

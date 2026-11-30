@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 const F = require('./_rq_agent_fixture');
 const V = require('../services/research-queue-agent');
-const FR = require('../services/research-queue-agent/frozen-registry');
+const FR = require('../services/research-queue-host/frozen-registry');
 
 const SPACE_SHA = '0d3556fa97f17d3a67b350e7f74c12fb521ca1fb60c293121601f7eb95f96637';
 const codes = (r) => r.errors.map((e) => e.code);

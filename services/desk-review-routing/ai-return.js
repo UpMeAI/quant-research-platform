@@ -6,7 +6,7 @@ const path = require('path');
 const { canonicalJson, sha256, isObj, SHA64 } = require('../research-queue-agent/canon');
 const { validateCard } = require('../research-queue-agent/card');
 const { validateIdeaRecord } = require('../research-queue-agent/factor-idea');
-const { registryFor: frozenRegistryFor } = require('../research-queue-agent/frozen-registry');
+const { registryFor: frozenRegistryFor } = require('../research-queue-host/frozen-registry');
 const { packWeek } = require('../research-queue-agent/facts');
 const { contentHash } = require('./canonical');
 
