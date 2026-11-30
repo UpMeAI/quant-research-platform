@@ -68,9 +68,11 @@ const matrixAllows = (f) => ALLOW_LIST.some((r) => r.layer === f.layer && r.uses
 /**
  * THREE_LAYER 修订 5（EXPECTATION_RANKING_V1，Owner 签字 11-30，签字文本 0540d346）新增的一格，条件由代码强制，不靠人工核对：
  * SELECTION_CROSS_SECTION × RANK × {EARNINGS_REVISION, INDUSTRY_CYCLE_CHANGE} × {SECURITY, INDUSTRY}，只限 market = CN_A；
- * status ∈ {CANDIDATE, RESEARCH}；LIVE_IN_RULE 必须带 signature_record（.signed 记录的 path + sha256），没有就拒绝。美股、加密不受影响。
+ * status ∈ {CANDIDATE, RESEARCH, RETIRED}（RETIRED：升格过的条目要能退役，裁定 (b)）；LIVE_IN_RULE 必须带 signature_record（.signed 记录的 path + sha256），没有就拒绝；
+ * 带记录的 LIVE_IN_RULE 任何来源都接受（裁定 (a)，SG-1），#218 的「新来源不能是 LIVE_IN_RULE」对其他格子不变。美股、加密不受影响。
+ * 校验器只核对 signature_record 的格式；读文件、核 sha、确认是 .signed 记录是升格步骤的要求（裁定 (c)）。
  */
-const EXPECTATION_CELL = Object.freeze({ layer: 'SELECTION_CROSS_SECTION', use: 'RANK', classes: ['EARNINGS_REVISION', 'INDUSTRY_CYCLE_CHANGE'], scopes: ['SECURITY', 'INDUSTRY'], market: 'CN_A', statuses: ['CANDIDATE', 'RESEARCH'] });
+const EXPECTATION_CELL = Object.freeze({ layer: 'SELECTION_CROSS_SECTION', use: 'RANK', classes: ['EARNINGS_REVISION', 'INDUSTRY_CYCLE_CHANGE'], scopes: ['SECURITY', 'INDUSTRY'], market: 'CN_A', statuses: ['CANDIDATE', 'RESEARCH', 'RETIRED'] });
 const inExpectationCell = (f) => f.layer === EXPECTATION_CELL.layer && f.use === EXPECTATION_CELL.use && EXPECTATION_CELL.classes.includes(f.class)
   && EXPECTATION_CELL.scopes.includes(f.input_scope) && f.market === EXPECTATION_CELL.market;
 const SIGNATURE_PATH = /\.signed(\.[0-9a-f]{8})?\.md$/;
@@ -242,7 +244,7 @@ function validateEntry(f, where, known) {
     need(f.source === null || isObject(f.source), 'FACTOR_LIBRARY_SOURCE', where);
     if (f.source !== null) validateBinding(f.source, `${where}.source`);
     need(f.dedupe.decision !== 'LEGACY_BASELINE' && f.evidence.state !== 'NOT_REJUDGED', 'FACTOR_LIBRARY_DEDUPE', `${where}:只有旧规则因子是基准`);
-    need(f.status !== 'LIVE_IN_RULE', 'FACTOR_LIBRARY_STATUS', `${where}:只有补登记的旧规则因子是 LIVE_IN_RULE（新因子上线照旧走 K2、封存、签字）`);
+    need(f.status !== 'LIVE_IN_RULE' || (inExpectationCell(f) && validSignatureRecord(f.signature_record)), 'FACTOR_LIBRARY_STATUS', `${where}:只有补登记的旧规则因子是 LIVE_IN_RULE（新因子上线照旧走 K2、封存、签字）；唯一例外是修订 5 新格子里带 signature_record 的条目`);
   }
   validateRoles(f, where);
   f.code_refs.forEach((b, i) => validateBinding(b, `${where}.code_refs[${i}]`));

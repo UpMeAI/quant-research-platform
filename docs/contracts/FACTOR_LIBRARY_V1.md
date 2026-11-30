@@ -132,7 +132,8 @@ DSL 解析与求值、白名单算子的 G-CAUSAL 证明、`MINING_SPACE_V1` / `
 - `class` 增加 `INDUSTRY_CYCLE_CHANGE`（行业景气的变化量）；`INDUSTRY_CYCLE`（水平值）原有格子不变，不进选股排序。
 - 新格子：`SELECTION_CROSS_SECTION` × `RANK` × `EARNINGS_REVISION` / `INDUSTRY_CYCLE_CHANGE`，`input_scope` 只能是 SECURITY、INDUSTRY；
   - 只限 `market = CN_A`（美股、加密拒绝，`FACTOR_LIBRARY_MATRIX`）；
-  - `status` 只能是 CANDIDATE、RESEARCH；
+  - `status` 只能是 CANDIDATE、RESEARCH、RETIRED（升格过的条目要能退役）、带签字记录的 LIVE_IN_RULE；
   - `status = LIVE_IN_RULE` 必须带 `signature_record = { path, sha256 }`（`.signed` 记录；path 形如 `*.signed[.<8 位>].md`，sha256 为 64 位小写十六进制），没有则拒绝（`FACTOR_LIBRARY_SIGNATURE_RECORD_REQUIRED`），格式不对拒绝（`FACTOR_LIBRARY_SIGNATURE_RECORD_INVALID`）。校验器只核对格式，不读签字文件。
-- 其他规则不变：新来源的条目仍不能是 LIVE_IN_RULE（`FACTOR_LIBRARY_STATUS`），所以带签字记录的 LIVE_IN_RULE 目前只有已有来源（LEGACY_RULE）的条目能通过；VALUE、QUALITY、GROWTH 不进 RANK；`EARNINGS_REVISION` × `GATE_EXCLUDE_ONLY` 照旧。
+- 带 `signature_record` 的 LIVE_IN_RULE 在这一格里任何来源（HUMAN、AI、LEGACY）都接受（plan-coord 裁定，修订 5 SG-1）；其他格子里新来源的条目仍不能是 LIVE_IN_RULE（`FACTOR_LIBRARY_STATUS`，#218 不变）。校验器只核对格式：读文件、核 sha、确认是 .signed 记录是升格步骤（因子库生命周期 P1、循环的升格程序）的要求。
+- 其他规则不变：VALUE、QUALITY、GROWTH 不进 RANK；`EARNINGS_REVISION` × `GATE_EXCLUDE_ONLY` 照旧。
 - 测试：`tests/factor_library_a5_expectation_ranking.test.js`；`tests/factor_library_roles_regime.test.js` 的整个矩阵 oracle 同步为 21 类 × 504 格。
