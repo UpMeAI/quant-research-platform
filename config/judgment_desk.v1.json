@@ -6,10 +6,10 @@
   "playbookContractSha256": "561a4f482e1cc73051b691c4afb8321f15ace6051ec8a8ec350719be81fb956d",
   "playbookStateMaxAgeDays": 4,
   "dedup": { "windowDays": 28, "basis": "JUDGMENT_F3_DEFINES_NO_KEY_WINDOW" },
-  "modelAttempts": { "flash": 2, "pro": 1 },
+  "modelAttempts": { "flash": 2, "pro": 0 },
   "sources": { "B": [], "C": [], "D": [], "E": [], "F": [], "G": [], "H": [], "I": [] },
   "gateway": {
-    "flash": { "purpose": "RQ_AGENT", "model": "deepseek-flash", "max_tokens": 4000, "admission_sha256": null },
+    "flash": { "purpose": "RQ_AGENT", "model": "deepseek-flash", "max_tokens": 4000, "admission_sha256": "b92965ae7e8fad3f72134350926d9d01a53bb9f122140671229f54013d43fb8a" },
     "pro": { "purpose": "RQ_AGENT_PRO_FALLBACK", "model": "deepseek-v4-pro", "max_tokens": 4000, "admission_sha256": null }
   },
   "registerFile": "config/research_mechanism_register.v1.json",

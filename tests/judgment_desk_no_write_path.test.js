@@ -192,6 +192,44 @@ test('JD-8 L3: the unit mounts the exports read-only, has one writable dir (the 
   assert.match(u.get('ExecStart')[0], /services\/judgment-desk\/cli\.js/);
   const evidence = fs.readFileSync(path.join(ROOT, 'deploy', 'judgment-desk', 'host_evidence.sh'), 'utf8');
   for (const needle of ['ReadOnlyPaths', 'ReadWritePaths', 'RestrictAddressFamilies=AF_UNIX', 'systemd-run']) assert.ok(evidence.includes(needle), needle);
+  // the outbound probe targets TEST-NET-1 (non-routable): an immediate refusal (EPERM / EAFNOSUPPORT) or a timeout both pass, CONNECTED fails
+  assert.ok(evidence.includes('192.0.2.1'));
+  assert.equal(evidence.includes('1.1.1.1'), false);
+  assert.match(evidence, /settimeout\(2\)/);
+  assert.ok(evidence.includes('net_probe_classify.sh'));
+});
+
+// plan-coord ruling on #211: a timeout means the packet LEFT the host, so the deny did not work. Only an immediate local error passes.
+test('JD-8 L3 probe: an immediate local refusal passes; a timeout is FAIL NOT_DENIED_LOCALLY; CONNECTED fails; an unexpected errno is not a pass', () => {
+  const { spawnSync } = require('child_process');
+  const cls = (out) => spawnSync('bash', ['-c', `. "${path.join(ROOT, 'deploy', 'judgment-desk', 'net_probe_classify.sh')}"; classify_net "$1"`, 'x', out], { encoding: 'utf8' }).stdout.trim();
+  const ok = 'AF_INET LOCAL_REFUSED errno=97 Address family not supported by protocol | AF_INET6 LOCAL_REFUSED errno=97 Address family not supported by protocol | AF_UNIX allowed';
+  assert.equal(cls(ok), 'PASS');
+  assert.equal(cls(ok.replace('errno=97 Address family not supported by protocol |', 'errno=1 Operation not permitted |')), 'PASS'); // EPERM from IPAddressDeny
+  assert.equal(cls(ok.replace('AF_INET LOCAL_REFUSED errno=97 Address family not supported by protocol', 'AF_INET NOT_DENIED_LOCALLY timeout')), 'FAIL NOT_DENIED_LOCALLY');
+  assert.equal(cls(ok.replace('AF_INET6 LOCAL_REFUSED errno=97 Address family not supported by protocol', 'AF_INET6 NOT_DENIED_LOCALLY errno=111 Connection refused')), 'FAIL NOT_DENIED_LOCALLY');
+  assert.equal(cls(ok.replace('AF_INET LOCAL_REFUSED errno=97 Address family not supported by protocol', 'AF_INET CONNECTED')), 'FAIL CONNECTED');
+  assert.equal(cls(ok.replace('AF_UNIX allowed', 'AF_UNIX DENIED x')), 'FAIL UNEXPECTED');
+  assert.equal(cls('garbage'), 'FAIL UNEXPECTED');
+});
+
+test('admission: the desk prompt is an ADMITTED entry of the gateway admissions file with the sha of its system text; the flash tier names that sha; pro is off', () => {
+  const adm = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'research_queue_prompt_admissions.v1.json'), 'utf8'));
+  const { systemPromptSha256 } = require('../services/judgment-desk/prompt');
+  const e = adm.entries.filter((x) => x.system_sha256 === systemPromptSha256());
+  assert.equal(e.length, 1);
+  assert.equal(e[0].state, 'ADMITTED');
+  assert.deepEqual(e[0].purposes, ['RQ_AGENT']);
+  assert.equal(e[0].prompt_id, 'RQ_PROMPT_JUDGMENT_DESK_V1');
+  assert.equal(e[0].kind, 'JUDGMENT_DESK');
+  assert.match(e[0].admission_basis, /^plan-coord 2026-11-30: JUDGMENT_DESK_PLAYBOOK_RESPONSE_V1_FREEZE_1 0fbcbc0f; OWNER_PLAYBOOKS_V1 §5\.2 signed by Owner delegation$/);
+  assert.equal(new Set(adm.entries.map((x) => x.system_sha256)).size, adm.entries.length);
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'judgment_desk.v1.json'), 'utf8'));
+  assert.equal(cfg.gateway.flash.admission_sha256, systemPromptSha256());
+  assert.equal(cfg.modelAttempts.pro, 0);
+  assert.equal(cfg.enabled, false); // still OFF: the switch is its own step
+  // the existing admission loader still accepts the file (no duplicate sha, no mismatch)
+  assert.doesNotThrow(() => require('../services/research-queue-agent/prompts').loadAdmissions());
 });
 
 // ---- L4: no ledger accepts the response ------------------------------------------------------------------------------------
@@ -263,7 +301,7 @@ test('default OFF: no module outside the package, the tests or the deploy files 
       if (e.isDirectory()) { if (!['node_modules', '.git', 'var', 'tests', 'vendor', 'docs'].includes(e.name) && p !== PKG) walk(p); continue; }
       if (!/\.(js|cjs|mjs|py|sh|json|service|timer)$/.test(e.name)) continue;
       const rel = path.relative(ROOT, p);
-      if (rel.startsWith(`deploy${path.sep}judgment-desk`) || rel === path.join('config', 'judgment_desk.v1.json') || rel === path.join('config', 'judgment_desk_playbook_actions.v1.json')) continue;
+      if (rel.startsWith(`deploy${path.sep}judgment-desk`) || rel === path.join('config', 'judgment_desk.v1.json') || rel === path.join('config', 'research_queue_prompt_admissions.v1.json') || rel === path.join('config', 'judgment_desk_playbook_actions.v1.json')) continue;
       if (/judgment-desk|judgment_desk/i.test(fs.readFileSync(p, 'utf8'))) hits.push(rel);
     }
   };
