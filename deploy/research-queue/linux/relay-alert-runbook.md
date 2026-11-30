@@ -53,8 +53,8 @@ POINTER_STATE=/home/kayla/.config/kayla-alerts/Q137_POINTER_STATE
 FINAL_STATE=/home/kayla/.local/state/kayla-alerts
 READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK.json
 USER_UNIT_DIR=/home/kayla/.config/systemd/user
-test -f "$READY" && test ! -L "$READY"
-test -d "$FINAL_STATE" && test ! -L "$FINAL_STATE"
+test -f "$READY"; test ! -L "$READY"
+test -d "$FINAL_STATE"; test ! -L "$FINAL_STATE"
 test ! -e "$RELEASE"; test ! -e "$CONFIG_DRY"; test ! -e "$CONFIG_LIVE"
 ```
 
@@ -211,7 +211,7 @@ test "$(systemctl --user is-active "kayla-alert-checks.service" || true)" = inac
 test "$(systemctl --user is-active "kayla-five-machine-probe.service" || true)" = inactive
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" final-reconcile \
   "$FINAL_STATE_SNAPSHOT" "$FINAL_STATE"
-test -f "$FINAL_STATE/agent-state.json" && test ! -L "$FINAL_STATE/agent-state.json"
+test -f "$FINAL_STATE/agent-state.json"; test ! -L "$FINAL_STATE/agent-state.json"
 sudo ln -s "$RELEASE" /opt/kayla-ops/.q137-current-new
 sudo mv -Tf /opt/kayla-ops/.q137-current-new /opt/kayla-ops/current
 sudo ln -s "$CONFIG_DRY" /opt/kayla-ops/config/.q137-current-new
