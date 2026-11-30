@@ -61,3 +61,35 @@ systemctl --user status qrp-pause-recheck.timer
 The PR performs none of these operations. Runtime verification is separate
 from static unit acceptance and remains pending until ops-coord installs the
 reviewed Package A program and observes a real monthly slot.
+
+## Manual pauses (MANUAL_PAUSE_V1)
+
+A pause ruled by hand has no PROMOTION_RESULT_V1 record. It is listed from
+`$QRP_DATA_DIR/research/pause/manual/*.json` (strict `MANUAL_PAUSE_V1`: exactly
+`schema`, `row_id`, `ruling_path`, `ruling_sha256`, `reasons[]`, `trigger
+{kind, condition}`, `paused_at`; any other shape is reported as
+`INPUT_INVALID:MANUAL_*`, never skipped). `ruling_path` is relative to
+`$QRP_DATA_DIR/research/pause/rulings/` (on Linux
+`/srv/research-lane/qrp/var/research/pause/rulings/`); the monthly run hashes
+that file and reports `RULING_FILE_UNREADABLE` when it is absent and
+`INPUT_INVALID:RULING_SHA_MISMATCH` when the hash differs. Valid entries are
+listed each month as source `MANUAL`, state `MANUAL_PAUSE_STANDING`, with the
+trigger condition. The program never resumes a manual pause; resuming is a
+ruling, and the entry file is moved aside by ops-coord when that ruling is made.
+Ruling text stays in var, never in this public repository.
+
+Install of the first entry (`ie-shadow-e1`), run by ops-coord only:
+
+```sh
+install -d -m 0750 -o kayla -g kayla "$QRP_DATA_DIR/research/pause/rulings"
+install -d -m 0750 -o kayla -g kayla "$QRP_DATA_DIR/research/pause/manual"
+# copy both ruling files byte for byte, then verify before installing the entry
+cd "$QRP_DATA_DIR/research/pause/rulings"
+echo 'e288f079af391192ba1529eb3be7736b28fabaaf5c2ae3bfece3ce6236b0c11e  IE_STUDY_RULING_20261130_NOTE_1.md' | sha256sum -c -
+echo 'df8a60ecd42f2051defbe310218f3496fc8de376d0be6b68495c5dd0bf2898c8  IE_STUDY_RULING_20261130.md' | sha256sum -c -
+install -m 0640 -o kayla -g kayla deploy/research-lane/pause-recheck/manual-pause/ie-shadow-e1.json "$QRP_DATA_DIR/research/pause/manual/ie-shadow-e1.json"
+```
+
+The parent ruling `IE_STUDY_RULING_20261130.md` is copied and verified as
+evidence beside the note; the entry binds the note only. `paused_at` records
+the NOTE_1 freeze time (2026-11-30T12:11:53+08:00).
