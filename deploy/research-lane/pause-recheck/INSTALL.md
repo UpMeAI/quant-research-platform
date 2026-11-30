@@ -70,7 +70,7 @@ A pause ruled by hand has no PROMOTION_RESULT_V1 record. It is listed from
 {kind, condition}`, `paused_at`; any other shape is reported as
 `INPUT_INVALID:MANUAL_*`, never skipped). `ruling_path` is relative to
 `$QRP_DATA_DIR/research/pause/rulings/` (on Linux
-`/srv/research-lane/qrp/var/research/pause/rulings/`); the monthly run hashes
+`/srv/research-lane/qrp/var/ledger/research/pause/rulings/`); the monthly run hashes
 that file and reports `RULING_FILE_UNREADABLE` when it is absent and
 `INPUT_INVALID:RULING_SHA_MISMATCH` when the hash differs. Valid entries are
 listed each month as source `MANUAL`, state `MANUAL_PAUSE_STANDING`, with the
