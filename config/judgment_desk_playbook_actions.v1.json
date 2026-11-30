@@ -1,0 +1,34 @@
+{
+  "_comment": "The wording of the A-level action, quoted from the FROZEN playbook text OWNER_PLAYBOOKS_V1_FREEZE_1 (sha 561a4f48...), sections 1.2, 1.4, 1.5, 1.6. The judgment desk composes the action from these sentences plus values of the PLAYBOOK_STATE_V1 file (earliestSession, batchesBought, triggerLevels); the model never writes or rewrites it (spec section 4.3, JD-5). Placeholders: {earliestSession}, {batchesBought}. Any change here is a change of the quoted playbook text and needs the next freeze page sha.",
+  "schema": "JUDGMENT_DESK_PLAYBOOK_ACTIONS_V1",
+  "playbooks": {
+    "PB-CN-PANIC-LEFT": {
+      "market": "CN",
+      "contractSha256": "561a4f482e1cc73051b691c4afb8321f15ace6051ec8a8ec350719be81fb956d",
+      "source": "OWNER_PLAYBOOKS_V1_FREEZE_1 sections 1.2, 1.4, 1.5, 1.6",
+      "activeStates": ["S1", "S1_PAUSED", "S2"],
+      "stateText": {
+        "S0": "手册 A（恐慌左侧）处于 S0（观望）",
+        "S1": "手册 A（恐慌左侧）处于 S1（分批建仓）",
+        "S1_PAUSED": "手册 A（恐慌左侧）处于 S1，放量下跌，加仓暂停",
+        "S2": "手册 A（恐慌左侧）处于 S2（已卖出 1/4，持有 3/4，等趋势确认）",
+        "ENDED": "手册 A（恐慌左侧）本轮已结束"
+      },
+      "kindText": {
+        "NONE": "当前没有新增动作",
+        "BUY_BATCH": "最早 {earliestSession} 买入下一批，每批为手册额度的 25%，共 4 批",
+        "SELL_QUARTER": "最早 {earliestSession} 卖出触发时刻可卖持仓的 1/4，每只 ETF 按 100 份整数向下取整",
+        "HAND_OVER_TO_RULE_C": "剩余仓位原地移交现行规则 C，不先卖再买",
+        "TIMEOUT_TO_RULE_C": "首根大阳线后 120 个交易日仍未确认，按规则 C 的当前档位处理"
+      },
+      "batchesText": "本轮已建 {batchesBought} 批",
+      "triggerLevelsText": "触发价位（取自状态文件）",
+      "sideText": { "BUY": "买入", "SELL": "卖出" },
+      "earliestSessionNull": "时点见状态文件",
+      "invalidation": [
+        "暂停加仓条件：上证当日跌 ≥ 3%，且两市当日成交额 ≥ 前 20 个交易日（不含当日）均值的 1.5 倍；收盘后判定，从下一交易日起暂停加仓。",
+        "本应对以最新一份 PLAYBOOK_STATE_V1 文件为准；状态文件更新后，本应对失效。"
+      ]
+    }
+  }
+}
