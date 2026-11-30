@@ -88,6 +88,7 @@ test('V6 stage: pinned sha only, tree shas and the files read are recorded, the 
   assert.equal(v6.floorRecord.payload.systemicStressPersistence.sessionsBelow, 2);
   assert.equal(v6.eraDefaults.minimumUniverse, S.DEPLOYED_FLOOR);
   assert.ok(fs.existsSync(path.join(staged.root, '.STAGED.json')));
+  assert.throws(() => new (require(path.join(staged.root, 'node_modules/pg')).Pool)(), /RF1_STAGE_PG_STUB/); // V6 code cannot open its own connection
   assert.throws(() => S.stageV6({ gitDir: V6_GIT_DIR, sha: 'main', destRoot: tmp() }), /V6_SHA_INVALID/);
   assert.throws(() => S.stageV6({ gitDir: V6_GIT_DIR, sha: '0'.repeat(40), destRoot: tmp() }), /V6_GIT_FAILED/);
 });

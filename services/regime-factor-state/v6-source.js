@@ -70,11 +70,14 @@ function filesRead(root) {
 }
 
 /** The V6 functions the replay calls, required from the stage. */
-function loadV6(root, { nodeModules = process.env.QRP_RF1_V6_NODE_MODULES || '/srv/v6-prod/app/Ashare-V6/node_modules' } = {}) {
-  // V6's config loader requires `pg` at the top of the module; resolution only (nothing connects). The stage gets a symlink to
-  // V6's installed node_modules so the pinned source resolves its own dependencies.
-  const link = path.join(root, 'node_modules');
-  if (!fs.existsSync(link)) fs.symlinkSync(nodeModules, link);
+function loadV6(root) {
+  // V6's config loader requires `pg` at the top of the module. The replay passes V6 a pool it was handed and never lets V6 open
+  // its own connection, so the stage gets a `pg` stub whose Pool refuses to construct: resolution works, a connection cannot.
+  const stub = path.join(root, 'node_modules', 'pg');
+  if (!fs.existsSync(stub)) {
+    fs.mkdirSync(stub, { recursive: true });
+    fs.writeFileSync(path.join(stub, 'index.js'), "'use strict';\nclass Pool { constructor() { throw new Error('RF1_STAGE_PG_STUB: V6 code must not open its own connection'); } }\nmodule.exports = { Pool };\n");
+  }
   const r = (p) => require(path.join(root, p));
   const config = r('src/kernel/config/research-configuration.js');
   const floorRecord = config.loadResearchConfigurations()
