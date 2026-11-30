@@ -113,9 +113,9 @@ function buildFactPack({ askedAt, question, config, paths }) {
       const states = files.map((f) => f.status);
       const has = (s) => states.includes(s);
       let status; let reason = null;
-      if (states.every((s) => s === 'OK')) status = 'OK';
-      else if (states.every((s) => s === 'EMPTY')) status = 'EMPTY';
-      else if (has('OK') || has('EMPTY')) status = 'PARTIAL';
+      // PARTIAL means something is missing or bad; it never means "some files have positions and some have none".
+      if (states.every((s) => s === 'OK' || s === 'EMPTY')) status = has('OK') ? 'OK' : 'EMPTY';
+      else if (has('OK') || has('EMPTY')) status = 'PARTIAL'; // at least one OK or EMPTY, plus a MISSING, INVALID or STALE file
       else if (states.every((s) => s === 'STALE')) { status = 'STALE'; reason = 'STALE_EXPORT'; } else { status = 'MISSING'; reason = (problems[0] || 'NO_USABLE_FACT').replace(/^[A-I]:/, ''); }
       classes[c] = { status, reason, files };
     } else if (ok > 0) classes[c] = { status: 'OK', reason: null, files };
