@@ -1,0 +1,18 @@
+# Research-capital export for the M15 ask agent (AGENT_SPEC FREEZE_1 section 5). Linux user unit (kayla), NOT installed by this PR.
+# No timer of its own: master-table.service (the existing hourly QRP master-table timer, :17) starts it with OnSuccess=, so every new master-table
+# run is followed by one export that reads the same ledger and the live master table. Same template rule as master-table.service:
+# replace @QRP_REVIEWED_SHA@ exactly once with the reviewed 40-hex commit; never `current`.
+# Offline (AF_UNIX only, IPAddressDeny=any); reads the QRP var ledger and the master-table live dir; writes only the one export file.
+[Unit]
+Description=Export research capital (sealed verdicts, trials, data segments, master-table rows, mechanisms) for the ask agent
+
+[Service]
+Type=oneshot
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+UMask=0022
+WorkingDirectory=/srv/research-lane/research-queue/code/@QRP_REVIEWED_SHA@
+ExecStart=/srv/research-lane/tools/node-v23.11.0-linux-x64/bin/node /srv/research-lane/research-queue/code/@QRP_REVIEWED_SHA@/services/judgment-desk/ask/export-research-capital.js --ledger-dir /srv/research-lane/qrp/var/ledger/research --master-table-dir /srv/research-lane/master-table/live --out /srv/research-lane2/qrp-ask/export/qrp/research_capital_v1.json --producer-commit @QRP_REVIEWED_SHA@
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=300
