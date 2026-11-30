@@ -95,7 +95,7 @@ test('an allowed path with facts [] is EMPTY (factCount 0, the file\'s own asOf 
   assert.equal(entry.asOf, AT);
   assert.equal(entry.dataCutoff, CUT);
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(p.classes.E.status, 'PARTIAL'); // three OK files and one EMPTY
+  assert.equal(p.classes.E.status, 'OK'); // three OK files and one EMPTY: nothing is missing or bad, so OK (PARTIAL is for a missing, invalid or stale file)
   assert.ok(!p.missing.some((m) => m.includes(T)), 'an empty file is not listed as missing or invalid');
   assert.equal(p.facts.filter((f) => f.class === 'E').length, 3); // no sentinel fact for the empty file
   assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
@@ -211,6 +211,20 @@ test('class status derived per file: all OK is OK; all EMPTY is EMPTY; all MISSI
   const t = pack(threeEmpty);
   assert.equal(t.classes.E.status, 'PARTIAL');
   assert.equal(t.classes.E.reason, null);
+});
+
+test('class status table: OK + EMPTY with no bad file is OK (some files have positions, some have none); PARTIAL only with a MISSING, INVALID or STALE file beside an OK or EMPTY one', () => {
+  const oneEmpty = fresh(); for (const rel of [GUARD, ROLL, COUNT]) okFile(oneEmpty, rel); writeE(oneEmpty, T, [], FRESH);
+  assert.equal(pack(oneEmpty).classes.E.status, 'OK');
+  const twoEmpty = fresh(); okFile(twoEmpty, GUARD); okFile(twoEmpty, COUNT); writeE(twoEmpty, ROLL, [], FRESH); writeE(twoEmpty, T, [], FRESH);
+  assert.equal(pack(twoEmpty).classes.E.status, 'OK');
+  const emptyMissing = fresh(); writeE(emptyMissing, GUARD, [], FRESH); // EMPTY + MISSING
+  assert.equal(pack(emptyMissing).classes.E.status, 'PARTIAL');
+  const emptyStale = fresh(); writeE(emptyStale, GUARD, [], FRESH); okFile(emptyStale, ROLL, OLD); writeE(emptyStale, T, [], FRESH); writeE(emptyStale, COUNT, [], FRESH); // EMPTY + STALE
+  assert.equal(pack(emptyStale).classes.E.status, 'PARTIAL');
+  const mix = fresh(); fs.mkdirSync(path.join(mix.exportDir, 'ashare-v6'), { recursive: true }); fs.writeFileSync(path.join(mix.exportDir, GUARD), '{'); okFile(mix, ROLL, OLD); // INVALID + STALE + MISSING, nothing OK or EMPTY
+  const m = pack(mix); assert.equal(m.classes.E.status, 'MISSING');
+  assert.deepEqual(m.classes.E.files.map((f) => f.status).sort(), ['INVALID', 'MISSING', 'MISSING', 'STALE']); // the per-file states are kept
 });
 
 test('PARTIAL also when OK and INVALID mix, or OK and STALE mix; MISSING only when no file is OK or EMPTY; all STALE is STALE', () => {
