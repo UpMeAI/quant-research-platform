@@ -9,6 +9,7 @@
 # The export and playbook dirs are made 0555 here, as they are on the host (owned by the sync user, not writable by the desk user), so a write is
 # refused by the mode bits (errno 13) when the manager gave no mount namespace, and by the read-only mount (errno 30) when it did.
 set -u
+. "$(dirname "$0")/net_probe_classify.sh"
 REPO=${1:?repo checkout dir}; WORK=${2:?scratch dir}; NODE=${NODE:-node}
 EXP=$WORK/export; PBS=$WORK/playbooks; ARC=$WORK/archive; SOCK=$WORK/gateway.sock
 mkdir -p "$EXP" "$PBS" "$ARC"
@@ -45,23 +46,27 @@ esac
 
 PYN='import socket
 r = []
-# 192.0.2.1 is TEST-NET-1 (RFC 5737): non-routable, so nothing leaves the host whatever happens; an immediate refusal (EPERM from IPAddressDeny,
-# EAFNOSUPPORT from RestrictAddressFamilies) and a timeout both mean "no connection". Only an established connection is a failure.
+# 192.0.2.1 is TEST-NET-1 (RFC 5737): non-routable, so nothing should arrive anywhere. A TIMEOUT still means the packet left the host, so the deny did
+# not work: only an immediate local refusal (EPERM from IPAddressDeny, EACCES, EAFNOSUPPORT from RestrictAddressFamilies=AF_UNIX) is a pass.
+LOCAL = (1, 13, 97)
 for fam, name, addr in ((socket.AF_INET, "AF_INET", ("192.0.2.1", 443)), (socket.AF_INET6, "AF_INET6", ("::1", 9))):
     try:
         s = socket.socket(fam, socket.SOCK_STREAM); s.settimeout(2); s.connect(addr); r.append(name + " CONNECTED")
     except OSError as e:
-        r.append("%s NO_CONNECTION errno=%s %s" % (name, e.errno, e.strerror or e))
+        if e.errno in LOCAL:
+            r.append("%s LOCAL_REFUSED errno=%s %s" % (name, e.errno, e.strerror))
+        else:
+            r.append("%s NOT_DENIED_LOCALLY %s" % (name, "timeout" if isinstance(e, socket.timeout) else "errno=%s %s" % (e.errno, e.strerror)))
 try:
     socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close(); r.append("AF_UNIX allowed")
 except OSError as e:
     r.append("AF_UNIX DENIED %s" % e)
 print(" | ".join(r))'
 out=$(run python3 -c "$PYN" 2>&1 | tail -1); say "network attempts -> $out"
-case "$out" in
-  *CONNECTED*) fail "an outbound connection was established";;
-  *"AF_INET NO_CONNECTION"*"AF_INET6 NO_CONNECTION"*"AF_UNIX allowed"*) pass "no outbound connection (refused or timed out); AF_UNIX is available";;
-  *) fail "unexpected network result";;
+verdict=$(classify_net "$out")
+case "$verdict" in
+  PASS) pass "outbound attempts refused locally and immediately; AF_UNIX is available";;
+  *) fail "network probe: $verdict";;
 esac
 
 JD="$NODE $REPO/services/judgment-desk/cli.js ask --market CN --question evidence"

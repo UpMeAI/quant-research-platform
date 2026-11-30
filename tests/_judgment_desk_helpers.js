@@ -66,6 +66,7 @@ function baseConfig(over = {}) {
   return {
     ...shipped,
     enabled: true,
+    modelAttempts: { flash: 2, pro: 1 }, // the shipped config has pro 0; these tests exercise the pro retry
     sources: { ...shipped.sources, B: ['market_regime_cn.json'], E: ['book_view.json'] },
     gateway: { flash: { ...shipped.gateway.flash, admission_sha256: 'a'.repeat(64) }, pro: { ...shipped.gateway.pro, admission_sha256: 'b'.repeat(64) } },
     ...over,
