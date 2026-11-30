@@ -48,9 +48,9 @@ const CONTRACT_REF = Object.freeze({
 });
 
 const LAYERS = Object.freeze(['SELECTION_CROSS_SECTION', 'RISK_LAYER_STATE']);
-/** class 是标签，不授予用途（FACTOR_LIBRARY_ROLES_REGIME_V1 A2）：原有七类 + OTHER + 新增十二类。 */
+/** class 是标签，不授予用途（FACTOR_LIBRARY_ROLES_REGIME_V1 A2）：原有七类 + OTHER + 新增十三类（修订 5 加 INDUSTRY_CYCLE_CHANGE）。 */
 const CLASSES = Object.freeze(['VALUE', 'QUALITY', 'MOMENTUM', 'LOW_VOL', 'LIQUIDITY', 'SENTIMENT', 'VOLUME_PRICE', 'OTHER',
-  'MAINLINE', 'GROWTH', 'EARNINGS_REVISION', 'SIZE', 'TREND', 'REVERSAL', 'FLOW', 'CROWDING', 'EVENT', 'MACRO', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE']);
+  'MAINLINE', 'GROWTH', 'EARNINGS_REVISION', 'SIZE', 'TREND', 'REVERSAL', 'FLOW', 'CROWDING', 'EVENT', 'MACRO', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'INDUSTRY_CYCLE_CHANGE']);
 const USES = Object.freeze(['RANK', 'GATE_EXCLUDE_ONLY', 'K_SCALE', 'CAP']);
 const INPUT_SCOPES = Object.freeze(['SECURITY', 'INDUSTRY', 'MARKET']);
 const PIT_STATUSES = Object.freeze(['HISTORICAL', 'FORWARD_ONLY', 'UNKNOWN']);
@@ -64,7 +64,18 @@ const ALLOW_LIST = Object.freeze([
   Object.freeze({ layer: 'SELECTION_CROSS_SECTION', uses: ['GATE_EXCLUDE_ONLY'], classes: ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'], scopes: ['SECURITY', 'INDUSTRY'] }),
   Object.freeze({ layer: 'RISK_LAYER_STATE', uses: ['K_SCALE', 'CAP'], classes: ['MACRO', 'SENTIMENT', 'FLOW', 'CROWDING', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'TREND', 'LOW_VOL', 'LIQUIDITY'], scopes: ['MARKET', 'INDUSTRY'] }),
 ]);
-const matrixAllows = (f) => ALLOW_LIST.some((r) => r.layer === f.layer && r.uses.includes(f.use) && r.classes.includes(f.class) && r.scopes.includes(f.input_scope));
+const matrixAllows = (f) => ALLOW_LIST.some((r) => r.layer === f.layer && r.uses.includes(f.use) && r.classes.includes(f.class) && r.scopes.includes(f.input_scope)) || (inExpectationCell(f) && (EXPECTATION_CELL.statuses.includes(f.status) || (f.status === 'LIVE_IN_RULE' && validSignatureRecord(f.signature_record))));
+/**
+ * THREE_LAYER 修订 5（EXPECTATION_RANKING_V1，Owner 签字 11-30，签字文本 0540d346）新增的一格，条件由代码强制，不靠人工核对：
+ * SELECTION_CROSS_SECTION × RANK × {EARNINGS_REVISION, INDUSTRY_CYCLE_CHANGE} × {SECURITY, INDUSTRY}，只限 market = CN_A；
+ * status ∈ {CANDIDATE, RESEARCH}；LIVE_IN_RULE 必须带 signature_record（.signed 记录的 path + sha256），没有就拒绝。美股、加密不受影响。
+ */
+const EXPECTATION_CELL = Object.freeze({ layer: 'SELECTION_CROSS_SECTION', use: 'RANK', classes: ['EARNINGS_REVISION', 'INDUSTRY_CYCLE_CHANGE'], scopes: ['SECURITY', 'INDUSTRY'], market: 'CN_A', statuses: ['CANDIDATE', 'RESEARCH'] });
+const inExpectationCell = (f) => f.layer === EXPECTATION_CELL.layer && f.use === EXPECTATION_CELL.use && EXPECTATION_CELL.classes.includes(f.class)
+  && EXPECTATION_CELL.scopes.includes(f.input_scope) && f.market === EXPECTATION_CELL.market;
+const SIGNATURE_PATH = /\.signed(\.[0-9a-f]{8})?\.md$/;
+const validSignatureRecord = (r) => isObjectLike(r) && typeof r.path === 'string' && !r.path.startsWith('/') && !r.path.includes('..') && SIGNATURE_PATH.test(r.path) && /^[0-9a-f]{64}$/.test(r.sha256 || '');
+const isObjectLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ROLE_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'pit_status']);
 
 const ORIGINS = Object.freeze(['LEGACY_RULE', 'HUMAN', 'AI_MINED_LLM', 'AI_MINED_GP', 'LEGACY_DATA']);
@@ -196,6 +207,9 @@ function validateEntry(f, where, known) {
     need(isObject(f.mining) && isText(f.mining.round_id) && isText(f.mining.candidate_id), 'FACTOR_LIBRARY_MINING', `${where}:挖掘因子要写轮次与候选编号`);
   } else need(f.mining === null, 'FACTOR_LIBRARY_MINING', `${where}:非挖掘因子不写 mining`);
   need(STATUSES.includes(f.status), 'FACTOR_LIBRARY_STATUS', `${where}:${f.status}`);
+  // 修订 5：signature_record 写了就要格式对；新格子里的 LIVE_IN_RULE 必须带（先于下面按来源分支的状态检查，没有记录时给出明确的错误码）
+  if (f.signature_record !== undefined && f.signature_record !== null) need(validSignatureRecord(f.signature_record), 'FACTOR_LIBRARY_SIGNATURE_RECORD_INVALID', `${where}:要 { path（.signed 记录）, sha256（64 位小写十六进制）}`);
+  if (f.status === 'LIVE_IN_RULE' && f.conformance === 'CONFORMING' && inExpectationCell(f)) need(f.signature_record != null, 'FACTOR_LIBRARY_SIGNATURE_RECORD_REQUIRED', `${where}:修订 5 的新格子里 LIVE_IN_RULE 必须带 signature_record（SG-1）`);
 
   if (f.mechanism_id !== null) need(mech.isRegistered(f.mechanism_id), 'FACTOR_LIBRARY_MECHANISM_UNKNOWN', `${where}:${f.mechanism_id}`);
 
