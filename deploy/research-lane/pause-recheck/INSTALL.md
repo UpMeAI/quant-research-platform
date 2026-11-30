@@ -92,4 +92,4 @@ install -m 0640 -o kayla -g kayla deploy/research-lane/pause-recheck/manual-paus
 
 The parent ruling `IE_STUDY_RULING_20261130.md` is copied and verified as
 evidence beside the note; the entry binds the note only. `paused_at` records
-the ruling date (the ruling carries no time of day).
+the NOTE_1 freeze time (2026-11-30T12:11:53+08:00).

@@ -147,6 +147,7 @@ class ManualPauseTests(unittest.TestCase):
         self.assertIsNone(pause_recheck.manual_pause_error(value))
         self.assertEqual(value["row_id"], "ie-shadow-e1")
         self.assertEqual(value["ruling_path"], "IE_STUDY_RULING_20261130_NOTE_1.md")
+        self.assertEqual(value["paused_at"], "2026-11-30T12:11:53+08:00")
         self.assertEqual(value["ruling_sha256"], "e288f079af391192ba1529eb3be7736b28fabaaf5c2ae3bfece3ce6236b0c11e")
         self.assertEqual(value["reasons"], ["recorder never scheduled", "locked v5 closed 11-17", "E-1 0 eligible W42-W49"])
         self.assertEqual(value["trigger"]["kind"], "LABEL_OR_READINESS")

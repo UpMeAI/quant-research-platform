@@ -12,5 +12,5 @@
     "kind": "LABEL_OR_READINESS",
     "condition": "first INDUSTRY_CYCLE_TREND_WEEK with proCycleAndProTrend > 0, or PRE-1 declared ready"
   },
-  "paused_at": "2026-11-30T00:00:00+08:00"
+  "paused_at": "2026-11-30T12:11:53+08:00"
 }
