@@ -80,9 +80,11 @@ test('队列 #21：A 股父账本只计一次，两个研究模块的顺序、�
   }
   // 卡片计数与分组一致，上级不另算一项
   const { counts } = overview;
-  assert.equal(counts.do + counts.dont + counts.researching, overview.display_module_count);
+  // l-f3：分组按研究结论（做 / 不做 / 证据不足 / 研究未结论），计数取自投影 STRATEGY_STATUS_PROJECTION_V1
+  assert.equal(counts.do + counts.dont + counts.insufficient + counts.none, overview.display_module_count);
   assert.deepEqual(overview.sections.map((item) => [item.key, item.title_zh, item.cards.length]),
-    [['do', '做', counts.do], ['dont', '不做', counts.dont], ['researching', '研究进行中', counts.researching]]);
+    [['do', '做', counts.do], ['dont', '不做', counts.dont], ['insufficient', '证据不足', counts.insufficient], ['none', '研究未结论', counts.none]]);
+  assert.deepEqual(overview.status.counts.researchVerdict, { DO: counts.do, DONT: counts.dont, INSUFFICIENT: counts.insufficient, NONE: counts.none });
   assert.equal(overview.cards.filter((item) => item.parent_strategy_ref === PARENT).length, DATA.modules.length);
 });
 
@@ -137,7 +139,7 @@ test('队列 #21：个股 / 行业 ETF 的 R-STK-1 仍在研究——没有结�
 
   assert.equal(spec.verdicts.length, 0);
   assert.equal(stock.verdict, null);
-  assert.ok(overview.groups.researching.includes(stock));
+  assert.ok(overview.groups.none.includes(stock));
   assert.equal(overview.groups.do.includes(stock) || overview.groups.dont.includes(stock), false);
   assert.equal(stock.research.state, 'RESEARCHING');
   assert.equal(stock.research.summary_zh, `研究进行中 · ${line.title_zh}`);
@@ -159,20 +161,24 @@ test('队列 #21：个股 / 行业 ETF 的 R-STK-1 仍在研究——没有结�
   assert.equal(ashare.modules.some((item) => item.research.in_progress.some((open) => open.id === 'Q0')), false);
 });
 
-test('队列 #21：做 / 不做由服务投影给出，US_CORE、C17、Quick Shot 的摘要不把统计标签当结论', async () => {
+test('l-f3（审计 L3 / L30）：US_CORE、C17、Quick Shot 在模拟盘运行不等于「做」——运行状态与研究结论两列，研究结论取 Q0 锁', async () => {
   const model = await workspace.readModel();
   const cards = model.views.strategies.overview.cards;
   const byRef = new Map(cards.filter((item) => item.kind === 'STRATEGY').map((item) => [item.strategy_ref, item]));
+  const statusService = require('../services/research-workspace/strategy-status');
 
-  for (const ref of ['US_CORE_9000USD_3X_GATEOBS', 'C17_V2_4000USDT', 'QUICK_SHOT_V3_1000USDT']) {
+  for (const ref of ['US_CORE_9000USD_3X_GATEOBS', 'C17_V2_4000USDT', 'QUICK_SHOT_V3_1000USDT', 'CARRY_V2_SHADOW_10000USDT']) {
     const card = byRef.get(ref);
     assert.ok(card, ref);
-    assert.deepEqual([card.verdict.code, card.verdict.label_zh], ['DO', '做']);
-    assert.doesNotMatch(card.summary_zh, /证据不足|区间|Q0/);
+    const strategy = model.strategy_directory.strategies.find((item) => item.strategy_ref === ref);
+    assert.deepEqual(card.status.runState, statusService.runStateOf(strategy.lifecycle), ref);
+    assert.deepEqual(card.status.researchVerdict, statusService.researchVerdictOf({ stage: strategy.research_stage }), ref);
+    assert.equal(card.summary_zh, ` · `);
+    if (strategy.research_stage.q0_verdict_state !== 'SUPPORTED') assert.notEqual(card.verdict?.code, 'DO', `：在模拟盘运行不是做`);
   }
-
-  const shadow = byRef.get('CARRY_V2_SHADOW_10000USDT');
-  assert.deepEqual([shadow.verdict.code, shadow.verdict.label_zh, shadow.verdict.qualifier_zh], ['DONT', '不做', '影子观察，不影响持仓']);
+  const c17 = byRef.get('C17_V2_4000USDT');
+  assert.equal(c17.status.runState.label_zh, '运行中');
+  assert.ok(['证据不足', '研究未结论'].includes(c17.status.researchVerdict.label_zh), c17.status.label_zh);
 });
 
 test('队列 #21：数据缺的地方写「待交付 · X」，不回退到「尚未接入」', async () => {
@@ -195,7 +201,7 @@ test('队列 #21：数据缺的地方写「待交付 · X」，不回退到「�
   assert.deepEqual(etf.research.gaps.map((item) => item.placeholder_zh), ['待交付 · 某范围']);
   assert.deepEqual([stock.verdict, stock.research.expected_zh, stock.research.conversion_rule_zh], [null, '待交付 · 预计日期', '待交付 · 做 / 不做转换规则']);
   assert.doesNotMatch(JSON.stringify(built), /尚未接入/);
-  assert.equal(built.counts.researching, 2 + model.views.strategies.overview.counts.researching - 1);
+  assert.equal(built.counts.none, 2 + model.views.strategies.overview.counts.none - 1);
 
   // 研究会话的登记写错（仍在研究的题带了结论）时，require 期就拒绝，不展示
   assert.throws(() => registryService.validate({
@@ -206,7 +212,7 @@ test('队列 #21：数据缺的地方写「待交付 · X」，不回退到「�
   }), /ASHARE_RESEARCH_MODULES_DECISION/);
 });
 
-test('队列 #21：页面首层只显示做 / 不做 / 研究进行中，统计标签留在折叠详情并附证据不足说明；上级只出现一次', async () => {
+test('队列 #21 / l-f3：页面首层按研究结论分组（做 / 不做 / 证据不足 / 研究未结论），统计标签留在折叠详情并附证据不足说明；上级只出现一次', async () => {
   const model = await workspace.readModel();
   const sample = model.views.strategies.overview.cards.find((item) => item.strategy_ref === 'US_CORE_9000USD_3X_GATEOBS');
   sample.research.detail = { kind: 'STAGE', headline_zh: 'Q0 证据不足', steps: [] };
@@ -216,7 +222,7 @@ test('队列 #21：页面首层只显示做 / 不做 / 研究进行中，统计�
 
   assert.match(main, /<h2 id="do-title">做<\/h2>/);
   assert.match(main, /<h2 id="dont-title">不做<\/h2>/);
-  assert.match(main, /<h2 id="researching-title">研究进行中<\/h2>/);
+  assert.match(main, /<h2 id="none-title">研究未结论<\/h2>/);
   assert.match(main, />宽基 ETF</);
   assert.match(main, />个股 \/ 行业 ETF</);
   assert.ok(main.includes(R_ETF_1_NOTE), 'R-ETF-1 note on the card');
@@ -234,10 +240,10 @@ test('队列 #21：页面首层只显示做 / 不做 / 研究进行中，统计�
   // 宽基 ETF 在「做」一节，个股 / 行业 ETF 在「研究进行中」一节
   const sectionOf = (name) => {
     const at = main.indexOf(`>${name}</h3>`);
-    return ['do', 'dont', 'researching'].filter((key) => main.indexOf(`id="${key}-title"`) < at).pop();
+    return ['do', 'dont', 'insufficient', 'none'].filter((key) => main.indexOf(`id="${key}-title"`) < at).pop();
   };
   assert.equal(sectionOf('宽基 ETF'), 'do');
-  assert.equal(sectionOf('个股 / 行业 ETF'), 'researching');
+  assert.equal(sectionOf('个股 / 行业 ETF'), 'none');
 });
 
 test('A 股整本账本的接入标签按两个研究模块写（详情页头同一句），不写「尚未接入」', async () => {

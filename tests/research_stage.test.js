@@ -271,8 +271,11 @@ test('读模型：研究阶段计数保留；策略总览按做／不做重算�
   const counts = model.strategy_directory.counts.research_stage;
   assert.deepEqual(counts, { with_record: 5, q0_locked: 2, q0_invalid: 0, compared: 1, decided: 1, connected_without_q0: 2, frozen_baseline: 1, m4_pending: 1 });
   assert.equal(model.strategy_directory.counts.research_connected, 5);
-  assert.equal(model.views.strategies.answer,
-    'Desk 共登记 8 个系统策略，按研究模块展示 9 项：做 5 项，不做 3 项，研究进行中 1 项。A 股 1 个资金池拆为 2 个研究模块，父账本只计一次。');
+  // l-f3：研究结论与运行状态分两列，计数取自投影（STRATEGY_STATUS_PROJECTION_V1），不再把「在模拟盘运行」算成「做」
+  const status = model.views.strategies.overview.status.counts;
+  assert.match(model.views.strategies.answer, new RegExp(`^Desk 共登记 8 个系统策略，按研究模块展示 9 项。研究结论：做 ${status.researchVerdict.DO} 项，不做 ${status.researchVerdict.DONT} 项，证据不足 ${status.researchVerdict.INSUFFICIENT} 项，研究未结论 ${status.researchVerdict.NONE} 项；运行状态：`));
+  assert.equal(Object.values(status.researchVerdict).reduce((a, b) => a + b, 0), 9);
+  assert.match(model.views.strategies.answer, /A 股 1 个资金池拆为 2 个研究模块，父账本只计一次。);
   const html = await renderOverview(model);
   for (const item of model.strategy_directory.strategies.filter((row) => row.strategy_ref !== 'ASHARE_V6_PAPER'
     && !['NOT_CONNECTED', 'M4_PENDING'].includes(row.research_stage.code))) {
