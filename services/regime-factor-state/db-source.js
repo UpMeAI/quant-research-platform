@@ -48,7 +48,7 @@ async function openDbSource({ pool, v6, to = null, dbLabel }) {
       FROM market_index_daily_observation WHERE index_code = '000985.CSI' AND trade_date <= $1::date
       ORDER BY trade_date, revision DESC, first_available_at DESC, record_id DESC`, [last])).rows;
   const cell = (c) => (c && ['PRESENT', 'READY', 'DEGRADED'].includes(String(c.state).toUpperCase()) && Number.isFinite(Number(c.value)) ? Number(c.value) : null);
-  const bars = barRows.map((r) => ({ date: r.trade_date, close: cell(r.values.close), amount: cell(r.values.amount) }));
+  const bars = barRows.map((r) => ({ date: r.trade_date, close: cell(r.values.close) }));
   const sessions = loaded.openSessions.filter((d) => d <= last);
   return {
     dbLabel, firstPriceDate: first, lastPriceDate: last, loaded,
@@ -63,7 +63,7 @@ async function openDbSource({ pool, v6, to = null, dbLabel }) {
       return {
         crossSection: (loaded.series.crossSections[0] || {}).date, csi300: (loaded.csi300Ohlc[0] || {}).date, csiAll: (loaded.csiAll[0] || {}).date,
         fx30thSession: fxDates[29], industryBreadth25: [...industryDates].filter(([, n]) => n >= v6.minL1Industries).map(([d]) => d).toSorted()[0],
-        controlIndexBars: (bars.find((b) => b.close && b.amount) || {}).date,
+        controlIndexBars: (bars.find((b) => b.close) || {}).date,
       };
     },
     async readRows(from, toExclusive, lastDate) {

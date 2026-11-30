@@ -12,7 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { controlStateSeries, DEFINITION: CONTROL_DEFINITION, DEFINITION_SHA256: CONTROL_SHA } = require('./control-state');
+const { controlStateSeries, DEFINITION: CONTROL_DEFINITION, DEFINITION_SHA256: CONTROL_SHA, INDEX_CODE_MAPPING } = require('./control-state');
 const { summarizeChunk, norm } = require('./observations');
 const { FLOOR_MODE, compareWithQ0, deriveDates, foldBlocks, replayChain, spliceStressFloor } = require('./chain');
 
@@ -151,7 +151,7 @@ async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_B
         firstReady: firstReady(stressRows), firstSignedReady: firstReady(signedRows) },
       'control_price_only.ndjson': { rows: controlRows.length, bytes: Buffer.byteLength(controlText), sha256: sha256(controlText),
         state: counts(controlRows, 'state'), firstKnown: (controlRows.find((r) => r.state) || {}).date || null,
-        definition: CONTROL_DEFINITION, definitionSha256: CONTROL_SHA },
+        definition: CONTROL_DEFINITION, definitionSha256: CONTROL_SHA, indexCodeMapping: INDEX_CODE_MAPPING },
     },
     chains: { signed: { firstReady: firstReady(signedRows) }, era: { firstReady: firstReady(eraRows) }, chainDiffAfterSignedStart },
     q0Identity: q0 ? { ...q0, note: 'overlap = days where both series are READY; no verdict made here' } : { state: 'NOT_RUN', reason: 'no --q0-facts file given' },

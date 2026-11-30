@@ -240,7 +240,7 @@ test('PIT, stage B: appending future sessions leaves the output for every earlie
   assert.equal(json(other.era.slice(0, 28)), json(short.era));
   const a = S.controlStateSeries({ sessions: weekdays('2019-01-01', 300), bars: controlBars(weekdays('2019-01-01', 300), 300, 5) });
   const b = S.controlStateSeries({ sessions: weekdays('2019-01-01', 300).slice(0, 280), bars: controlBars(weekdays('2019-01-01', 300), 300, 5).slice(0, 280) });
-  assert.equal(json(a.slice(0, 280)), json(b));
+  assert.equal(json(a.slice(0, 279)), json(b.slice(0, 279))); // the last row's appliesFrom needs the next session
 });
 
 // ---- price-only control state: CONTROL_STATE_V1_FREEZE_1 (5458206a) + NOTE_1 (000985.CSI) ----------------------------------
@@ -278,7 +278,7 @@ test('control state UNKNOWN: fewer than 200 sessions, or the close missing on D;
   assert.equal(h[250].state, null);
   assert.equal(h[250].reason, 'CLOSE_MISSING');
   assert.equal(h[251].state, null); // the window holds a missing close: unknown, not filled
-  assert.equal(h[299].state, 'UP'); // the hole has left the 200-session window
+  assert.equal(h[299].reason, 'CLOSE_MISSING'); // still inside the 200-session window of the hole
   const bad = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => (i === 299 ? NaN : 100 + i)) });
   assert.equal(bad[299].reason, 'CLOSE_MISSING');
 });
@@ -289,7 +289,7 @@ test('control state D applies from D+1; the state on D uses closes up to D only 
   assert.equal(r[250].appliesFrom, sessions[251]);
   assert.equal(r[299].appliesFrom, null);
   const cut = S.controlStateSeries({ sessions: sessions.slice(0, 260), bars: bars.slice(0, 260) });
-  assert.equal(json(r.slice(0, 260)), json(cut));
+  assert.equal(json(r.slice(0, 259)), json(cut.slice(0, 259)));
   const crash = bars.map((b, i) => (i > 270 ? { ...b, close: 1 } : b)); // a different future leaves the past alone
   assert.equal(json(S.controlStateSeries({ sessions, bars: crash }).slice(0, 271)), json(r.slice(0, 271)));
   assert.equal(S.DEFINITION.freezeSha256, FREEZE_SHA);
