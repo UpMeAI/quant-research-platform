@@ -27,17 +27,18 @@ const accepts = (doc, msg) => assert.doesNotThrow(() => lib.validate(doc), msg);
 // ── oracle：签字文本 A2 的允许清单，逐行抄 ─────────────────────────────────────
 
 const OLD_CLASSES = ['VALUE', 'QUALITY', 'MOMENTUM', 'LOW_VOL', 'LIQUIDITY', 'SENTIMENT', 'VOLUME_PRICE'];
-const NEW_CLASSES = ['MAINLINE', 'GROWTH', 'EARNINGS_REVISION', 'SIZE', 'TREND', 'REVERSAL', 'FLOW', 'CROWDING', 'EVENT', 'MACRO', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE'];
+const NEW_CLASSES = ['MAINLINE', 'GROWTH', 'EARNINGS_REVISION', 'SIZE', 'TREND', 'REVERSAL', 'FLOW', 'CROWDING', 'EVENT', 'MACRO', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'INDUSTRY_CYCLE_CHANGE'];
 const ALL_CLASSES = [...OLD_CLASSES, ...NEW_CLASSES, 'OTHER'];
 const LAYERS = ['SELECTION_CROSS_SECTION', 'RISK_LAYER_STATE'];
 const USES = ['RANK', 'GATE_EXCLUDE_ONLY', 'K_SCALE', 'CAP'];
 const SCOPES = ['SECURITY', 'INDUSTRY', 'MARKET'];
 
 const ROW_RANK = ['MAINLINE', 'MOMENTUM', 'TREND', 'REVERSAL', 'VOLUME_PRICE', 'LOW_VOL', 'LIQUIDITY'];
+const ROW_RANK_CHANGE = ['EARNINGS_REVISION', 'INDUSTRY_CYCLE_CHANGE']; // 修订 5（签字 0540d346）新增一格：只限 CN_A、CANDIDATE / RESEARCH
 const ROW_GATE = ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'];
 const ROW_RISK = ['MACRO', 'SENTIMENT', 'FLOW', 'CROWDING', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'TREND', 'LOW_VOL', 'LIQUIDITY'];
-const allowed = (layer, cls, use, scope, market = 'CN_A') => {
-  if (layer === 'SELECTION_CROSS_SECTION' && use === 'RANK') return ROW_RANK.includes(cls) && scope !== 'MARKET';
+const allowed = (layer, cls, use, scope, market = 'CN_A', status = 'RESEARCH') => {
+  if (layer === 'SELECTION_CROSS_SECTION' && use === 'RANK') return scope !== 'MARKET' && (ROW_RANK.includes(cls) || (ROW_RANK_CHANGE.includes(cls) && market === 'CN_A' && ['CANDIDATE', 'RESEARCH'].includes(status)));
   if (layer === 'SELECTION_CROSS_SECTION' && use === 'GATE_EXCLUDE_ONLY') return ROW_GATE.includes(cls) && market !== 'CRYPTO' && scope !== 'MARKET';
   if (layer === 'RISK_LAYER_STATE' && (use === 'K_SCALE' || use === 'CAP')) return ROW_RISK.includes(cls) && (scope === 'MARKET' || scope === 'INDUSTRY');
   return false;
@@ -68,26 +69,26 @@ function entry(patch = {}) {
 
 // ── FL-1：整个矩阵 ────────────────────────────────────────────────────────────
 
-test('FL-1: 整个矩阵 20 类 × 2 层 × 4 用途 × 3 范围 = 480 格：清单内接受，清单外拒绝（新条目）', () => {
+test('FL-1: 整个矩阵 21 类 × 2 层 × 4 用途 × 3 范围 = 504 格：清单内接受，清单外拒绝（新条目）', () => {
   let accepted = 0; let refused = 0;
   for (const layer of LAYERS) for (const cls of ALL_CLASSES) for (const use of USES) for (const scope of SCOPES) {
     const e = entry({ layer, class: cls, use, input_scope: scope });
     const cell = `${layer} × ${cls} × ${use} × ${scope}`;
     if (allowed(layer, cls, use, scope)) { accepts(withEntry(e), `应接受 ${cell}`); accepted += 1; } else { refuses(withEntry(e), /^FACTOR_LIBRARY_/, `应拒绝 ${cell}`); refused += 1; }
   }
-  assert.equal(accepted + refused, 480);
-  // 清单内的格数：选股排序 7 类 × 2 范围（SECURITY、INDUSTRY）+ 选股闸 4 × 2 + 风控 9 类 × 2 用途 × 2 范围
-  assert.equal(accepted, 7 * 2 + 4 * 2 + 9 * 2 * 2);
+  assert.equal(accepted + refused, 504);
+  // 清单内的格数：选股排序 7 类 × 2 范围（SECURITY、INDUSTRY）+ 修订 5 的 2 类 × 2 范围 + 选股闸 4 × 2 + 风控 9 类 × 2 用途 × 2 范围
+  assert.equal(accepted, 7 * 2 + 2 * 2 + 4 * 2 + 9 * 2 * 2);
 });
 
-test('FL-1: 校验器常量与签字文本一致（类别十二个新类、层、用途、范围、市场、来源、pit_status）', () => {
+test('FL-1: 校验器常量与签字文本一致（类别十三个新类、层、用途、范围、市场、来源、pit_status）', () => {
   assert.deepEqual([...lib.CLASSES].sort(), [...ALL_CLASSES].sort());
   assert.deepEqual([...lib.LAYERS].sort(), [...LAYERS].sort());
   assert.deepEqual([...lib.USES].sort(), [...USES].sort());
   assert.deepEqual([...lib.INPUT_SCOPES].sort(), [...SCOPES].sort());
   assert.ok(lib.MARKETS.includes('CRYPTO') && lib.ORIGINS.includes('LEGACY_DATA'));
   assert.deepEqual([...lib.PIT_STATUSES].sort(), ['FORWARD_ONLY', 'HISTORICAL', 'UNKNOWN']);
-  assert.equal(NEW_CLASSES.length, 12);
+  assert.equal(NEW_CLASSES.length, 13);
 });
 
 test('FL-1: GATE_EXCLUDE_ONLY 在 market = CRYPTO 时拒绝（加密没有初筛），同一格在 CN_A / US_EQUITY 接受', () => {
