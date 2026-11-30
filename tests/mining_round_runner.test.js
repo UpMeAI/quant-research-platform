@@ -542,11 +542,13 @@ test('留出段打分的口径（手算得出）：五分组、IC、只做多前
 });
 
 test('端到端（§4 第 9 条）：命令行在子进程里跑一轮 GP，从开轮到关轮；台账、留出段日志、G-MINE 记录前后一致；同种子再跑一次，尝试串逐字节相同', () => {
+  // qrp-956 red: open the round in 2026-12 (Beijing). The registry then gives R2 (end UNKNOWN), so score refuses with HOLDOUT_SEGMENT_END_UNKNOWN before the review check.
+  const OPENED_AT = '2026-12-01T02:00:00Z';
   const run = (seed) => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'qrp-runner-e2e-'));
     const env = { QRP_DATA_DIR: path.join(out, 'qrp-data'), QRP_PRODUCT_MILESTONE_AUTHORITY: AUTH };
     const g = cli(['generate', '--out', out, '--lane', fx.dirs.lane, '--tail', fx.dirs.tail, '--seed', String(seed), '--cap', '24', '--min-names-per-day', '5',
-      '--holdout-ref', 'synthetic:holdout', '--holdout-sha256', HOLDOUT_SUMS_SHA], env);
+      '--holdout-ref', 'synthetic:holdout', '--holdout-sha256', HOLDOUT_SUMS_SHA, '--opened-at', OPENED_AT], env);
     assert.equal(g.status, 0, g.stderr);
     return { out, env, g: JSON.parse(g.stdout) };
   };
