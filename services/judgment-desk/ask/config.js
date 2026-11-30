@@ -7,7 +7,7 @@ const { askPromptSha256 } = require('./prompt');
 
 const REPO = path.join(__dirname, '..', '..', '..');
 const DEFAULT_FILE = path.join(REPO, 'config', 'ask_agent.v1.json');
-const KEYS = ['_comment', 'schema', 'askEnabled', 'rateLimitPerHour', 'maxAgeDays', 'patternSessions', 'listMax', 'modelAttempts', 'sources', 'gateway'];
+const KEYS = ['_comment', 'schema', 'askEnabled', 'rateLimitPerHour', 'maxAgeDays', 'patternSessions', 'stateSessions', 'listMax', 'modelAttempts', 'sources', 'gateway'];
 const bad = (detail) => need(false, 'ASK_CONFIG_INVALID', detail);
 const relPath = (f) => isText(f) && !f.startsWith('/') && !f.split('/').includes('..');
 const posInt = (v) => Number.isInteger(v) && v > 0;
@@ -20,7 +20,7 @@ function validateAskConfig(cfg) {
   if (typeof cfg.askEnabled !== 'boolean') bad('askEnabled');
   if (!posInt(cfg.rateLimitPerHour)) bad('rateLimitPerHour');
   if (!isObj(cfg.maxAgeDays) || Object.keys(cfg.maxAgeDays).sort().join() !== 'B,T' || !Object.values(cfg.maxAgeDays).every((v) => Number.isInteger(v) && v >= 0)) bad('maxAgeDays');
-  if (!posInt(cfg.patternSessions) || !posInt(cfg.listMax)) bad('patternSessions / listMax');
+  if (!posInt(cfg.patternSessions) || !posInt(cfg.stateSessions) || !posInt(cfg.listMax)) bad('patternSessions / stateSessions / listMax');
   const ma = cfg.modelAttempts;
   if (!isObj(ma) || !posInt(ma.flash) || ![0, 1].includes(ma.pro)) bad('modelAttempts');
   const s = cfg.sources;

@@ -759,3 +759,42 @@ test('host evidence: the system-scope run never calls sudo; as a non-root user i
     assert.match(r.stderr, /must be run as root/);
   }
 });
+
+// ---- class B wired to the V6 MARKET_STATE_CN export (plan-coord ruling (a), 12-01; Ashare-V6 PR #179) ------------------------------
+const MS_FILE = 'ashare-v6/market_state_cn_v1.json';
+const msSession = (businessDate, over = {}) => ({ businessDate, regimeState: 'NEUTRAL', status: 'READY', timingTier: 'RANGE', v5State: 'BALANCED', riskScaleK: 0.3, generatedAt: `${businessDate}T10:00:00.000Z`, generatedOnSessionEvening: true, lateGenerated: false, sourceRecordId: `r-${businessDate}`, nullReasons: {}, ...over });
+function writeMs(d, sessions) {
+  return H.writeJson(d.exportDir, MS_FILE, { schema: 'JD_EXPORT_FACTS_V1', class: 'B', asOf: '2026-12-01T20:05:00+08:00', dataCutoff: '2026-12-01T20:00:00+08:00', facts: sessions.map((value) => ({ name: 'market_state_cn_session', value })) });
+}
+
+test('class B: the shipped ask config reads the V6 MARKET_STATE_CN export (the desk config keeps B empty, as its JD_SOURCES_E test pins it)', () => {
+  const ask = JSON.parse(fs.readFileSync(path.join(H.ROOT, 'config', 'ask_agent.v1.json'), 'utf8'));
+  assert.deepEqual(ask.sources.B, [MS_FILE]);
+  assert.equal(ask.askEnabled, false);
+});
+
+test('class B: only the latest stateSessions sessions enter the pack, oldest first', () => {
+  const d = H.makeDirs();
+  const days = []; for (let i = 1; i <= 30; i++) days.push(msSession(`2026-10-${String(i).padStart(2, '0')}`));
+  writeMs(d, days);
+  const cfg = H.askConfig({ sources: { ...H.askConfig().sources, B: [MS_FILE] } });
+  const p = buildAskPack({ askedAt: H.ASKED, question: '现在 A 股什么状态', needs: ['B'], entity: null, config: cfg, exportDir: d.exportDir }).pack;
+  const kept = p.facts.filter((f) => f.name === 'market_state_cn_session').map((f) => f.value.businessDate);
+  assert.equal(kept.length, cfg.stateSessions);
+  assert.equal(kept[0], `2026-10-${String(31 - cfg.stateSessions).padStart(2, '0')}`);
+  assert.equal(kept[kept.length - 1], '2026-10-30');
+});
+
+test('class B: a field the latest session lacks is shown as missing by the program, with its reason; never filled', async () => {
+  const d = H.makeDirs();
+  writeMs(d, [msSession('2026-11-13', { riskScaleK: 0.5 }), msSession('2026-11-14', { riskScaleK: null, nullReasons: { riskScaleK: 'K_NOT_RECORDED_BEFORE_11_17' } })]);
+  const t = (p) => `2026-11-14 的风险状态读数是 NEUTRAL，择时档位读数是 RANGE。[${H.fid(p, 'market_state_cn_session', (v) => v.businessDate === '2026-11-14')}]`;
+  const cfg = { sources: { ...H.askConfig().sources, B: [MS_FILE] } };
+  const r = await ask(mk(d, cfg, H.fakeModel([t])).agent, '现在 A 股什么状态');
+  assert.equal(r.status, 'ANSWERED');
+  assert.ok(r.text.includes('数据缺失：2026-11-14 的仓位系数 k（K_NOT_RECORDED_BEFORE_11_17）'), r.text);
+  // the model may not borrow the earlier day's k for the latest day
+  const borrow = (p) => `2026-11-14 的仓位系数 k 是 0.5。[${H.fid(p, 'market_state_cn_session', (v) => v.businessDate === '2026-11-14')}]`;
+  const r2 = await ask(mk(d, cfg, H.fakeModel([borrow, borrow, borrow])).agent, '现在 A 股什么状态', 's9');
+  assert.equal(r2.status, 'VALIDATION_FAILED');
+});

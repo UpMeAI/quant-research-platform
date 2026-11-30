@@ -93,7 +93,8 @@ function createAgent({ config, paths, model, env, desk = null, session = createS
       const parts = ml.replace(/^数据缺失：/, '');
       return finish({ status: 'MISSING_INPUTS', cls, entity, text: `${R.MISSING_PREFIX}：${parts}。现在不能回答这个问题。`, built });
     }
-    const withMissing = (t) => (ml ? `${t}\n${ml}` : t);
+    const sl = cls === 'MARKET_STATE' ? R.stateMissingLine(pack) : ''; // the latest session's null fields, with their reasons
+    const withMissing = (t) => [t, ml, sl].filter(Boolean).join('\n');
 
     // program-only answers (V5's "deterministic intent" idea): 0 model calls
     if (cls === 'DATA_INVENTORY') return finish({ status: 'PROGRAM_ANSWER', cls, entity, text: withMissing(R.renderInventory(pack)), built });

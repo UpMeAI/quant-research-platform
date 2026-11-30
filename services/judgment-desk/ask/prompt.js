@@ -22,7 +22,7 @@ const ASK_SYSTEM_PROMPT = [
 const askPromptSha256 = () => sha256(ASK_SYSTEM_PROMPT);
 
 const GUIDES = Object.freeze({
-  MARKET_STATE: '说出事实包里的市场状态、择时档位等读数和它们的截至日期。只用事实包里规则文本（若有）给出的说法解释含义；没有规则文本就不解释。',
+  MARKET_STATE: '说出事实包里最新一个交易日（businessDate 最大）的风险状态、择时档位、V5 市场状态和仓位系数 k，以及这一天。值为 null 的字段不要说，也不要用别的交易日的值代替，程序会单独列出缺项。只用事实包里规则文本（若有）给出的说法解释含义；没有规则文本就不解释。',
   STOCK_PATTERN: '列出这只股票已确认的 K 线形态：形态名（TA-Lib 名和中文名）与确认日期。事实包里没有的形态一律不提。',
   VERDICT_LOOKUP: '说明这项研究的封存结论（做 / 不做 / 暂停）、封存日期，以及研究总表同一行的状态和强度，逐字引用，不加推断。',
 });

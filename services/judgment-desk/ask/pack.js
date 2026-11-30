@@ -23,6 +23,7 @@ const T_KEYS = ['schema', 'asOf', 'dataCutoff', 'talibVersion', 'rows'];
 const T_OPTIONAL = ['_comment', 'contract', 'producerCommit', 'generatedAt'];
 const T_ROW = ['securityId', 'session', 'fn', 'nameZh', 'directionSign', 'confirmedAfterClose', 'talibVersion', 'inputBarSha'];
 const DATE = /^\d{4}-\d{2}-\d{2}/;
+const STATE_FACT = 'market_state_cn_session'; // the V6 MARKET_STATE_CN export (class B)
 
 class Invalid extends Error { constructor(code) { super(code); this.code = code; } }
 
@@ -116,7 +117,10 @@ function buildAskPack({ askedAt, question, needs, entity = null, researchIds = [
       const age = ageOf(r.doc, askedAt);
       if (c === 'B' && (age === null || age > config.maxAgeDays.B)) { files.push({ file: `export/${rel}`, sha256: r.sha, status: 'STALE', ageDays: age }); problems.push(`STALE_EXPORT:${rel}:${age}d`); stale++; continue; }
       files.push({ file: `export/${rel}`, sha256: r.sha, status: 'OK' });
-      r.doc.facts.forEach((f, i) => { const x = mkFact(c, f.name, f.value, rel, `/facts/${i}/value`, r.sha, r.doc); facts.push(x); if (x.status === 'MISSING') missing.push(`${c}:${f.name}`); else ok++; });
+      // MARKET_STATE_CN: one fact per business_date; only the latest config.stateSessions sessions enter a pack (oldest first, file order kept)
+      const sessionDates = r.doc.facts.filter((f) => f.name === STATE_FACT && isObj(f.value) && DATE.test(f.value.businessDate || '')).map((f) => f.value.businessDate);
+      const keepDates = new Set([...new Set(sessionDates)].sort().slice(-config.stateSessions));
+      r.doc.facts.forEach((f, i) => { if (f.name === STATE_FACT && !(isObj(f.value) && keepDates.has(f.value.businessDate))) return; const x = mkFact(c, f.name, f.value, rel, `/facts/${i}/value`, r.sha, r.doc); facts.push(x); if (x.status === 'MISSING') missing.push(`${c}:${f.name}`); else ok++; });
     }
     missing.push(...problems.map((p) => `${c}:${p}`));
     if (ok) classes[c] = { status: problems.length ? 'PARTIAL' : 'OK', reason: null, files };
@@ -184,4 +188,4 @@ function readNames(exportDir, rel) {
   return r.doc.names.filter((n) => isObj(n) && isText(n.tsCode) && isText(n.name)).map((n) => ({ tsCode: n.tsCode, name: n.name }));
 }
 
-module.exports = { buildAskPack, readNames, trialKeyword, NEEDS, QUESTION_MAX };
+module.exports = { buildAskPack, readNames, trialKeyword, NEEDS, QUESTION_MAX, STATE_FACT };

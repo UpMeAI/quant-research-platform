@@ -1,14 +1,15 @@
 {
-  "_comment": "M15 ask agent, minimal build (AGENT_SPEC FREEZE_1 body f6f50d00; V5_REUSE_MAP FREEZE_1 body f8108288). Default OFF (askEnabled false): while OFF nothing is read, called or written. Paths are relative to the read-only export dir (JD_EXPORT_DIR); no host path lives here. sources.B / sources.D: JD_EXPORT_FACTS_V1 files of the A-share market state and the rule texts, empty until ops names the V6 export (AGENT_SPEC section 5 row B), so those classes are MISSING with a named reason. sources.T: the M14 export (m14-ta-build); sources.N: the V6 security-names export; sources.RC: the research-capital export written by ask/export-research-capital.js. maxAgeDays: 4 calendar days from a file's dataCutoff for B and T, the same judgment as the class E rule of the existing desk config (a Friday file read on Monday is 3 days old); an older file is STALE and its facts are not loaded. RC has no age rule (sealed verdicts and ledgers do not go stale). rateLimitPerHour 60: AGENT_SPEC R8. modelAttempts: flash x2, then pro x1 (AGENT_SPEC section 7); pro is shipped 0 because the RQ_AGENT_PRO_FALLBACK purpose needs its own quality gate at the gateway (same reason as the existing desk config). gateway admission_sha256: null until ops admits the system prompt (ask/prompt.js askPromptSha256) at the research-queue gateway; ON requires flash admission == that sha.",
+  "_comment": "M15 ask agent, minimal build (AGENT_SPEC FREEZE_1 body f6f50d00; V5_REUSE_MAP FREEZE_1 body f8108288). Default OFF (askEnabled false): while OFF nothing is read, called or written. Paths are relative to the read-only export dir (JD_EXPORT_DIR); no host path lives here. sources.B: the V6 MARKET_STATE_CN export (Ashare-V6 src/market-state-export, plan-coord ruling (a) 12-01): one fact per business_date, the row that was live, null fields with a reason; only the latest stateSessions sessions enter a pack. sources.D: rule texts, empty until ops syncs them (class MISSING with a named reason). sources.T: the M14 export (m14-ta-build); sources.N: the V6 security-names export; sources.RC: the research-capital export written by ask/export-research-capital.js. maxAgeDays: 4 calendar days from a file's dataCutoff for B and T, the same judgment as the class E rule of the existing desk config (a Friday file read on Monday is 3 days old); an older file is STALE and its facts are not loaded. RC has no age rule (sealed verdicts and ledgers do not go stale). rateLimitPerHour 60: AGENT_SPEC R8. modelAttempts: flash x2, then pro x1 (AGENT_SPEC section 7); pro is shipped 0 because the RQ_AGENT_PRO_FALLBACK purpose needs its own quality gate at the gateway (same reason as the existing desk config). gateway admission_sha256: null until ops admits the system prompt (ask/prompt.js askPromptSha256) at the research-queue gateway; ON requires flash admission == that sha.",
   "schema": "ASK_AGENT_CONFIG_V1",
   "askEnabled": false,
   "rateLimitPerHour": 60,
   "maxAgeDays": { "B": 4, "T": 4 },
   "patternSessions": 20,
+  "stateSessions": 20,
   "listMax": 200,
   "modelAttempts": { "flash": 2, "pro": 0 },
   "sources": {
-    "B": [],
+    "B": ["ashare-v6/market_state_cn_v1.json"],
     "D": [],
     "T": "ashare-v6/ta_candle_facts_v1.json",
     "N": "ashare-v6/security_names_v1.json",

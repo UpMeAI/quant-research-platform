@@ -31,6 +31,15 @@ function missingLine(pack) {
   return `数据缺失：${[...new Set(parts)].join('；')}`;
 }
 
+const STATE_FIELD_LABEL = Object.freeze({ regimeState: '风险状态', timingTier: '择时档位', v5State: 'V5 市场状态', riskScaleK: '仓位系数 k' });
+/** MARKET_STATE_CN: the fields the LATEST session in the pack lacks, each with the export's reason code; '' when none. Never filled from another day. */
+function stateMissingLine(pack) {
+  const s = pack.facts.filter((f) => f.name === 'market_state_cn_session' && f.status === 'OK').sort((a, b) => (a.value.businessDate < b.value.businessDate ? -1 : 1)).pop();
+  if (!s || !s.value.nullReasons) return '';
+  const parts = Object.keys(STATE_FIELD_LABEL).filter((k) => s.value.nullReasons[k]).map((k) => `${s.value.businessDate} 的${STATE_FIELD_LABEL[k]}（${s.value.nullReasons[k]}）`);
+  return parts.length ? `数据缺失：${parts.join('；')}` : '';
+}
+
 const factLine = (f) => `- [${f.factId}] ${f.name}：${show(f.value)}（${f.source.file}，截至 ${f.asOf}）`;
 /** The program-rendered list of usable system facts (degraded paths). */
 function factList(pack) { return pack.facts.filter((f) => f.class !== 'OWNER' && f.status === 'OK').map(factLine).join('\n'); }
@@ -85,6 +94,6 @@ function renderInventory(pack) {
 
 module.exports = {
   R1_PREFIX, r1Text, R1_LOOKUP_POINTER, R1_NOTHING, R7_TEXT, GENERAL_TEXT, NEED_CODE_TEXT, MISSING_PREFIX, PATTERN_FOOTER, PATTERN_REASON, INVENTORY_HEADING,
-  DO_RUN_STATE_NOTE, VALIDATION_FAILED_TEXT, GATEWAY_FAILED_TEXT, PLAYBOOK_UNAVAILABLE_TEXT, rateLimitedText, LABEL, missingLine, factList, factTable,
+  DO_RUN_STATE_NOTE, VALIDATION_FAILED_TEXT, GATEWAY_FAILED_TEXT, PLAYBOOK_UNAVAILABLE_TEXT, rateLimitedText, LABEL, missingLine, stateMissingLine, factList, factTable,
   renderVerdicts, renderTrials, renderInventory,
 };
