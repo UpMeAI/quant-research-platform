@@ -5,7 +5,7 @@
  * 审计 L3 / L5 / L30，修复 F3）。
  *
  * 以前一个绿色「做」同时表示「在模拟盘运行」和「研究结论为做」。这里把两件事拆开：
- *   - runState：Desk 目录的运行事实（lifecycle.code）。OPEN / OBSERVING → 运行中；RUN_OFF → 收尾；CLOSED → 关闭；
+ *   - runState：Desk 目录的运行事实（lifecycle.code）。OPEN / OBSERVING → 运行中；RUN_OFF → 收尾（代码 WINDING_DOWN：与 RUNNING 同前缀的 RUN_OFF 在码点序与 locale 序下排序不同，desk 的哈希要求两者一致）；CLOSED → 关闭；
  *     NOT_YET_EFFECTIVE → 尚未生效；其他 → 状态不明（不折叠进三态）。
  *   - researchVerdict：封存的研究结论。A 股研究模块取登记里 CONCLUDED 的做 / 不做；其他策略取 Q0 基线锁的结论
  *     （SUPPORTED → 做，NOT_PASSED → 不做，INSUFFICIENT → 证据不足）。没有结论 → NONE：有研究记录或待研究题写
@@ -18,10 +18,10 @@ const crypto = require('crypto');
 
 const CONTRACT = 'STRATEGY_STATUS_PROJECTION_V1';
 const RUN_STATES = Object.freeze({
-  RUNNING: '运行中', RUN_OFF: '收尾', CLOSED: '关闭', NOT_STARTED: '尚未生效', UNKNOWN: '状态不明',
+  RUNNING: '运行中', WINDING_DOWN: '收尾', CLOSED: '关闭', NOT_STARTED: '尚未生效', UNKNOWN: '状态不明',
 });
 const RUN_STATE_OF_LIFECYCLE = Object.freeze({
-  OPEN: 'RUNNING', OBSERVING: 'RUNNING', RUN_OFF: 'RUN_OFF', CLOSED: 'CLOSED', NOT_YET_EFFECTIVE: 'NOT_STARTED',
+  OPEN: 'RUNNING', OBSERVING: 'RUNNING', RUN_OFF: 'WINDING_DOWN', CLOSED: 'CLOSED', NOT_YET_EFFECTIVE: 'NOT_STARTED',
 });
 const VERDICTS = Object.freeze({ DO: '做', DONT: '不做', INSUFFICIENT: '证据不足', NONE: '未研究' });
 const NONE_WITH_RECORD_ZH = '研究未结论';

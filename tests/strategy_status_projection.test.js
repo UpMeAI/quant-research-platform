@@ -28,7 +28,7 @@ const strategy = (ref, extra = {}) => ({
 test('runState：运行事实三态 + 尚未生效 / 状态不明分开，不折叠', () => {
   assert.deepEqual(status.runStateOf(lifecycle('OPEN')), { code: 'RUNNING', label_zh: '运行中' });
   assert.deepEqual(status.runStateOf(lifecycle('OBSERVING')), { code: 'RUNNING', label_zh: '运行中' });
-  assert.deepEqual(status.runStateOf(lifecycle('RUN_OFF', 'HISTORY')), { code: 'RUN_OFF', label_zh: '收尾' });
+  assert.deepEqual(status.runStateOf(lifecycle('RUN_OFF', 'HISTORY')), { code: 'WINDING_DOWN', label_zh: '收尾' });
   assert.deepEqual(status.runStateOf(lifecycle('CLOSED', 'HISTORY')), { code: 'CLOSED', label_zh: '关闭' });
   assert.deepEqual(status.runStateOf(lifecycle('NOT_YET_EFFECTIVE')), { code: 'NOT_STARTED', label_zh: '尚未生效' });
   assert.deepEqual(status.runStateOf(null), { code: 'UNKNOWN', label_zh: '状态不明' });
@@ -70,7 +70,7 @@ test('C17 验收：在模拟盘运行、Q0 锁证据不足 →「运行中 · �
   const projection = overview.status;
   assert.equal(projection.contract, 'STRATEGY_STATUS_PROJECTION_V1');
   assert.deepEqual(projection.counts.researchVerdict, { DO: 1, DONT: 1, INSUFFICIENT: 1, NONE: 1 });
-  assert.deepEqual(projection.counts.runState, { RUNNING: 3, RUN_OFF: 0, CLOSED: 1, NOT_STARTED: 0, UNKNOWN: 0 });
+  assert.deepEqual(projection.counts.runState, { RUNNING: 3, WINDING_DOWN: 0, CLOSED: 1, NOT_STARTED: 0, UNKNOWN: 0 });
   assert.match(overview.answer_zh, /做 1 项，不做 1 项，证据不足 1 项，研究未结论 1 项/);
   assert.match(overview.answer_zh, /运行中 3 项/);
   assert.doesNotMatch(JSON.stringify(overviewService.SECTIONS), /在模拟盘运行/);
