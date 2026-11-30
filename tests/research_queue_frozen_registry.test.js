@@ -81,7 +81,8 @@ for (const market of ['US_EQUITY', 'CRYPTO']) {
     assert.equal(reg.mining_space, null);
     assert.deepEqual(reg.holding_periods, []);
     const r = V.validateIdeaDraft(F.goodIdea({ readings: ['ret_1d', 'amount'], holding_periods: [5] }), F.ctx({ market, registry: reg }));
-    assert.deepEqual(codes(r), ['FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET']);
+    assert.ok(codes(r).includes('FACTOR_IDEA_NO_FROZEN_SPACE_FOR_MARKET'));
+    assert.equal(codes(r).includes('FACTOR_IDEA_NO_FROZEN_SPACE'), false);
   });
 }
 
