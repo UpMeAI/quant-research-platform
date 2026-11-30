@@ -1,0 +1,6 @@
+{
+  "_comment": "POSITION_MGMT_LAYER_V1 FREEZE_1 (5beff2f4) P3. Default OFF. The judgment desk reads the M2 roll and M3 T readings and the manual-record count as JD_EXPORT_FACTS_V1 class E facts (producers: V6 P1 for the readings, the smartflow E6 manual ledger for the count). It computes nothing and writes no ledger (JD-8). recheckThresholds: the 20 T and 10 roll records of ruling 2.",
+  "schema": "POSMGMT_DESK_CONFIG_V1",
+  "enabled": false,
+  "recheckThresholds": { "T": 20, "ROLL": 10 }
+}
