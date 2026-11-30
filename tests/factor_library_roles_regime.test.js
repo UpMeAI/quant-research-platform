@@ -37,8 +37,8 @@ const ROW_RANK = ['MAINLINE', 'MOMENTUM', 'TREND', 'REVERSAL', 'VOLUME_PRICE', '
 const ROW_GATE = ['VALUE', 'QUALITY', 'GROWTH', 'EARNINGS_REVISION'];
 const ROW_RISK = ['MACRO', 'SENTIMENT', 'FLOW', 'CROWDING', 'INDUSTRY_CYCLE', 'DERIVATIVES_STRUCTURE', 'TREND', 'LOW_VOL', 'LIQUIDITY'];
 const allowed = (layer, cls, use, scope, market = 'CN_A') => {
-  if (layer === 'SELECTION_CROSS_SECTION' && use === 'RANK') return ROW_RANK.includes(cls);
-  if (layer === 'SELECTION_CROSS_SECTION' && use === 'GATE_EXCLUDE_ONLY') return ROW_GATE.includes(cls) && market !== 'CRYPTO';
+  if (layer === 'SELECTION_CROSS_SECTION' && use === 'RANK') return ROW_RANK.includes(cls) && scope !== 'MARKET';
+  if (layer === 'SELECTION_CROSS_SECTION' && use === 'GATE_EXCLUDE_ONLY') return ROW_GATE.includes(cls) && market !== 'CRYPTO' && scope !== 'MARKET';
   if (layer === 'RISK_LAYER_STATE' && (use === 'K_SCALE' || use === 'CAP')) return ROW_RISK.includes(cls) && (scope === 'MARKET' || scope === 'INDUSTRY');
   return false;
 };
@@ -76,8 +76,8 @@ test('FL-1: 整个矩阵 20 类 × 2 层 × 4 用途 × 3 范围 = 480 格：清
     if (allowed(layer, cls, use, scope)) { accepts(withEntry(e), `应接受 ${cell}`); accepted += 1; } else { refuses(withEntry(e), /^FACTOR_LIBRARY_/, `应拒绝 ${cell}`); refused += 1; }
   }
   assert.equal(accepted + refused, 480);
-  // 清单内的格数：选股排序 7 类 × 3 范围 + 选股闸 4 × 3 + 风控 9 类 × 2 用途 × 2 范围
-  assert.equal(accepted, 7 * 3 + 4 * 3 + 9 * 2 * 2);
+  // 清单内的格数：选股排序 7 类 × 2 范围（SECURITY、INDUSTRY）+ 选股闸 4 × 2 + 风控 9 类 × 2 用途 × 2 范围
+  assert.equal(accepted, 7 * 2 + 4 * 2 + 9 * 2 * 2);
 });
 
 test('FL-1: 校验器常量与签字文本一致（类别十二个新类、层、用途、范围、市场、来源、pit_status）', () => {
@@ -242,9 +242,11 @@ test('FL-2: 挖掘沙箱拒绝 RISK_LAYER_STATE 条目作为输入；选股排�
 
 test('FL-3: market = CRYPTO 的条目不能出现在任何 MINING_SPACE 里（不论空间的 market 写什么）', () => {
   const library = libraryDoc();
-  for (const market of ['CN_A', 'US', 'CRYPTO']) {
+  for (const market of ['CN_A', 'US']) {
     assert.throws(() => space.parseSpace(spaceBytes([reading({ factor_id: CRYPTO_ID })], market), PROOF, { library }), codeOf(/MINE_SPACE_READING_CRYPTO_NOT_MINABLE/), market);
   }
+  // 市场写 CRYPTO 的空间本身就被拒（FIX 2），不必等到逐条检查
+  assert.throws(() => space.parseSpace(spaceBytes([reading({ factor_id: CRYPTO_ID })], 'CRYPTO'), PROOF, { library }), codeOf(/MINE_SPACE_MARKET_CRYPTO_NOT_OPEN/));
 });
 
 test('FL-2/FL-3: 引用不存在的因子库条目、或市场对不上的条目 → 拒绝', () => {
@@ -259,4 +261,27 @@ test('FL-2/FL-3: 因子库给挖掘用的判定函数 miningEligible：只有非
   assert.equal(lib.miningEligible(get(RISK_ID)), false);
   assert.equal(lib.miningEligible(get(CRYPTO_ID)), false);
   assert.equal(lib.miningEligible(get(SEL_ID)), true);
+});
+
+// ── FIX 1：选股层两行不收 MARKET 范围（三层合同 §1：不得用宏观 / 情绪 / 结构读数做选股依据；INDUSTRY 留给主线）──
+
+test('FIX 1: SELECTION × RANK × MARKET 拒绝；SELECTION × GATE_EXCLUDE_ONLY × MARKET 拒绝；SECURITY / INDUSTRY 照收', () => {
+  for (const cls of ROW_RANK) {
+    refuses(withEntry(entry({ class: cls, use: 'RANK', input_scope: 'MARKET' })), /FACTOR_LIBRARY_MATRIX/, `RANK ${cls} MARKET`);
+    for (const scope of ['SECURITY', 'INDUSTRY']) accepts(withEntry(entry({ class: cls, use: 'RANK', input_scope: scope })), `RANK ${cls} ${scope}`);
+  }
+  for (const cls of ROW_GATE) {
+    refuses(withEntry(entry({ class: cls, use: 'GATE_EXCLUDE_ONLY', input_scope: 'MARKET' })), /FACTOR_LIBRARY_MATRIX/, `GATE ${cls} MARKET`);
+    for (const scope of ['SECURITY', 'INDUSTRY']) accepts(withEntry(entry({ class: cls, use: 'GATE_EXCLUDE_ONLY', input_scope: scope })), `GATE ${cls} ${scope}`);
+  }
+  // 风控层的 MARKET 不受影响
+  accepts(withEntry(entry({ layer: 'RISK_LAYER_STATE', class: 'MACRO', use: 'K_SCALE', input_scope: 'MARKET' })));
+});
+
+// ── FIX 2：CRYPTO 挖掘空间（A3：挖掘沙箱不开加密）──
+
+test('FIX 2: parseSpace 拒绝 market = CRYPTO 的任何空间；CN_A、US 不受影响', () => {
+  assert.throws(() => space.parseSpace(spaceBytes([reading()], 'CRYPTO'), PROOF), codeOf(/MINE_SPACE_MARKET_CRYPTO_NOT_OPEN/));
+  assert.equal(space.parseSpace(spaceBytes([reading()], 'CN_A'), PROOF).market, 'CN_A');
+  assert.ok(!space.MARKETS.includes('CRYPTO'), 'MARKETS 不再含 CRYPTO');
 });
