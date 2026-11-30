@@ -1,6 +1,5 @@
 'use strict';
 /**
-/**
  * Host-side FACTOR_IDEA registry view with the frozen mining space (D1, DISCOVERY_CHAIN_FIX_OWNERS_20261130 acceptance).
  * The validator reads reg.holding_periods and reg.mining_space from the view and never reads files (factor-idea.js). Lives outside services/research-queue-agent so the AQ-34 static guard (fs only in cli.js and registries.js) stays unchanged. Before D1 the two call sites
  * built the view with no space, so holding_periods was always [] and every idea was refused. Here the host reads the repo copy of the frozen space and its
