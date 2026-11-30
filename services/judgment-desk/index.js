@@ -8,4 +8,5 @@ module.exports = {
   ...require('./guard'),
   ...require('./archive'),
   ...require('./input-source-check'),
+  ...require('./posmgmt-config'),
 };

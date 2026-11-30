@@ -16,6 +16,8 @@ const { validateModelOutput, validateResponse } = require('./validator');
 const { assembleResponse, VALIDATION_FAILED_TEXT } = require('./response');
 const { buildRequestRow, fileMechanismRequest } = require('./mechanism-request');
 const { writeArchive } = require('./archive');
+const { validatePosmgmtConfig } = require('./posmgmt-config');
+const { composePosmgmtAnswer, validatePosmgmtResponse, composeTriggers } = require('./posmgmt-answer');
 
 function loadRegister(file) {
   const reg = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -26,10 +28,11 @@ function loadRegister(file) {
  * @param {{config: object, paths: {exportDir, playbookStateDir, archiveDir}, gateway: {complete: Function}, env: object}} args
  *   env is checked for forbidden variables here too, so a desk cannot even be built in a process that carries a DB account or an exchange key.
  */
-function createDesk({ config, paths, gateway, env }) {
+function createDesk({ config, paths, gateway, env, posmgmt = null }) {
   need(env && typeof env === 'object', 'JD_ENV_REQUIRED');
   checkEnv(env);
   validateConfig(config);
+  if (posmgmt) validatePosmgmtConfig(posmgmt);
   const actionsCfg = loadActions(repoPath(config.actionsFile));
   const registerList = loadRegister(repoPath(config.registerFile));
   const registerIds = registerList.map((r) => r.id);
@@ -87,7 +90,42 @@ function createDesk({ config, paths, gateway, env }) {
     return finish('ANSWERED', { response });
   }
 
-  return { ask, config, actionsCfg };
+  /**
+   * M2 / M3 readings (POSITION_MGMT_LAYER_V1 FREEZE_1 P3). Program-composed from exported class E facts: no model, no computation, no write
+   * besides the same per-ask archive. Off unless BOTH the desk switch and the posmgmt switch are on.
+   */
+  const posmgmtOn = () => config.enabled && posmgmt && posmgmt.enabled;
+  async function askPosition({ kind, ref, market, askedAt }) {
+    if (!posmgmtOn()) return { status: 'OFF' };
+    need(['M2', 'M3'].includes(kind), 'JD_POSMGMT_KIND_INVALID', String(kind));
+    need(MARKETS.includes(market), 'JD_MARKET_INVALID', String(market));
+    need(typeof ref === 'string' && ref.trim() !== '' && ref.length <= 100, 'JD_POSMGMT_REF_INVALID');
+    const question = `POSMGMT_${kind} ${ref}`;
+    const { pack, packSha } = buildFactPack({ askedAt, question, config, paths });
+    const record = { askedAt, question, market, factPackSha: packSha, factPack: pack, level: { level: 'POSMGMT', kind }, attempts: [], finalStatus: null, finalResponse: null, mechanismRequest: null };
+    const finish = (status, extra) => { record.finalStatus = status; archive(record); return { status, ...extra }; };
+    const composed = composePosmgmtAnswer({ pack, packSha, kind, ref, market, askedAt });
+    if (!composed.ok) return finish('NO_READING', { response: null, reason: composed.reason, missing: pack.missing });
+    const v = validatePosmgmtResponse(composed.response, { pack });
+    if (!v.ok) { record.attempts.push({ tier: 'final', rawOutput: null, validation: { ok: false, codes: v.codes } }); return finish('VALIDATION_FAILED', { message: VALIDATION_FAILED_TEXT }); }
+    record.finalResponse = composed.response;
+    return finish('ANSWERED', { response: composed.response });
+  }
+
+  /** The re-check triggers of ruling 2: the exported manual-record count (a read-only fact from the smartflow E6 manual ledger) against 20 T / 10 roll. */
+  async function askRecheckTriggers({ market, askedAt }) {
+    if (!posmgmtOn()) return { status: 'OFF' };
+    need(MARKETS.includes(market), 'JD_MARKET_INVALID', String(market));
+    const question = 'POSMGMT_RECHECK_TRIGGERS';
+    const { pack, packSha } = buildFactPack({ askedAt, question, config, paths });
+    const record = { askedAt, question, market, factPackSha: packSha, factPack: pack, level: { level: 'POSMGMT', kind: 'RECHECK' }, attempts: [], finalStatus: null, finalResponse: null, mechanismRequest: null };
+    const t = composeTriggers({ pack, thresholds: posmgmt.recheckThresholds });
+    record.finalStatus = t ? 'ANSWERED' : 'NO_READING'; record.finalResponse = t;
+    archive(record);
+    return t ? { status: 'ANSWERED', factPackSha: packSha, factId: t.factId, triggers: t.triggers } : { status: 'NO_READING', factPackSha: packSha, missing: pack.missing };
+  }
+
+  return { ask, askPosition, askRecheckTriggers, config, actionsCfg };
 }
 
 module.exports = { createDesk };

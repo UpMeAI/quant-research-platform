@@ -1,0 +1,28 @@
+{
+  "_comment": "The contract V6 P1 (and the smartflow E6 count export) match. Facts of a JD_EXPORT_FACTS_V1 file of class E: {name, value}. Value keys are closed: an unknown key makes the whole export invalid (fail closed). A value that is unknown is null and its key is listed in `missing`; a key listed in `missing` must be null. No probability, target price, advice or direction field exists, and no field may be named direction. Values are exported in the producer's own units; the desk quotes them and never computes.",
+  "schema": "POSMGMT_FACT_SHAPES_V1",
+  "contract": "POSITION_MGMT_LAYER_V1_FREEZE_1 5beff2f4",
+  "class": "E",
+  "facts": {
+    "posmgmt_roll_reading": {
+      "meaning": "M2 roll calculator reading, one fact per position and add fraction",
+      "keys": ["positionId", "securityId", "addFraction", "weightedCost", "breakevenLine", "stopDistanceAtr", "stopTooClose", "worstCaseLoss", "initialRisk", "exceedsInitialRisk", "layer1Cap", "missing"],
+      "layer1CapKeys": ["regime", "capFraction", "withinCap", "exemption"],
+      "nullable": ["addFraction", "weightedCost", "breakevenLine", "stopDistanceAtr", "stopTooClose", "worstCaseLoss", "initialRisk", "exceedsInitialRisk", "layer1Cap"]
+    },
+    "posmgmt_t_reading": {
+      "meaning": "M3 T calculator reading, one fact per security and T type",
+      "keys": ["securityId", "tType", "quantityToT", "availableQty", "breakevenLine", "continuation", "missing"],
+      "tTypeValues": ["POSITIVE_T", "INVERSE_T"],
+      "continuationKeys": ["side", "thresholdPct", "windowDays", "touchDays", "aboveDays"],
+      "continuationSideValues": ["UP", "DOWN"],
+      "continuationMeaning": "historical frequency: of windowDays trading days, touchDays days first touched the threshold and aboveDays of them closed beyond that level (above for UP, below for DOWN). n = touchDays. Never a probability.",
+      "nullable": ["quantityToT", "availableQty", "breakevenLine", "continuation"]
+    },
+    "posmgmt_manual_record_count": {
+      "meaning": "count of the Owner's confirmed manual records in the smartflow E6 manual ledger (read-only export)",
+      "keys": ["tCount", "rollCount", "missing"],
+      "nullable": ["tCount", "rollCount"]
+    }
+  }
+}

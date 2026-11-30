@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { SCHEMAS, CLASSES, READING, ISO8, isObj, isText, need, canonicalJson, sha256 } = require('./common');
 const { latestState } = require('./playbook-state');
+const { isPosmgmtName, validateReading } = require('./posmgmt-readings');
 
 const EXPORT_KEYS = ['schema', 'class', 'asOf', 'dataCutoff', 'facts'];
 const QUESTION_MAX = 2000;
@@ -27,6 +28,11 @@ function readExport(file, cls) {
   if (!Array.isArray(doc.facts) || !doc.facts.length) throw new ExportInvalid('FACTS');
   for (const f of doc.facts) {
     if (!isObj(f) || Object.keys(f).sort().join() !== 'name,value' || !READING.test(f.name)) throw new ExportInvalid('FACT_SHAPE');
+    // posmgmt_* facts (POSITION_MGMT_LAYER_V1 P3) are class E only and must match their closed shape; otherwise the whole export is invalid (fail closed)
+    if (isPosmgmtName(f.name)) {
+      if (cls !== 'E') throw new ExportInvalid('POSMGMT_CLASS');
+      try { validateReading(f.name, f.value); } catch { throw new ExportInvalid('POSMGMT_SHAPE'); }
+    }
   }
   return { doc, sha: sha256(bytes) };
 }
