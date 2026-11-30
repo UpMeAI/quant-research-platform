@@ -1,0 +1,46 @@
+# M15 ask agent, minimal build (AGENT_SPEC FREEZE_1 f6f50d00, section 7). NOT INSTALLED by this PR: ops-coord installs it with install_qrp_ask.sh.
+# Linux research host, SYSTEM unit (/etc/systemd/system, installed with sudo by ops-coord) running as User=kayla: the gateway socket is
+# kayla's /run/user/1000/rq-gw.sock (mode 0600), and only the system manager applies the sandbox. Measured 12-01 on this host: a --user manager
+# silently skips ReadOnlyPaths / ProtectSystem (kernel.apparmor_restrict_unprivileged_userns=1, no user namespace) and does not enforce
+# IPAddressDeny (UDP to 192.0.2.1 was SENT), and it refuses CapabilityBoundingSet= (exit 218). Without the sandbox the guard refuses to start
+# (the export dir accepts a write), so a user-unit install fails closed.
+# Loopback HTTP entry (option (a)): POST http://127.0.0.1:18765/ask. Read-only exports, one writable dir (the ask archive), no env file,
+# no key: the gateway holds the model key. The shipped config is askEnabled=false: every ask answers {"status":"OFF"} and reads nothing.
+# Switch ON is a separate step (12-05, ops-coord, after V6's first Linux day passes and the gateway admits the ask prompt sha).
+[Unit]
+Description=QRP M15 ask agent (read-only; default OFF; loopback only)
+After=network.target
+
+[Service]
+Type=simple
+User=kayla
+Group=kayla
+Environment=JD_EXPORT_DIR=/srv/research-lane2/qrp-ask/export
+Environment=JD_PLAYBOOK_STATE_DIR=/srv/research-lane2/qrp-ask/playbooks
+Environment=JD_ARCHIVE_DIR=/srv/research-lane2/qrp-ask/archive
+Environment=JD_GATEWAY_SOCKET=/run/user/1000/rq-gw.sock
+Environment=ASK_PORT=18765
+Environment=TZ=Asia/Shanghai
+ExecStart=/srv/research-lane/tools/node-v23.11.0-linux-x64/bin/node /srv/research-lane2/qrp-ask/code/current/services/judgment-desk/ask/cli.js serve --port 18765 --config /srv/research-lane2/qrp-ask/config/ask_agent.v1.json
+Restart=on-failure
+RestartSec=10
+Nice=19
+CPUQuota=50%
+MemoryMax=512M
+ProtectSystem=strict
+ReadOnlyPaths=/srv/research-lane2/qrp-ask/export /srv/research-lane2/qrp-ask/playbooks
+ReadWritePaths=/srv/research-lane2/qrp-ask/archive
+ProtectHome=tmpfs
+BindPaths=/run/user/1000/rq-gw.sock
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+RestrictNamespaces=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
