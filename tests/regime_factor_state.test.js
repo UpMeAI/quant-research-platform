@@ -243,29 +243,63 @@ test('PIT, stage B: appending future sessions leaves the output for every earlie
   assert.equal(json(a.slice(0, 280)), json(b));
 });
 
-// ---- price-only control state ------------------------------------------------------------------------------------------
+// ---- price-only control state: CONTROL_STATE_V1_FREEZE_1 (5458206a) + NOTE_1 (000985.CSI) ----------------------------------
 function controlBars(dates, n, seed, path_ = (i) => 100 + i * 0.1) {
   const u = rng(seed);
-  return dates.slice(0, n).map((date, i) => ({ date, close: path_(i) + u(), amount: 1000 + u() * 10 }));
+  return dates.slice(0, n).map((date, i) => ({ date, close: path_(i) + u() }));
 }
-test('control state: price and turnover only, unknown stays unknown, states follow the frozen definition', () => {
-  const sessions = weekdays('2019-01-01', 400);
-  const up = S.controlStateSeries({ sessions, bars: controlBars(sessions, 400, 3) });
-  assert.ok(up.slice(0, 249).every((r) => r.state === null && r.reason === 'WINDOW_SESSIONS_INSUFFICIENT'));
-  assert.equal(up[300].state, 'RISK_ON');
-  const down = S.controlStateSeries({ sessions, bars: controlBars(sessions, 400, 3, (i) => 200 - i * 0.2) });
-  assert.equal(down[399].state, 'RISK_OFF');
-  const crash = sessions.map((date, i) => ({ date, close: i < 380 ? 100 : 100 * 0.6 ** ((i - 379) / 10), amount: i < 380 ? 1000 : 4000 }));
-  assert.equal(S.controlStateSeries({ sessions, bars: crash })[399].state, 'SYSTEMIC_STRESS');
-  const holed = controlBars(sessions, 400, 3).filter((b, i) => i !== 350);
-  const withHole = S.controlStateSeries({ sessions, bars: holed });
-  assert.equal(withHole[360].state, null);
-  assert.equal(withHole[360].reason, 'INDEX_BAR_MISSING_IN_WINDOW');
-  const zero = controlBars(sessions, 400, 3).map((b, i) => (i === 100 ? { ...b, amount: 0 } : b));
-  assert.equal(S.controlStateSeries({ sessions, bars: zero })[340].reason, 'INDEX_AMOUNT_UNUSABLE_IN_WINDOW');
-  assert.match(S.DEFINITION_SHA256, /^[0-9a-f]{64}$/);
-  assert.deepEqual(Object.keys(S.DEFINITION.stress), ['drawdownFromHigh250AtMost', 'turnoverRatio20Over250AtLeast']);
+const barsOf = (sessions, f) => sessions.map((date, i) => ({ date, close: f(i) }));
+const FREEZE_SHA = '5458206a2d2e52c8258854297518b31e28b39b0fe42bb0b74a80dda21e0e5bc0';
+const NOTE_SHA = 'bce1688c8fb6c3de8f3d9a788e85ede00ed7176bb5be22a07e4a537a14ed5386';
+test('control state UP: close above MA200 and MA50 above MA200', () => {
+  const sessions = weekdays('2019-01-01', 300);
+  const r = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => 100 + i * 0.5) });
+  assert.equal(r[299].state, 'UP');
+  assert.equal(r[199].state, 'UP');
 });
+test('control state DOWN: close below MA200 and MA50 below MA200', () => {
+  const sessions = weekdays('2019-01-01', 300);
+  const r = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => 300 - i * 0.5) });
+  assert.equal(r[299].state, 'DOWN');
+});
+test('control state MIXED: every other case (close below MA200 while MA50 is above it)', () => {
+  const sessions = weekdays('2019-01-01', 300);
+  const r = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => (i < 297 ? 100 + i : 50)) });
+  assert.equal(r[299].state, 'MIXED');
+  const flat = S.controlStateSeries({ sessions, bars: barsOf(sessions, () => 100) });
+  assert.equal(flat[299].state, 'MIXED'); // equality is neither UP nor DOWN
+});
+test('control state UNKNOWN: fewer than 200 sessions, or the close missing on D; nothing is filled', () => {
+  const sessions = weekdays('2019-01-01', 300);
+  const r = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => 100 + i * 0.5) });
+  assert.ok(r.slice(0, 199).every((x) => x.state === null && x.reason === 'SESSIONS_INSUFFICIENT'));
+  const holed = barsOf(sessions, (i) => 100 + i * 0.5).filter((b, i) => i !== 250);
+  const h = S.controlStateSeries({ sessions, bars: holed });
+  assert.equal(h[250].state, null);
+  assert.equal(h[250].reason, 'CLOSE_MISSING');
+  assert.equal(h[251].state, null); // the window holds a missing close: unknown, not filled
+  assert.equal(h[299].state, 'UP'); // the hole has left the 200-session window
+  const bad = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => (i === 299 ? NaN : 100 + i)) });
+  assert.equal(bad[299].reason, 'CLOSE_MISSING');
+});
+test('control state D applies from D+1; the state on D uses closes up to D only (PIT); definition cites the freeze', () => {
+  const sessions = weekdays('2019-01-01', 300);
+  const bars = barsOf(sessions, (i) => 100 + i * 0.5);
+  const r = S.controlStateSeries({ sessions, bars });
+  assert.equal(r[250].appliesFrom, sessions[251]);
+  assert.equal(r[299].appliesFrom, null);
+  const cut = S.controlStateSeries({ sessions: sessions.slice(0, 260), bars: bars.slice(0, 260) });
+  assert.equal(json(r.slice(0, 260)), json(cut));
+  const crash = bars.map((b, i) => (i > 270 ? { ...b, close: 1 } : b)); // a different future leaves the past alone
+  assert.equal(json(S.controlStateSeries({ sessions, bars: crash }).slice(0, 271)), json(r.slice(0, 271)));
+  assert.equal(S.DEFINITION.freezeSha256, FREEZE_SHA);
+  assert.equal(S.DEFINITION.note1Sha256, NOTE_SHA);
+  assert.equal(S.DEFINITION.storedIndexCode, '000985.CSI');
+  assert.equal(S.DEFINITION.freezeTextIndexCode, '000985.SH');
+  assert.equal(S.DEFINITION.usesTurnover, false);
+  assert.match(S.DEFINITION_SHA256, /^[0-9a-f]{64}$/);
+});
+
 
 // ---- Q0 identity over the overlap -------------------------------------------------------------------------------------
 test('Q0 comparison runs only where both series are READY and reports counts, not a verdict', () => {
@@ -307,6 +341,11 @@ test('runState writes both series and a manifest; a second run is a no-op; deriv
   assert.equal(require('node:crypto').createHash('sha256').update(text).digest('hex'), manifest.series['stress_floor.ndjson'].sha256);
   assert.equal(text.trim().split('\n').length, 60);
   assert.equal(manifest.q0Identity.state, 'NOT_RUN');
+  const ctl = manifest.series['control_price_only.ndjson'];
+  assert.equal(ctl.definition.freezeSha256, FREEZE_SHA);
+  assert.equal(ctl.definition.note1Sha256, NOTE_SHA);
+  assert.equal(ctl.definition.storedIndexCode, '000985.CSI');
+  assert.deepEqual(ctl.indexCodeMapping, { freezeText: '000985.SH', stored: '000985.CSI', basis: 'CONTROL_STATE_V1_FREEZE_1.NOTE_1' });
   const again = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR });
   assert.equal(again.status, 'ALREADY_COMPLETE');
 });
