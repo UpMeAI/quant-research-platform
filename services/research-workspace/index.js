@@ -274,7 +274,7 @@ function blockerList(primary, caseRec, profile = null) {
     next: '先由原数据生产者把数据质量收敛为 VALID。',
   });
   if (caseRec.status !== 'M1_READY' && blockers.length === 0) blockers.push({
-    key: 'canonical_readiness', label: '运行／研究 case 尚未宣告 M1 就绪',
+    key: 'canonical_readiness', label: '运行／研究 case 尚未宣告原版诊断就绪',
     impact: '展示层不能根据局部字段替代 canonical case 的就绪判断。',
     next: '由运行／研究协调层在完整证据齐备后将 case 明确更新为 M1_READY。',
   });
@@ -494,7 +494,7 @@ async function readModel({
     && candidateDiagnostic.strategy_ref === selectedCurrentCase.strategy_ref ? candidateDiagnostic : null;
   const blockers = diagnostic?.state === 'VERIFIED' ? [] : blockerList(primary, selectedCurrentCase, profile);
   if (diagnostic && diagnostic.state !== 'VERIFIED') blockers.unshift({
-    key: 'm1_diagnostic_package', label: 'M1 原版诊断输入不可用',
+    key: 'm1_diagnostic_package', label: '原版诊断输入不可用',
     impact: `canonical 诊断返回 ${diagnostic.state}：${diagnostic.reason_code || '原因未提供'}。`,
     next: diagnostic.missing_artifact
       ? `由 ${diagnostic.responsible_party || '原生产者'} 补齐 ${diagnostic.missing_artifact}，然后重新校验内容封印。`
@@ -876,13 +876,13 @@ async function readModel({
         answer: primary
           ? diagnostic?.state === 'VERIFIED'
             ? (diagnostic.source_status
-              ? `M1 诊断输入已完成内容校验：${diagnostic.source_status.package.files} 个文件、${diagnostic.source_status.scans.records} 条原生扫描记录，当前没有诊断输入缺口。`
-              : `M1 诊断输入已完成内容校验：${packageFiles(diagnostic)} 个文件，当前没有诊断输入缺口。`)
+              ? `原版诊断输入已完成内容校验：${diagnostic.source_status.package.files} 个文件、${diagnostic.source_status.scans.records} 条原生扫描记录，当前没有诊断输入缺口。`
+              : `原版诊断输入已完成内容校验：${packageFiles(diagnostic)} 个文件，当前没有诊断输入缺口。`)
             : `${primary.data_quality.label}：已登记 ${primary.source_files.length} 类实际输入，仍有 ${blockers.length} 项缺口。`
           : '请选择已接入 Research 的策略查看实际输入；Desk 策略目录本身不等于 QRP 运行输入。',
         // 只有 US_V5 型诊断（带 source_status、native_replay）分三类列来源；其他档案的诊断（QS、US_CORE 生产者）只有输入包一项
         sources: diagnostic?.state === 'VERIFIED' && !diagnostic.source_status ? [{
-          label: `${profile.display_name} M1 输入包`, file_name: `${packageFiles(diagnostic)} 个文件`,
+          label: `${profile.display_name} 原版诊断输入包`, file_name: `${packageFiles(diagnostic)} 个文件`,
           state_label: '内容校验通过', technical: technicalRef(diagnostic.package && diagnostic.package.sha256, '完整输入包 SHA-256'),
         }] : diagnostic?.state === 'VERIFIED' ? [
           {

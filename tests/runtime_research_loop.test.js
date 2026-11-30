@@ -374,11 +374,12 @@ test('V8.1 产品里程碑不由工程状态推断，并按 M0→M3、交付环�
     ['CONTROLLED_VERIFIED', 'CONTROLLED_VERIFIED', 'INVALIDATED_BY_UPSTREAM', 'INVALIDATED_BY_UPSTREAM']);
 });
 
-test('Research 页面明确展示 V8.1 阶段真相且不提供普通写入口', () => {
+test('Research 页面不再展示 V8.1 阶段（审计 20261130 F7），改为链接计划看板 M1–M13，且不提供普通写入口', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'apps', 'research-web', 'index.html'), 'utf8');
-  for (const text of ['V8.1 产品里程碑真相', '冻结验收', '版本化修订', '实际证据门禁', '完成权威',
-    'NOT_VERIFIED', '实际入口', '交付环境', '用户结果', '限制/异常']) {
-    assert.match(html, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  // V8.1 阶段真相仍在生产者（product_delivery）里，由上面的测试覆盖；页面不再有 V8.1 里程碑区块
+  for (const text of ['V8.1 产品里程碑真相', 'V8.1 产品阶段证据', '平台级 M4']) {
+    assert.doesNotMatch(html, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
+  assert.match(html, /https:\/\/claude\.ai\/artifact\/FRVxVeJhb9f1aVgPAcCePB/);
   assert.doesNotMatch(html, /recordProductMilestone|\/api\/product-milestone/);
 });
