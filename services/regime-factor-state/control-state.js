@@ -2,7 +2,8 @@
 
 /**
  * The price-only control state: CONTROL_STATE_CN_A_V1 FREEZE_1 (plan-coord, sha256 5458206a2d2e52c8...; replaces the agent
- * draft of #219) with its erratum NOTE_1 (sha256 bce1688c8fb6c3de...). Input: the CSI All Share daily close only.
+ * draft of #219) with its erratum NOTE_1 (sha256 bce1688c8fb6c3de...) and clarification NOTE_2 (sha256 9e0667cd435fa719...: a gap
+ * anywhere in the 200-session window is UNKNOWN, never interpolated). Input: the CSI All Share daily close only.
  *
  *   UP       close_D > MA200_D and MA50_D > MA200_D
  *   DOWN     close_D < MA200_D and MA50_D < MA200_D
@@ -24,6 +25,8 @@ const DEFINITION = Object.freeze({
   freezeSha256: '5458206a2d2e52c8258854297518b31e28b39b0fe42bb0b74a80dda21e0e5bc0',
   note1: 'CONTROL_STATE_V1_FREEZE_1.NOTE_1.md',
   note1Sha256: 'bce1688c8fb6c3de8f3d9a788e85ede00ed7176bb5be22a07e4a537a14ed5386',
+  note2: 'CONTROL_STATE_V1_FREEZE_1.NOTE_2.md',
+  note2Sha256: '9e0667cd435fa71954b95e2d49521b76983af0aacf9a40372e7424ae39d35d42',
   storedIndexCode: '000985.CSI',
   freezeTextIndexCode: '000985.SH',
   input: 'daily close only',

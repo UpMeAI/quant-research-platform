@@ -251,7 +251,7 @@ function controlBars(dates, n, seed, path_ = (i) => 100 + i * 0.1) {
 const barsOf = (sessions, f) => sessions.map((date, i) => ({ date, close: f(i) }));
 const FREEZE_SHA = '5458206a2d2e52c8258854297518b31e28b39b0fe42bb0b74a80dda21e0e5bc0';
 const NOTE_SHA = 'bce1688c8fb6c3de8f3d9a788e85ede00ed7176bb5be22a07e4a537a14ed5386';
-test('control state UP: close above MA200 and MA50 above MA200', () => {
+const NOTE2_SHA = '9e0667cd435fa71954b95e2d49521b76983af0aacf9a40372e7424ae39d35d42';test('control state UP: close above MA200 and MA50 above MA200', () => {
   const sessions = weekdays('2019-01-01', 300);
   const r = S.controlStateSeries({ sessions, bars: barsOf(sessions, (i) => 100 + i * 0.5) });
   assert.equal(r[299].state, 'UP');
@@ -294,6 +294,7 @@ test('control state D applies from D+1; the state on D uses closes up to D only 
   assert.equal(json(S.controlStateSeries({ sessions, bars: crash }).slice(0, 271)), json(r.slice(0, 271)));
   assert.equal(S.DEFINITION.freezeSha256, FREEZE_SHA);
   assert.equal(S.DEFINITION.note1Sha256, NOTE_SHA);
+  assert.equal(S.DEFINITION.note2Sha256, NOTE2_SHA);
   assert.equal(S.DEFINITION.storedIndexCode, '000985.CSI');
   assert.equal(S.DEFINITION.freezeTextIndexCode, '000985.SH');
   assert.equal(S.DEFINITION.usesTurnover, false);
@@ -344,7 +345,10 @@ test('runState writes both series and a manifest; a second run is a no-op; deriv
   const ctl = manifest.series['control_price_only.ndjson'];
   assert.equal(ctl.definition.freezeSha256, FREEZE_SHA);
   assert.equal(ctl.definition.note1Sha256, NOTE_SHA);
-  assert.equal(ctl.definition.storedIndexCode, '000985.CSI');
+  assert.equal(ctl.definition.note2, 'CONTROL_STATE_V1_FREEZE_1.NOTE_2.md');
+  assert.equal(ctl.definition.note2Sha256, NOTE2_SHA);
+  assert.equal(ctl.definition.freezeSha256, FREEZE_SHA); // the manifest carries all three citations: freeze, NOTE_1, NOTE_2
+  assert.equal(ctl.definition.note1Sha256, NOTE_SHA);  assert.equal(ctl.definition.storedIndexCode, '000985.CSI');
   assert.deepEqual(ctl.indexCodeMapping, { freezeText: '000985.SH', stored: '000985.CSI', basis: 'CONTROL_STATE_V1_FREEZE_1.NOTE_1' });
   const again = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR });
   assert.equal(again.status, 'ALREADY_COMPLETE');
