@@ -1,0 +1,31 @@
+# Judgment desk (JUDGMENT_DESK_PLAYBOOK_RESPONSE_V1 FREEZE_1 0fbcbc0f, spec section 7 layers 2 and 3). NOT INSTALLED: nothing is deployed from this repo state.
+# One question in, one answer out, read-only. The export dirs are mounted read-only, the only writable dir is the desk's own archive,
+# and the only way out is a local unix socket (the research-queue gateway, which holds the model key). No env file: the desk gets four paths and nothing else.
+# Paths below are placeholders; ops sets them at install (INSTALL.md) and the test tests/judgment_desk_no_write_path.test.js keeps their relations.
+[Unit]
+Description=QRP judgment desk (read-only; default OFF)
+
+[Service]
+Type=oneshot
+User=qrp-judgment-desk
+Environment=JD_EXPORT_DIR=/srv/qrp-var/judgment-desk/export
+Environment=JD_PLAYBOOK_STATE_DIR=/srv/qrp-var/judgment-desk/playbooks
+Environment=JD_ARCHIVE_DIR=/srv/qrp-var/judgment-desk/archive
+Environment=JD_GATEWAY_SOCKET=/run/rq-gateway/gateway.sock
+ExecStart=/usr/bin/node /opt/qrp/services/judgment-desk/cli.js ask --market ${JD_MARKET} --question ${JD_QUESTION}
+ProtectSystem=strict
+ReadOnlyPaths=/srv/qrp-var/judgment-desk/export /srv/qrp-var/judgment-desk/playbooks
+ReadWritePaths=/srv/qrp-var/judgment-desk/archive
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+UMask=0077
