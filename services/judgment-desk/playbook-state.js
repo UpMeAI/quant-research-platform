@@ -105,4 +105,4 @@ function latestState({ playbookStateDir, playbookId, askedAt, maxAgeDays, contra
   return out('OK', null, base);
 }
 
-module.exports = { PLAYBOOK_IDS, STATES, INDEX_FILE, validatePlaybookState, latestState };
+module.exports = { PLAYBOOK_IDS, STATES, INDEX_FILE, validatePlaybookState, latestState, calendarDaysBetween };

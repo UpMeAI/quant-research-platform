@@ -95,7 +95,7 @@ test('an allowed path with facts [] is EMPTY (factCount 0, the file\'s own asOf 
   assert.equal(entry.asOf, AT);
   assert.equal(entry.dataCutoff, CUT);
   assert.match(entry.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(p.classes.E.status, 'OK');
+  assert.equal(p.classes.E.status, 'PARTIAL'); // three OK files and one EMPTY
   assert.ok(!p.missing.some((m) => m.includes(T)), 'an empty file is not listed as missing or invalid');
   assert.equal(p.facts.filter((f) => f.class === 'E').length, 3); // no sentinel fact for the empty file
   assert.ok(!p.facts.some((f) => f.name === 'posmgmt_t_reading'));
