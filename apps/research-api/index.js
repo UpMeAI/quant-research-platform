@@ -61,7 +61,7 @@ const views = {
   /** §17 Experiments:冻结的 Champion/Challenger、样本、成本、changed/fixed components。 */
   experiments: async () => ({
     hypotheses: experiments.listHypotheses(),
-    experiments: experiments.listExperiments().map((e) => ({
+    experiments: observability.labelEngineeringSamples(experiments.listExperiments()).map((e) => ({
       ...e,
       backtest: experiments.artifactFor(e.experiment_id)
         ? { result_hash: experiments.artifactFor(e.experiment_id).result_hash, oos: experiments.artifactFor(e.experiment_id).summary?.oos, precision_oos: experiments.artifactFor(e.experiment_id).precision_oos }
@@ -88,7 +88,7 @@ const views = {
 
   /** §17 Shadow:disagreement、virtual PnL、sample coverage、operational health。 */
   shadow: async () => ({
-    runs: await Promise.all(shadow.listShadowRuns().map(async (s) => ({
+    runs: await Promise.all(observability.labelEngineeringSamples(shadow.listShadowRuns()).map(async (s) => ({
       ...s,
       sufficiency: await shadow.sufficiency(s.shadow_id),
       forward_metrics: shadow.forwardMetrics(s.shadow_id),
@@ -98,9 +98,9 @@ const views = {
 
   /** §17 Promotion:compatibility、risk impact、unresolved gaps、Founder Review。 */
   promotion: () => ({
-    candidates: controlPlane.listCandidates(),
-    releases: controlPlane.listReleases(),
-    activations: controlPlane.listActivations().filter((a) => a.schema === 'ACTIVATION_RECORD_V1'),
+    candidates: observability.labelEngineeringSamples(controlPlane.listCandidates()),
+    releases: observability.labelEngineeringSamples(controlPlane.listReleases()),
+    activations: observability.labelEngineeringSamples(controlPlane.listActivations().filter((a) => a.schema === 'ACTIVATION_RECORD_V1')),
     rollbacks: controlPlane.listActivations().filter((a) => a.schema !== 'ACTIVATION_RECORD_V1'),
     migration: migration.listMigrationRecords(),
   }),
