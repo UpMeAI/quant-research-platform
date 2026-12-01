@@ -283,7 +283,7 @@ test('AL5 python reader: every fixture case gives the same view and consumer ids
     '    out[c["name"]] = {"view": v, "consumer": al.consumer_view(v)}',
     'print(json.dumps(out))',
   ].join('\n');
-  const r = spawnSync('python3', ['-I', '-c', script, PY_LIB_DIR, FIX], { encoding: 'utf8' });
+  const r = spawnSync('python3', ['-I', '-B', '-c', script, PY_LIB_DIR, FIX], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   for (const c of FIXTURE.cases) {
@@ -306,7 +306,7 @@ test('AL1/AL5: the python writer and the node writer produce ledgers each reader
     'al.stamp(d, producer="q137", at="2026-12-02T01:20:00.000Z")',
     'print(al.alert_id(base["check"], base["subject"]))',
   ].join('\n');
-  const r = spawnSync('python3', ['-I', '-c', script, PY_LIB_DIR, pyDir, JSON.stringify(BASE)], { encoding: 'utf8' });
+  const r = spawnSync('python3', ['-I', '-B', '-c', script, PY_LIB_DIR, pyDir, JSON.stringify(BASE)], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), al.alertId(BASE.check, BASE.subject));
 
