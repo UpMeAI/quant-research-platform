@@ -14,6 +14,7 @@
  *   0 COMPLETE; 75 WINDOW_YIELD:PAUSE | QUOTA:<llm_state> | TRL_RECEIPT; 64 bad env/config or refused container spec (holdout path);
  *   65 pin mismatch or a chain refusal (reason = LAB_*), RUN_DIR_EXISTS when a result is already there; 66 any other legal chain wait (LAB_WAITING:<code>);
  *   1 an unexpected failure. 3/4 (disk) are not produced: this driver does not size disk, the supervisor's floor guard does.
+ *   65 also for a services-module refusal (g7-a): an Error whose code matches /^LAB_SERVICES_/ from create() or from a provider -> reason = that code.
  * No queue DB, no daemon, no deletes. Container name is rf1116-generate-w24-<sha8> (the §2.4 W24 exception), so the rf1116 window pause applies.
  */
 const fs = require('fs');
@@ -130,6 +131,7 @@ function main(argv, env = process.env, deps = {}) {
     return writeResult(attemptDir, 1, done, job, 'LAB_RESULT_INVALID');
   } catch (e) {
     if (e instanceof DriverStop) return writeResult(attemptDir, e.exit, e.done, job, e.reason);
+    if (e && /^LAB_SERVICES_/.test(e.code || '')) return writeResult(attemptDir, 65, 0, job, e.code); // g7-a: services module refusal (create or a provider)
     process.stderr.write(`${(e && e.stack) || e}\n`);
     return writeResult(attemptDir, 1, 0, job, `FAILED:${(e && e.code) || 'ERROR'}`);
   }
