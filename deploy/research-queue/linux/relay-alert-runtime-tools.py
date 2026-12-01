@@ -302,7 +302,8 @@ def _bounded_regular_tree(root):
                 raise ValueError("LIVE_STATE_OVERSIZE")
 
 
-def final_reconcile(source, dest):
+def _load_final_snapshot(source):
+    """Read and shape-check a Q137_FINAL_STATE_SNAPSHOT_V1 wrapper (no age check)."""
     parent, name = _parent_fd(source)
     try:
         wrapper = json.loads(_read(parent, name))
@@ -317,6 +318,16 @@ def final_reconcile(source, dest):
                 any(ch not in "0123456789abcdef" for ch in wrapper[key])
                 for key in ("macBootoutReadbackSha256", "transportReceiptSha256"))):
         raise ValueError("FINAL_SNAPSHOT_INVALID")
+    return wrapper
+
+
+def _reconciled_state_bytes(wrapper):
+    """Exact agent-state.json bytes final-reconcile publishes from a snapshot."""
+    return (json.dumps(wrapper["agentState"], sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def final_reconcile(source, dest):
+    wrapper = _load_final_snapshot(source)
     try:
         captured = datetime.fromisoformat(wrapper["capturedAt"].replace("Z", "+00:00"))
     except (AttributeError, ValueError):
@@ -327,7 +338,7 @@ def final_reconcile(source, dest):
     if captured.astimezone(timezone.utc) < now - MAX_FINAL_SNAPSHOT_AGE:
         raise ValueError("FINAL_SNAPSHOT_STALE")
     _validate_agent_state(wrapper["agentState"])
-    raw = (json.dumps(wrapper["agentState"], sort_keys=True, separators=(",", ":")) + "\n").encode()
+    raw = _reconciled_state_bytes(wrapper)
     # DEST is the complete state directory used by both successor agents.  A
     # sibling is populated and fsynced first, then published with Linux
     # RENAME_NOREPLACE so the agent can observe either no directory or the
@@ -660,7 +671,36 @@ def _authority_document(mode, final_state, readback):
             "senderReadbackSha256": sha256_file(readback)}
 
 
-def authority_promote(path, final_state, readback, release_marker, live_config, suffix):
+def _handoff_lineage_ok(final_state, handoff_snapshot, handoff_sha):
+    """The live agent rewrites agent-state.json every cycle (runs, lastRunAt, ...), so a
+    whole-file sha taken at handoff cannot match at promotion time.  Instead prove that
+    the live state still descends from the handoff: the handoff snapshot reproduces the
+    recorded sha byte for byte, the state directory still carries the create-only
+    final-reconcile marker of that same snapshot (not wiped, not re-reconciled), and
+    the current file is still a valid agent state."""
+    wrapper = _load_final_snapshot(handoff_snapshot)
+    _validate_agent_state(wrapper["agentState"])
+    if hashlib.sha256(_reconciled_state_bytes(wrapper)).hexdigest() != handoff_sha:
+        return False
+    parent, name = _parent_fd(final_state)
+    try:
+        marker = _read(parent, ".q137-final-reconcile", maximum=4096)
+        current = json.loads(_read(parent, name, require_0600=False))
+    except (OSError, ValueError):
+        return False
+    finally:
+        os.close(parent)
+    if marker != (wrapper["transportReceiptSha256"] + "\n").encode():
+        return False
+    try:
+        _validate_agent_state(current)
+    except ValueError:
+        return False
+    return True
+
+
+def authority_promote(path, final_state, readback, release_marker, live_config, suffix,
+                      handoff_snapshot=None):
     old = _load_json(path)
     if old.get("schema") != "Q137_SENDER_AUTHORITY_V1" or old.get("mode") != "NO_EGRESS":
         raise ValueError("NO_EGRESS_AUTHORITY_REQUIRED")
@@ -670,7 +710,11 @@ def authority_promote(path, final_state, readback, release_marker, live_config, 
         raise ValueError("LIVE_CONFIG_NOT_MANIFEST_BOUND")
     new = _authority_document("LIVE", final_state, readback)
     if new["finalStateSha256"] != old.get("finalStateSha256"):
-        raise ValueError("FINAL_STATE_CHANGED")
+        if handoff_snapshot is None or not _handoff_lineage_ok(
+                final_state, handoff_snapshot, old.get("finalStateSha256")):
+            raise ValueError("FINAL_STATE_CHANGED")
+        # The LIVE authority keeps the handoff identity, not a per-cycle file hash.
+        new["finalStateSha256"] = old["finalStateSha256"]
     if not suffix or any(ch not in "0123456789abcdef" for ch in suffix):
         raise ValueError("PROMOTION_SUFFIX_INVALID")
     parent, name = _parent_fd(path)
@@ -783,6 +827,7 @@ def main(argv=None):
     promote.add_argument("path"); promote.add_argument("final_state"); promote.add_argument("readback")
     promote.add_argument("release_marker"); promote.add_argument("live_config")
     promote.add_argument("--suffix", required=True)
+    promote.add_argument("--handoff-snapshot")
     rollback = sub.add_parser("sender-authority-rollback")
     rollback.add_argument("path"); rollback.add_argument("--suffix", required=True)
     pointers = sub.add_parser("pointer-state-create")
@@ -822,7 +867,8 @@ def main(argv=None):
             result = sender_readback_create(args.path, args.mac_observation, args.agent_timer)
         elif args.command == "sender-authority-promote":
             result = authority_promote(args.path, args.final_state, args.readback,
-                                       args.release_marker, args.live_config, args.suffix)
+                                       args.release_marker, args.live_config, args.suffix,
+                                       args.handoff_snapshot)
         elif args.command == "sender-authority-rollback":
             if not args.suffix or any(ch not in "0123456789abcdef" for ch in args.suffix):
                 raise ValueError("ROLLBACK_SUFFIX_INVALID")

@@ -307,6 +307,13 @@ intermediate step fails.
 The block first requires the first natural delivery readback to be OK
 (fail closed, before any quiesce or authority change).
 
+The live agent rewrites `agent-state.json` every cycle, so the handoff
+authority's whole-file `finalStateSha256` no longer matches at promotion
+time. Promotion therefore also takes the handoff `FINAL_STATE_SNAPSHOT` (keep
+the file from the handoff): it must reproduce the recorded sha byte for byte,
+and the state directory must still carry that snapshot's create-only
+`.q137-final-reconcile` marker; otherwise `FINAL_STATE_CHANGED`.
+
 ```sh
 SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
 { test -f "$SWITCH_MARKER" && test -f "$AUTH"; } || { echo Q137_SWITCH_AT_STALE >&2; exit 1; }
@@ -317,6 +324,7 @@ if ! python3 -I "$RELEASE/tools/q137_runtime_tools.py" delivery-readback "$FINAL
 fi
 LIVE_READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK_LIVE.json
 test -n "$LIVE_MAC_SENDER_OBSERVATION"; test -f "$LIVE_MAC_SENDER_OBSERVATION"
+test -n "$FINAL_STATE_SNAPSHOT"; test -f "$FINAL_STATE_SNAPSHOT"
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
   "$LIVE_READBACK" "$LIVE_MAC_SENDER_OBSERVATION" --agent-timer kayla-alert-agent.timer
 PROMOTION_SUFFIX=$(printf '%x' "$(date -u +%s)")
@@ -336,7 +344,8 @@ test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactiv
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-promote \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$LIVE_READBACK" "$Q137_READY" \
-  "$CONFIG_LIVE/rules.json" --suffix "$PROMOTION_SUFFIX"
+  "$CONFIG_LIVE/rules.json" --suffix "$PROMOTION_SUFFIX" \
+  --handoff-snapshot "$FINAL_STATE_SNAPSHOT"
 sudo ln -s "$CONFIG_LIVE" /opt/kayla-ops/config/.q137-live-new
 sudo mv -Tf /opt/kayla-ops/config/.q137-live-new /opt/kayla-ops/config/current
 set -a; . "$ENV"; set +a
@@ -354,6 +363,130 @@ trap - EXIT HUP INT TERM
 ```
 
 Observe first natural cycles only; do not synthesize production alerts.
+
+## Sender authority enforcement (12-08 release block)
+
+The canonical `kayla-alert-agent.service` of the base release has no q137
+guard: MODE `live` sends whatever `config/current` holds. From the 12-08 Linux
+release the successor ships `tools/q137_sender_gate.py` and the drop-in
+`systemd/kayla-alert-agent.service.d/q137-authority.conf`, which replaces the
+unit's `ExecStart` with the gate. The gate runs the canonical agent unchanged
+only while `q137_guard.validated_context()` passes (valid authority AND
+`config/current` is the config of its mode, see `relay-README.ERRATUM_1.md`);
+otherwise it sends exactly one fixed P1 `Q137_AUTHORITY_MISMATCH` notice per
+episode and exits 78 (unit failed, never a silent stop).
+
+Installing the drop-in earlier would bind the NO_EGRESS sender to the
+NO_EGRESS dry-config identity only; this block therefore installs it in the
+same Owner block as the release flip and the LIVE promotion, in this order:
+precondition, quiesce, release flip + re-pin, promote, drop-in, start. It
+replaces "Deterministic LIVE promotion" for the 12-08 release (same steps plus
+the release flip and the drop-in). Bindings: `RELEASE` is the new successor
+release (staged as in "Bound inputs and staging" with its own `RELEASE_ID` and
+`MANIFEST_SHA`); `CONFIG_DRY` / `CONFIG_LIVE` / their shas are the installed
+config dirs; `FINAL_STATE_SNAPSHOT` is the handoff snapshot;
+`LIVE_MAC_SENDER_OBSERVATION` is a fresh 5-minute observation. The
+precondition STOPs on any `sha256sum -c` failure.
+
+```sh
+cd "$QRP_ROOT/deploy/research-queue/linux"
+sha256sum -c relay-SHA256SUMS
+cd /
+AGENT_TIMER=kayla-alert-agent.timer
+USER_UNITS=/home/kayla/.config/systemd/user
+DROPIN_DIR=$USER_UNITS/kayla-alert-agent.service.d
+DROPIN_SRC=$RELEASE/systemd/kayla-alert-agent.service.d/q137-authority.conf
+SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
+test ! -e "$DROPIN_DIR/q137-authority.conf"
+test -f "$DROPIN_SRC"; test -f "$RELEASE/tools/q137_sender_gate.py"
+test -n "$FINAL_STATE_SNAPSHOT"; test -f "$FINAL_STATE_SNAPSHOT"
+test -n "$LIVE_MAC_SENDER_OBSERVATION"; test -f "$LIVE_MAC_SENDER_OBSERVATION"
+test "$(sha256sum "$RELEASE/MANIFEST.json" | awk '{print $1}')" = "$MANIFEST_SHA"
+grep -q '"mode":"NO_EGRESS"' "$AUTH"
+{ test -f "$SWITCH_MARKER" && test -f "$AUTH"; } || { echo Q137_SWITCH_AT_STALE >&2; exit 1; }
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" delivery-readback "$FINAL_STATE" "$(cat "$SWITCH_MARKER")"
+LIVE_READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK_LIVE.json
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
+  "$LIVE_READBACK" "$LIVE_MAC_SENDER_OBSERVATION" --agent-timer "$AGENT_TIMER"
+OLD_RELEASE=$(readlink /opt/kayla-ops/current)
+SUFFIX=$(printf '%x' "$(date -u +%s)")
+enforce_rollback() {
+  set +e
+  systemctl --user stop "$AGENT_TIMER"
+  if test -e "$DROPIN_DIR/q137-authority.conf"; then
+    mv "$DROPIN_DIR/q137-authority.conf" "$USER_UNITS/q137-authority.conf.aside-$SUFFIX"
+  fi
+  systemctl --user disable --now relay-linux.timer trl-registrar-linux.timer
+  sudo ln -s "$CONFIG_DRY" /opt/kayla-ops/config/.q137-dry-rollback
+  sudo mv -Tf /opt/kayla-ops/config/.q137-dry-rollback /opt/kayla-ops/config/current
+  python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-rollback "$AUTH" --suffix "$SUFFIX"
+  sudo ln -s "$OLD_RELEASE" /opt/kayla-ops/.q137-enforce-rollback
+  sudo mv -Tf /opt/kayla-ops/.q137-enforce-rollback /opt/kayla-ops/current
+  if test -e "$ENV.pre-enforce-$SUFFIX"; then
+    if test -e "$ENV"; then mv "$ENV" "$ENV.failed-enforce-$SUFFIX"; fi
+    mv "$ENV.pre-enforce-$SUFFIX" "$ENV"
+  fi
+  if test -e "$Q137_READY.retired-$SUFFIX"; then
+    if test -e "$Q137_READY"; then mv "$Q137_READY" "$Q137_READY.failed-enforce-$SUFFIX"; fi
+    mv "$Q137_READY.retired-$SUFFIX" "$Q137_READY"
+  fi
+  systemctl --user daemon-reload
+  systemctl --user start "$AGENT_TIMER"
+  echo Q137_AUTHORITY_ENFORCE_ROLLED_BACK >&2
+}
+systemctl --user stop kayla-alert-agent.timer
+test "$(systemctl --user is-active "$AGENT_TIMER" || true)" = inactive
+test "$(systemctl --user is-active kayla-alert-agent.service || true)" = inactive
+trap enforce_rollback EXIT
+trap 'trap - EXIT HUP INT TERM; enforce_rollback; exit 143' HUP INT TERM
+sudo ln -s "$RELEASE" /opt/kayla-ops/.q137-current-new
+sudo mv -Tf /opt/kayla-ops/.q137-current-new /opt/kayla-ops/current
+mv -n "$ENV" "$ENV.pre-enforce-$SUFFIX"
+test ! -e "$ENV"
+python3 -I "$RELEASE/tools/q137_runtime_audit.py" create-env \
+  "$ENV" "$RELEASE" "$CONFIG_DRY" "$CONFIG_LIVE" "$MANIFEST_SHA" \
+  "$DRY_CONFIG_SHA" "$LIVE_CONFIG_SHA" "$QRP_ROOT" "$QRP_HEAD"
+python3 -I "$RELEASE/tools/q137_runtime_audit.py" audit-runtime \
+  "$ENV" "$RELEASE" "$CONFIG_DRY" "$CONFIG_LIVE" "$MANIFEST_SHA" \
+  "$DRY_CONFIG_SHA" "$LIVE_CONFIG_SHA" "$QRP_ROOT" "$QRP_HEAD"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" marker-retire "$Q137_READY" "$SUFFIX"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" release-marker-create \
+  "$Q137_READY" "$RELEASE/MANIFEST.json" "$CONFIG_DRY/rules.json" "$CONFIG_LIVE/rules.json" "$ENV"
+python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-promote \
+  "$AUTH" "$FINAL_STATE/agent-state.json" "$LIVE_READBACK" "$Q137_READY" \
+  "$CONFIG_LIVE/rules.json" --suffix "$SUFFIX" \
+  --handoff-snapshot "$FINAL_STATE_SNAPSHOT"
+sudo ln -s "$CONFIG_LIVE" /opt/kayla-ops/config/.q137-live-new
+sudo mv -Tf /opt/kayla-ops/config/.q137-live-new /opt/kayla-ops/config/current
+set -a; . "$ENV"; set +a
+python3 -I "$RELEASE/tools/q137_guard.py" --workload
+mkdir -p "$DROPIN_DIR"
+install -m 0644 "$RELEASE/systemd/kayla-alert-agent.service.d/q137-authority.conf" "$DROPIN_DIR/q137-authority.conf"
+systemctl --user daemon-reload
+systemctl --user show kayla-alert-agent.service -p DropInPaths --value | grep -q "$DROPIN_DIR/q137-authority.conf"
+systemctl --user show kayla-alert-agent.service -p ExecStart --value | grep -q q137_sender_gate.py
+systemctl --user start kayla-alert-agent.timer
+test "$(systemctl --user is-active "$AGENT_TIMER")" = active
+python3 -I "$RELEASE/tools/q137_guard.py"
+systemctl --user enable --now relay-linux.timer
+test "$(systemctl --user is-enabled "relay-linux.timer")" = enabled
+test "$(systemctl --user is-active "relay-linux.timer")" = active
+systemctl --user enable --now trl-registrar-linux.timer
+test "$(systemctl --user is-enabled "trl-registrar-linux.timer")" = enabled
+test "$(systemctl --user is-active "trl-registrar-linux.timer")" = active
+trap - EXIT HUP INT TERM
+echo Q137_AUTHORITY_ENFORCED_OK
+```
+
+After `Q137_AUTHORITY_ENFORCED_OK`, read back the first gated cycle:
+`systemctl --user show kayla-alert-agent.service -p Result --value` is
+`success` and `messages.jsonl` has no `q137/authority-mismatch` row. To take the
+gate out later (no delete): move
+`kayla-alert-agent.service.d/q137-authority.conf` out of the `.d` directory to
+`~/.config/systemd/user/q137-authority.conf.aside-<UTC>` and
+`systemctl --user daemon-reload`. Any later rollback that restores the pre-q137
+release or config (the "Rollback" block below) must move the drop-in aside
+first, or the gate will refuse that state and send its one notice.
 
 ## Rollback
 

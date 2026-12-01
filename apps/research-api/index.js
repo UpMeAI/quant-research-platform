@@ -25,10 +25,28 @@ const observability = require('../../services/observability');
 const factors = require('../../services/factor-lab');
 const runtimeResearchLoop = require('../../services/runtime-research-loop');
 const researchWorkspace = require('../../services/research-workspace');
+const alertLedger = require('../../services/alert-ledger');
 const { listAdapters } = require('../../adapters/registry');
 const { registerConfiguredRemoteMarkets } = require('../../adapters/clients/remote_markets');
 
 const WEB_DIR = path.join(__dirname, '..', 'research-web');
+
+/**
+ * 告警台账读取面(REQUIREMENT_ALERTS_ON_PAGES_V1 sha256 35c108d6 · AL1/AL4/AL6/AL8;§3 监控、§0.1)。
+ * 原样返回 services/alert-ledger 读取器的视图(FRESH / STALE / DEGRADED / UNREADABLE),不重算、不改判、不写。
+ * 目录:QRP_ALERT_LEDGER_DIR(默认 /srv/qrp-var/alerts)。可选:QRP_ALERT_STALE_LIMIT_MINUTES、
+ * QRP_ALERT_HISTORY_DAYS(≥ 7)、QRP_ALERT_EXPECTED_PRODUCERS(逗号分隔)。时钟只取服务端,查询串不能改。
+ */
+function alertsView({ paths = null, now, env = process.env } = {}) {
+  const int = (name) => (env[name] === undefined || env[name] === '' ? undefined : Number(env[name]));
+  const producers = env.QRP_ALERT_EXPECTED_PRODUCERS ? env.QRP_ALERT_EXPECTED_PRODUCERS.split(',').map((p) => p.trim()).filter(Boolean) : null;
+  const opts = {};
+  if (now !== undefined) opts.now = now;
+  if (int('QRP_ALERT_STALE_LIMIT_MINUTES') !== undefined) opts.staleLimitMinutes = int('QRP_ALERT_STALE_LIMIT_MINUTES');
+  if (int('QRP_ALERT_HISTORY_DAYS') !== undefined) opts.historyDays = int('QRP_ALERT_HISTORY_DAYS');
+  if (producers && producers.length) opts.expectedProducers = producers;
+  return alertLedger.readLedgerFiles(paths || alertLedger.ledgerPaths(env.QRP_ALERT_LEDGER_DIR || alertLedger.DEFAULT_DIR), opts);
+}
 
 // ── 六入口只读投影 ───────────────────────────────────────────────────────────
 const views = {
@@ -101,6 +119,9 @@ const views = {
     caseRef: q && q.get('case_ref'),
     strategyRef: q && q.get('strategy_ref'),
   }),
+
+  /** 业务与数据告警(#strategies 告警区):告警台账读取器视图原样返回;查询串一律忽略。 */
+  alerts: () => alertsView(),
 };
 
 /**
@@ -285,4 +306,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createServer, bootstrapAdapters, views, runtimeRoutes, runtimeActions, runtimeOk, researchOk, bindConfiguration, hostIsLoopback };
+module.exports = { createServer, bootstrapAdapters, views, alertsView, runtimeRoutes, runtimeActions, runtimeOk, researchOk, bindConfiguration, hostIsLoopback };

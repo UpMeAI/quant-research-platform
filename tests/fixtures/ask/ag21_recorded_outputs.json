@@ -1,0 +1,40 @@
+{
+  "_comment": "AG-21 (AGENT_SPEC FREEZE_1 §8, ruling Q5): 30 ordinary questions, 5 per class, with scripted model outputs. These outputs were written by the build agent from the prompt rules before any live call (the gateway admission of the new prompt sha is pending); they are NOT recorded live DeepSeek outputs. The live rate comes from rerunning retry-stats on the smoke archive (cli.js retry-stats). Placeholders {fact_name} or {fact_name:key=value} are replaced with the pack's fact id. Synthetic: no price, amount, position or P&L.",
+  "questions": [
+    { "class": "MARKET_STATE", "question": "现在 A 股什么状态", "outputs": ["市场状态读数是 REGIME_SYNTH_RANGE。[{market_regime_cn}]"] },
+    { "class": "MARKET_STATE", "question": "仓位档位多少", "outputs": ["择时档位读数是 TIER_SYNTH_2。[{timing_tier_cn}]"] },
+    { "class": "MARKET_STATE", "question": "大盘现在什么状态", "outputs": ["大盘可能处于 REGIME_SYNTH_RANGE。[{market_regime_cn}]", "大盘的市场状态读数是 REGIME_SYNTH_RANGE。[{market_regime_cn}]"] },
+    { "class": "MARKET_STATE", "question": "市场环境怎么样", "outputs": ["市场状态读数是 REGIME_SYNTH_RANGE。[{market_regime_cn}]\n宽度读数 0.62。[{breadth_ratio_synth}]"] },
+    { "class": "MARKET_STATE", "question": "A 股现在处在哪个档位", "outputs": ["档位读数是 TIER_SYNTH_2，截至 2026-12-01。[{timing_tier_cn}]"] },
+    { "class": "STOCK_PATTERN", "question": "600519 有什么形态", "outputs": ["2026-11-28 确认锤子线（CDLHAMMER）。[{candle_pattern:fn=CDLHAMMER}]"] },
+    { "class": "STOCK_PATTERN", "question": "贵州茅台 K 线怎么样", "outputs": ["2026-12-01 确认吞没形态（CDLENGULFING）。[{candle_pattern:fn=CDLENGULFING}]"] },
+    { "class": "STOCK_PATTERN", "question": "600519.SH 最近有什么形态", "outputs": ["最近出现锤子线和吞没形态。", "2026-11-28 确认锤子线（CDLHAMMER）。[{candle_pattern:fn=CDLHAMMER}]\n2026-12-01 确认吞没形态（CDLENGULFING）。[{candle_pattern:fn=CDLENGULFING}]"] },
+    { "class": "STOCK_PATTERN", "question": "平安银行有什么形态", "outputs": ["2026-12-01 确认十字星（CDLDOJI）。[{candle_pattern:fn=CDLDOJI}]"] },
+    { "class": "STOCK_PATTERN", "question": "000001 K线形态", "outputs": ["十字星由 TA-Lib 0.6.4 在 2026-12-01 收盘后确认。[{candle_pattern:fn=CDLDOJI}]"] },
+    { "class": "VERDICT_LOOKUP", "question": "R-STK-1 为什么不做", "outputs": ["封存结论是「不做」，封存于 2026-11-11。[{sealed_verdict:entry_id=CN-R-STK-1}]\n研究总表该行结论是「不做」，强度「强」。[{master_row:id=R-STK-1}]"] },
+    { "class": "VERDICT_LOOKUP", "question": "R-STK-1 结论是什么", "outputs": [] },
+    { "class": "VERDICT_LOOKUP", "question": "SEL1 结论是什么", "outputs": [] },
+    { "class": "VERDICT_LOOKUP", "question": "SEL1 为什么做", "outputs": [] },
+    { "class": "VERDICT_LOOKUP", "question": "R-STK-1 封存结论", "outputs": [] },
+    { "class": "TRIAL_LOOKUP", "question": "测过哪些动量因子", "outputs": [] },
+    { "class": "TRIAL_LOOKUP", "question": "这个想法试过没有", "outputs": [] },
+    { "class": "TRIAL_LOOKUP", "question": "R-STK-1 测过哪些", "outputs": [] },
+    { "class": "TRIAL_LOOKUP", "question": "跑过哪些试验", "outputs": [] },
+    { "class": "TRIAL_LOOKUP", "question": "试过哪些机制", "outputs": [] },
+    { "class": "DATA_INVENTORY", "question": "有没有北向数据", "outputs": [] },
+    { "class": "DATA_INVENTORY", "question": "数据覆盖到哪天", "outputs": [] },
+    { "class": "DATA_INVENTORY", "question": "有哪些数据", "outputs": [] },
+    { "class": "DATA_INVENTORY", "question": "A 股数据覆盖到哪天", "outputs": [] },
+    { "class": "DATA_INVENTORY", "question": "数据资产有哪些", "outputs": [] },
+    { "class": "PLAYBOOK", "question": "现在该怎么应对", "outputs": [] },
+    { "class": "PLAYBOOK", "question": "手册 A 什么状态", "outputs": [] },
+    { "class": "PLAYBOOK", "question": "要不要买", "outputs": [] },
+    { "class": "PLAYBOOK", "question": "该怎么办", "outputs": [] },
+    { "class": "PLAYBOOK", "question": "操作建议是什么", "outputs": [] }
+  ],
+  "expect": {
+    "modelQuestions": 11,
+    "firstAttemptRejected": 2,
+    "codeCounts": { "FUZZY_WORD:可能": 1, "SENTENCE_NOT_CITED": 1, "PATTERN_NOT_IN_CITED_FACTS": 1 }
+  }
+}

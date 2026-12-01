@@ -26,7 +26,10 @@
     "market": "CN",
     "label_zh": "A 股系统账本（模拟盘）",
     "counted_once": true,
-    "note_zh": "两块是同一个模拟资金池里的两本账。整池权益只显示一次，不用两块相加；跨市场合计里 A 股也只算一次（FREEZE_1 §3 S-2、S-5）。",
+    "note_zh": "两块是同一个模拟资金池里的两本账。整池权益只显示一次，不用两块相加；跨市场合计里 A 股也只算一次。",
+    "refs": [
+      { "label_zh": "冻结页条款", "value": "FREEZE_1 §3 S-2、S-5" }
+    ],
     "files": [
       {
         "source": "coordinator",
@@ -290,7 +293,10 @@
           "k2_state": "FROZEN",
           "k2_frozen_at": "2026-11-07T11:19:13+08:00",
           "run_zh": "Q0 第 2 阶段结束、Q0 自己的后处理完成后，在 Linux 上先跑 BASELINE_REPRO，再跑各臂（冻结页 §8）；协调会话估计 11-10 前后开跑。",
-          "decided_by_zh": "账户层面配对 g（T − C），T = A_RSTK1_TREND_TOUCH、C = A_TOUCH，按月分块 bootstrap 95% 区间：下界 > 0 → 做；上界 ≤ 0 → 不做；其余（证据不足）→ 做 = 前向影子。另需判定样本里成熟交易与「改变的入场」各 ≥ 30（K2 §3、§5）。",
+          "decided_by_zh": "账户层面配对 g（T − C，两臂代号见技术详情），按月分块 bootstrap 95% 区间：下界 > 0 → 做；上界 ≤ 0 → 不做；其余（证据不足）→ 做 = 前向影子。另需判定样本里成熟交易与「改变的入场」各 ≥ 30（K2 §3、§5）。",
+          "refs": [
+            { "label_zh": "两臂代号", "value": "T = A_RSTK1_TREND_TOUCH、C = A_TOUCH" }
+          ],
           "arm_commit": {
             "source": "Ashare-V6",
             "commit": "2643baabd4e335f2feb221a14c1bb1f146e964ed",
@@ -346,7 +352,10 @@
       "CN_A_BROAD_ETF",
       "CN_A_STOCK_SECTOR_ETF"
     ],
-    "title_zh": "Q0：现行规则在历史上的基线回测（V6 原生回放，整本 ASHARE_V6_PAPER）",
+    "title_zh": "Q0：现行规则在历史上的基线回测（V6 原生回放，整本 A 股系统账本）",
+    "refs": [
+      { "label_zh": "账本代号", "value": "ASHARE_V6_PAPER" }
+    ],
     "state": "IN_PROGRESS",
     "state_label_zh": "研究进行中",
     "phase": 2,
