@@ -19,7 +19,7 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const PIN = JSON.parse(fs.readFileSync(path.join(DIR, 'PIN.json'), 'utf8'));
 const scan = require(path.join(DIR, 'dataset-registry-scan.cjs'));
 
-test('DRQ-0 登记表与扫描器是钉住的 KG 副本（29dab278，登记表 0c794248…，1.23.1，51 个数据集，CYCLE_ATLAS 两条 INTERIM 续到 2026-12-31，KG #389）；生产两端：V6 85d188ec（1.14.0），smartflow 8dbdc957（#182，1.20.0，KG 36214c21，登记表 7d316ca2）', () => {
+test('DRQ-0 登记表与扫描器是钉住的 KG 副本（29dab278，登记表 0c794248…，1.23.1，51 个数据集，CYCLE_ATLAS 两条 INTERIM 续到 2026-12-31，KG #389）；生产两端：V6 596b58d6（#182，1.23.1），smartflow 11a7ffd9（#250，1.23.1）——同一 KG 提交、同一登记表（qrp-drq1-interim-renew）', () => {
   assert.equal(PIN.repository, 'wendy926/knowledge-graph');
   assert.equal(PIN.commit, '29dab278f1d325a326cf5f86c24e41835050ebf3');
   assert.equal(PIN.files['datasets.v1.json'], '0c7942488ba92d582de4ba6ba64b8c0f3e1818fe719b1866028bce4d8cd1fa8d');
@@ -28,9 +28,20 @@ test('DRQ-0 登记表与扫描器是钉住的 KG 副本（29dab278，登记表 0
   const pinned = datasetRegistry.pinned();
   assert.deepEqual([pinned.commit, pinned.registry_version, pinned.registry_sha256, pinned.datasets.size], [PIN.commit, '1.23.1', PIN.files['datasets.v1.json'], 51]);
   assert.deepEqual(PIN.production_pins.map((p) => [p.repository, p.commit]), [
-    ['ashare-v6', '85d188ec7294962a45b71632a3684d913b2f28c2'],
-    ['smartflow', '8dbdc9573367b40e4e53e5ae8aad08417cccd567'],
+    ['ashare-v6', '596b58d63e341e8839192cc3abc7176e69adaac3'],
+    ['smartflow', '11a7ffd9e76b6c927226d589a76d4da2ee352238'],
   ]);
+});
+
+test('DRQ-5 生产两端钉的是 QRP 这份：每个 production_pin 记下它钉的 KG 提交与登记表 sha256，与 PIN.json 相同（qrp-drq1-interim-renew；V6 #182、smartflow #250 合并提交里的 PIN.json gh 只读核对）', () => {
+  assert.equal(PIN.production_pins.length, 2);
+  for (const p of PIN.production_pins) {
+    assert.match(p.commit, /^[0-9a-f]{40}$/, p.repository);
+    assert.equal(p.kg_commit, PIN.commit, `${p.repository} pins another KG commit`);
+    assert.equal(p.registry_version, PIN.registry_version, p.repository);
+    assert.equal(p.registry_sha256, PIN.files['datasets.v1.json'], p.repository);
+  }
+  assert.deepEqual(PIN.production_pins.map((p) => p.path), ['test/fixtures/dataset-registry/PIN.json', 'trading-system-v2/tests/fixtures/dataset-registry/PIN.json']);
 });
 
 test('DRQ-1 登记表有效（每个数据集一个所有者、例外类别认得、没有过期的 INTERIM）', () => {
