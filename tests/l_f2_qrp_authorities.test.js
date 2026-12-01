@@ -65,3 +65,13 @@ test('L-F2-3 the page producers read it: stage headline and the overview cards (
   assert.match(stock, /已有封存结果：R-STK-1-D4「做」/);
   assert.doesNotMatch(stock, /预计 2026-11-14（已逾期）/, 'a sealed question is not labelled overdue');
 });
+
+// D#5（plan-coord 12-01 23:5x 经 ops-coord 转）：签字状态没有登记来源时明说「来源未登记」，与 0、空分开，不从登记里的旧 state 推断；
+// plan-coord 12-03 12:00 前交只读签字索引，之后绑定。
+test('L-F2-5 production change signature state: SOURCE_NOT_REGISTERED, said in words, never inferred from the 11-07 registry state', () => {
+  const cards = buildOverview(directory());
+  const etf = cards.parents.find((p) => p.split).modules.find((m) => m.module_id === 'CN_A_BROAD_ETF');
+  assert.equal(etf.verdict.signature_state, 'SOURCE_NOT_REGISTERED');
+  assert.equal(etf.verdict.qualifier_zh, '生产变更（INDEX_SLEEVE v6）签字状态：来源未登记，不推断；VG 前向影子 11-09 起');
+  assert.doesNotMatch(JSON.stringify(cards), /待 Owner 签字/);
+});

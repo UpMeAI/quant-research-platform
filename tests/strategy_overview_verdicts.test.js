@@ -25,7 +25,7 @@ const SCRIPT = PAGE.slice(PAGE.indexOf('<script>') + 8, PAGE.lastIndexOf('</scri
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'ashare_research_modules.v1.json'), 'utf8'));
 const PARENT = DATA.parent.desk_book;
 const specOf = (id) => DATA.modules.find((item) => item.module_id === id);
-const R_ETF_1_NOTE = '生产上线待 Owner 签字（INDEX_SLEEVE v6）；VG 前向影子 11-09 起';
+const R_ETF_1_NOTE = '生产变更（INDEX_SLEEVE v6）签字状态：来源未登记，不推断；VG 前向影子 11-09 起';
 
 async function renderOverview(model) {
   const elements = {};
