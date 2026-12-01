@@ -96,15 +96,15 @@ Lines are folded in file order.
 A malformed line does **not** fail the whole ledger.
 - A complete line that is not a valid event is a bad line: bad JSON, bad schema or field, or an id that does not match check + subject. It is skipped and counted. Every well-formed event around it folds as normal.
 - A malformed heartbeat line is skipped and counted the same way; the other stamps still count.
-- The view then carries `degraded: {badLines, firstBadAt, lastGoodAt, heartbeatBadLines}`:
+- The view then carries `degraded: {badLines, firstBadLine, lastGoodAt, heartbeatBadLines}`:
   - `badLines`: the number of bad ledger lines;
-  - `firstBadAt`: the 1-based line number of the first bad ledger line (null if only heartbeat lines are bad);
+  - `firstBadLine`: the 1-based line number of the first bad ledger line (null if only heartbeat lines are bad). It is a line number, not a time;
   - `lastGoodAt`: the `at` of the last well-formed ledger line (null if none);
   - `heartbeatBadLines`: the number of bad heartbeat lines.
 - The status is `DEGRADED` (reason `LEDGER_MALFORMED_LINES`), unless the stamp is also too old: then it is `STALE`, with the same `degraded` block.
 - `can_say_none` is false while any bad line exists.
 - **Both pages must show a visible banner whenever `degraded` is non-null** (e.g. 「告警账本有 N 行损坏，自第 L 行起；以下为其余完好记录」), alongside the stale banner if the status is `STALE`.
-- **Producer side:** the next `reconcile` of any producer that sees bad lines appends one P1 alert: check `alert_ledger.malformed`, subject = the ledger path, class `data`, severity `critical`, market `MULTI`, affected `none`, evidence `<ledger path>#L<firstBadAt>`. It is deduplicated by id: it is written once and never refreshed while open. Feishu, desk and QRP show it like any other alert.
+- **Producer side:** the next `reconcile` of any producer that sees bad lines appends one P1 alert: check `alert_ledger.malformed`, subject = the ledger path, class `data`, severity `critical`, market `MULTI`, affected `none`, evidence `<ledger path>#L<firstBadLine>`. It is deduplicated by id: it is written once and never refreshed while open. Feishu, desk and QRP show it like any other alert.
 - Bad lines never go away, because the file is append-only. To clear the alert, retire the ledger as described under Runtime location (move it aside; producers re-fire on the next run).
 - `UNREADABLE` stays reserved for a file that cannot be read at all: missing, permission or IO error.
 
@@ -117,7 +117,7 @@ The call is `readLedger(dir, opts)` or `readLedgerFiles({ledger, heartbeat}, opt
 | `now` | — | Pass it explicitly in tests. |
 | `staleLimitMinutes` | 30 | |
 | `historyDays` | 7 | Values below 7 are refused (AL7 requires ≥ 7 days). |
-| `expectedProducers` | null | With a non-empty list, the age is that of the **oldest** last stamp among them, and a listed producer with no stamp makes the view `UNREADABLE`. With `null`, the age is that of the newest stamp of any producer. |
+| `expectedProducers` | null | With a non-empty list, the age is that of the **oldest** last stamp among them, and a listed producer with no stamp makes the view `STALE` with `age_minutes: null` (reason `NO_STAMP_FOR_PRODUCER:<p>`). With `null` and no stamps at all, the view is `STALE` with `age_minutes: null` (reason `NO_STAMPS`). With `null`, the age is that of the newest stamp of any producer. |
 
 It returns `qrp.alert_ledger.view.v1`:
 
@@ -125,8 +125,9 @@ It returns `qrp.alert_ledger.view.v1`:
 |---|---|---|---|---|
 | `FRESH` | `null` | int ≤ limit | Lists. Open is newest `first_seen` first; history is newest `resolved_at` first, within `historyDays`. | `true` only when open is `[]` |
 | `STALE` | `STALE_OVER_LIMIT` | int > limit | The lists as last written. The page shows them under a 「告警源 N 分钟未更新」 banner. | `false` |
+| `STALE` | `NO_STAMP_FOR_PRODUCER:p` or `NO_STAMPS` | `null` | The lists as last written. A producer has never stamped; the page says so (e.g. 「告警源 p 从未更新」), never a minute count. | `false` |
 | `DEGRADED` | `LEDGER_MALFORMED_LINES` | int ≤ limit | Every well-formed alert, folded as normal, plus the `degraded` block. The page shows the malformed-ledger banner. | `false` |
-| `UNREADABLE` | `LEDGER_MISSING`, `HEARTBEAT_MISSING`, `LEDGER_READ_ERROR`, `HEARTBEAT_READ_ERROR`, `NO_STAMP_FOR_PRODUCER:p`, `NO_STAMPS` | `null` | `null` (never `[]`) | `false` |
+| `UNREADABLE` | `LEDGER_MISSING`, `HEARTBEAT_MISSING`, `LEDGER_READ_ERROR`, `HEARTBEAT_READ_ERROR` (file-only) | `null` | `null` (never `[]`) | `false` |
 
 A page may say "no open alerts" only when `can_say_none` is true (AL6).
 
@@ -139,7 +140,7 @@ Every record has these fields: `id, check, subject, class, severity, market, aff
 The fixture lives in `tests/fixtures/alert-ledger/al5-v1/`. Pin it by the QRP commit sha plus `SHA256SUMS` in that directory, which covers every file there. It contains:
 - `ledger.jsonl` and its variants (`_corrupt`, `_partial_tail`, `_all_resolved`);
 - `heartbeat.jsonl`;
-- `expected.json`: ten cases (including `corrupt_line`, now DEGRADED, and `corrupt_line_and_stale`), each with its input, the expected view (records by key from `records`) and the expected `consumer` output.
+- `expected.json`: twelve cases (including `corrupt_line` = DEGRADED, `corrupt_line_and_stale`, and the no-stamp STALE cases `expected_producer_never_stamped`, `heartbeat_no_stamps`, `heartbeat_no_stamps_expected_producers` on `heartbeat_empty.jsonl`), each with its input, the expected view (records by key from `records`) and the expected `consumer` output.
 
 The desk, QRP and Feishu-text builders each add a test that renders every case and asserts these two things:
 1. The ids and states shown equal `consumer`.

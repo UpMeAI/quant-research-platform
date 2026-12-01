@@ -135,8 +135,8 @@ function malformedAlert(ledgerFile, fold) {
   return {
     check: MALFORMED_CHECK, subject: ledgerFile, class: 'data', severity: 'critical', market: 'MULTI',
     affected: { kind: 'none', ids: [] },
-    title: `ALERT_LEDGER_MALFORMED: ${fold.badLines} malformed line(s), first at line ${fold.firstBadAt}`,
-    evidence: `${ledgerFile}#L${fold.firstBadAt}`,
+    title: `ALERT_LEDGER_MALFORMED: ${fold.badLines} malformed line(s), first at line ${fold.firstBadLine}`,
+    evidence: `${ledgerFile}#L${fold.firstBadLine}`,
   };
 }
 
@@ -217,7 +217,7 @@ function _record(e, firstSeen) {
  *   RESOLVED on an open id      -> episode closes, resolved_at = at, moves to history;
  *   RESOLVED on an id not open  -> ignored (counted).
  * A complete line that is not a valid event (bad JSON, schema, field or id) is a bad line:
- * it is skipped and counted (badLines, firstBadAt = its 1-based line number), and the
+ * it is skipped and counted (badLines, firstBadLine = its 1-based line number), and the
  * well-formed events around it fold as normal. lastGoodAt = `at` of the last well-formed line.
  * Only a file that cannot be read at all is not ok.
  */
@@ -231,14 +231,14 @@ function _foldFile(file) {
   const resolved = [];
   let ignored = 0;
   let badLines = 0;
-  let firstBadAt = null;
+  let firstBadLine = null;
   let lastGoodAt = null;
   for (let i = 0; i < lines.length; i++) {
     let e;
     try { e = JSON.parse(lines[i]); } catch (_) { e = null; }
     if (!_validEvent(e)) {
       badLines++;
-      if (firstBadAt === null) firstBadAt = i + 1;
+      if (firstBadLine === null) firstBadLine = i + 1;
       continue;
     }
     lastGoodAt = e.at;
@@ -253,7 +253,7 @@ function _foldFile(file) {
       open.set(e.id, _record(e, cur.first_seen));
     }
   }
-  return { ok: true, open, resolved, ignored, partialTail, badLines, firstBadAt, lastGoodAt };
+  return { ok: true, open, resolved, ignored, partialTail, badLines, firstBadLine, lastGoodAt };
 }
 
 function _readStamps(file) {
@@ -303,23 +303,26 @@ function readLedgerFiles(paths, { now = nowIso(), staleLimitMinutes = 30, histor
   const h = _readStamps(paths.heartbeat);
   if (!h.ok) return unreadable(h.reason);
 
-  let refMs;
+  // A producer that never stamped is STALE with no age (plan-coord ruling 2 on #233), not UNREADABLE.
+  let refMs = null;
+  let noStamp = null;
   if (expectedProducers !== null) {
-    for (const p of expectedProducers) if (!h.stamps[p]) return unreadable(`NO_STAMP_FOR_PRODUCER:${p}`);
-    refMs = Math.min(...expectedProducers.map((p) => tsMs(h.stamps[p])));
+    const missing = expectedProducers.find((p) => !h.stamps[p]);
+    if (missing !== undefined) noStamp = `NO_STAMP_FOR_PRODUCER:${missing}`;
+    else refMs = Math.min(...expectedProducers.map((p) => tsMs(h.stamps[p])));
   } else {
     const all = Object.values(h.stamps).map(tsMs);
-    if (all.length === 0) return unreadable('NO_STAMPS');
-    refMs = Math.max(...all);
+    if (all.length === 0) noStamp = 'NO_STAMPS';
+    else refMs = Math.max(...all);
   }
   const nowMs = tsMs(now);
-  const ageMinutes = Math.max(0, Math.floor((nowMs - refMs) / 60000));
-  const stale = ageMinutes > staleLimitMinutes;
+  const ageMinutes = refMs === null ? null : Math.max(0, Math.floor((nowMs - refMs) / 60000));
+  const stale = noStamp !== null || ageMinutes > staleLimitMinutes;
   const degraded = f.badLines > 0 || h.badLines > 0
-    ? { badLines: f.badLines, firstBadAt: f.firstBadAt, lastGoodAt: f.lastGoodAt, heartbeatBadLines: h.badLines }
+    ? { badLines: f.badLines, firstBadLine: f.firstBadLine, lastGoodAt: f.lastGoodAt, heartbeatBadLines: h.badLines }
     : null;
   const status = stale ? 'STALE' : degraded ? 'DEGRADED' : 'FRESH';
-  const reason = { STALE: 'STALE_OVER_LIMIT', DEGRADED: 'LEDGER_MALFORMED_LINES', FRESH: null }[status];
+  const reason = status === 'STALE' ? (noStamp || 'STALE_OVER_LIMIT') : status === 'DEGRADED' ? 'LEDGER_MALFORMED_LINES' : null;
 
   const open = [...f.open.values()].sort(_byNewest('first_seen'));
   const cutoff = nowMs - historyDays * 86400000;
