@@ -158,6 +158,18 @@ def _copy(source, dest, executable=False):
     os.chmod(dest, 0o755 if executable else 0o644)
 
 
+def wire_n13(text):
+    """#73 N13 reader (RULING_N13R4 R-6): two separate checks, one per judge control dir.
+
+    Rules for them come from ALERT_RULE_FRAGMENT_q73-n13-r4.json, installed by ops-coord (OA-3)."""
+    marker = "CHECKS = {\n"
+    if text.count(marker) != 1 or text.count("PHASE_LABEL =") != 1 or "import q73_n13\n" in text:
+        raise ValueError("CHECKS_ANCHOR_DRIFT")
+    text = text.replace("PHASE_LABEL =", "import q73_n13\n\nPHASE_LABEL =", 1)
+    return text.replace(marker, marker + '    "linux-q73-n13": q73_n13.check_mon,\n'
+                                         '    "linux-q73-n13-sat": q73_n13.check_sat,\n', 1)
+
+
 def build(base_alerts, base_rules, out):
     base_alerts, base_rules, out = map(pathlib.Path, (base_alerts, base_rules, out))
     if out.exists():
@@ -173,6 +185,7 @@ def build(base_alerts, base_rules, out):
         ("relay-alert-projection.py", "alerts/q137_runtime.py"),
         ("relay-alert-records.py", "alerts/q137_records.py"),
         ("relay-alert-known.py", "alerts/q137_known.py"),
+        ("relay-alert-n13.py", "alerts/q73_n13.py"),
         ("relay-alert-guard.py", "tools/q137_guard.py"),
         ("relay-alert-dispatch.py", "tools/q137_dispatch.py"),
         ("relay-alert-runtime-tools.py", "tools/q137_runtime_tools.py"),
@@ -204,7 +217,7 @@ def build(base_alerts, base_rules, out):
         raise ValueError("CHECKS_ANCHOR_DRIFT")
     text = text.replace("import q137_runtime\n", "import q137_runtime\nimport q137_known\n", 1)
     text = text.replace(five, '    "five-machine-flags": q137_known.wrap(check_five_machine_flags),\n', 1)
-    checks.write_text(text)
+    checks.write_text(wire_n13(text))
     agent = out / "alerts" / "agent.py"
     agent_text = agent.read_text()
     send_gate = ('            if not inc["confirmedAt"] or key in batch_keys:\n'
