@@ -26,7 +26,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 const DECISION_CODES = Object.freeze({ 做: 'DO', 不做: 'DONT' });
 const STATISTICAL_LABELS_ZH = Object.freeze({ INSUFFICIENT: '证据不足' });
-const PRODUCTION_CHANGE_ZH = Object.freeze({ DRAFT_AWAITING_OWNER_SIGNATURE: '生产上线待 Owner 签字' });
+// l-f2 D#5（plan-coord 12-01 23:5x）：登记里的 production_change.state 是 11-07 写的旧值，不作签字现状；签字状态没有登记来源时明说
+// 「来源未登记」（SOURCE_NOT_REGISTERED，与 0、空分开），不推断。plan-coord 12-03 12:00 前交只读签字索引，之后改绑它。
+const PRODUCTION_CHANGE_STATES = Object.freeze(['DRAFT_AWAITING_OWNER_SIGNATURE']);
+const SIGNATURE_SOURCE_NOT_REGISTERED = 'SOURCE_NOT_REGISTERED';
 const RUNS_AS_ZH = Object.freeze({ FORWARD_PAPER_SHADOW: '前向影子' });
 const SECTIONS = Object.freeze([
   Object.freeze({ key: 'do', code: 'DO', title_zh: '做', note_zh: '封存的研究结论为做（与是否在运行无关）' }),
@@ -119,15 +122,15 @@ function openItem(item, fallbackId) {
 
 /**
  * 封存结论旁的说明，由数据拼出：生产变更的状态与规则名（production_change.state、title_zh「：」前一段）
- * + 前向影子的臂名与起始日（runs_as.stage、runs_as.t_start），形如「生产上线待 Owner 签字（规则 vN）；X 前向影子 MM-DD 起」。
+ * + 前向影子的臂名与起始日（runs_as.stage、runs_as.t_start），形如「生产变更（规则 vN）签字状态：来源未登记，不推断；X 前向影子 MM-DD 起」。
  * 两样都没有时用 decision_meaning_zh。
  */
 function verdictNote(verdict) {
   const parts = [];
   const change = verdict.production_change;
-  if (change && PRODUCTION_CHANGE_ZH[change.state]) {
+  if (change && PRODUCTION_CHANGE_STATES.includes(change.state)) {
     const rule = String(change.title_zh || '').split('：')[0].trim();
-    parts.push(`${PRODUCTION_CHANGE_ZH[change.state]}${rule ? `（${rule}）` : ''}`);
+    parts.push(`生产变更${rule ? `（${rule}）` : ''}签字状态：来源未登记，不推断`);
   }
   const runs = verdict.runs_as;
   if (runs && RUNS_AS_ZH[runs.kind]) {
@@ -158,6 +161,7 @@ function moduleCard(parent, registry, spec, q0Here, layerOf = layerRegister.laye
   const verdict = lineVerdict ? {
     code: DECISION_CODES[lineVerdict.decision], label_zh: lineVerdict.decision,
     qualifier_zh: verdictNote(lineVerdict), source_ref: lineVerdict.id, sealed_on: lineVerdict.sealed_on || null,
+    signature_state: lineVerdict.production_change && PRODUCTION_CHANGE_STATES.includes(lineVerdict.production_change.state) ? SIGNATURE_SOURCE_NOT_REGISTERED : null,
   } : null;
   const open = spec.in_progress.filter((item) => item !== lineOpen && item.id !== spec.research_line).map((item) => layered(openItem(item)));
   if (q0Here) open.push(layered(openItem(q0Here, 'Q0')));
