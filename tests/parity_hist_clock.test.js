@@ -31,7 +31,7 @@ function direct(lines, registry = REG) {
 const tok = (head, tail) => `\`DATA:${head}${V}|${tail}\``;
 
 test('钉着的是 1.23.1（1.14.0 起的历史时钟原样带着）；三个数据集有历史时钟：BASIC 是 rule，BARS 与 CN_MARKET_PSYCHOLOGY 按序列', () => {
-  assert.deepEqual([REG.commit, REG.registry_version], ['a5c95ec6ecd30d9c985004406970d4cd21975ad9', '1.23.1']);
+  assert.deepEqual([REG.commit, REG.registry_version], ['29dab278f1d325a326cf5f86c24e41835050ebf3', '1.23.1']);
   assert.equal(REG.datasets.get('V6_CN_STOCK_DAILY_BASIC').pitHistoricalClock.rule, 'CLOSE_DATED_NEXT_OPEN_USABLE');
   assert.deepEqual(REG.datasets.get('V6_CN_STOCK_DAILY_BARS').pitHistoricalClock.bySeries, { daily: 'BAR_CLOSE', adj_factor: 'CLOSE_DATED_NEXT_OPEN_USABLE' });
   assert.ok(REG.pit_semantics.includes('CLOSE_DATED_NEXT_OPEN_USABLE') && REG.pit_semantics.includes('NEXT_DAY_0000_CST'));

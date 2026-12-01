@@ -19,9 +19,9 @@ const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const PIN = JSON.parse(fs.readFileSync(path.join(DIR, 'PIN.json'), 'utf8'));
 const scan = require(path.join(DIR, 'dataset-registry-scan.cjs'));
 
-test('DRQ-0 登记表与扫描器是钉住的 KG 副本（a5c95ec6，登记表 0c794248…，1.23.1，51 个数据集，CYCLE_ATLAS 两条 INTERIM 续到 2026-12-31，KG #389）；生产两端：V6 85d188ec（1.14.0），smartflow 8dbdc957（#182，1.20.0，KG 36214c21，登记表 7d316ca2）', () => {
+test('DRQ-0 登记表与扫描器是钉住的 KG 副本（29dab278，登记表 0c794248…，1.23.1，51 个数据集，CYCLE_ATLAS 两条 INTERIM 续到 2026-12-31，KG #389）；生产两端：V6 85d188ec（1.14.0），smartflow 8dbdc957（#182，1.20.0，KG 36214c21，登记表 7d316ca2）', () => {
   assert.equal(PIN.repository, 'wendy926/knowledge-graph');
-  assert.equal(PIN.commit, 'a5c95ec6ecd30d9c985004406970d4cd21975ad9');
+  assert.equal(PIN.commit, '29dab278f1d325a326cf5f86c24e41835050ebf3');
   assert.equal(PIN.files['datasets.v1.json'], '0c7942488ba92d582de4ba6ba64b8c0f3e1818fe719b1866028bce4d8cd1fa8d');
   assert.equal(PIN.files['dataset-registry-scan.cjs'], '1560ddc6281254909212fbbcd8371c0d90e79f278da740c251e70d3ab2380e1b');
   for (const [file, hash] of Object.entries(PIN.files)) assert.equal(sha256(fs.readFileSync(path.join(DIR, file))), hash, file);

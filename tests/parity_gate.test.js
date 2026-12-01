@@ -161,8 +161,8 @@ test('导入器：默认生效时刻下（K2 早于 11-17 00:24）照原样导�
   assert.equal(count(), 1);
 });
 
-test('现在钉的 1.23.1（KG a5c95ec6）：记号按它的字段写 → PASS（PIT、BASIS 核过，VENDOR 相符）；钉在 1.11.0 的旧记号照现行字段核 PIT', () => {
-  assert.deepEqual([CURRENT.commit, CURRENT.registry_version], ['a5c95ec6ecd30d9c985004406970d4cd21975ad9', '1.23.1']);
+test('现在钉的 1.23.1（KG 29dab278）：记号按它的字段写 → PASS（PIT、BASIS 核过，VENDOR 相符）；钉在 1.11.0 的旧记号照现行字段核 PIT', () => {
+  assert.deepEqual([CURRENT.commit, CURRENT.registry_version], ['29dab278f1d325a326cf5f86c24e41835050ebf3', '1.23.1']);
   const cur = { version: CURRENT.registry_version, sha256: CURRENT.registry_sha256 };
   const tok = `\`DATA:V6_CSI300_INDEX_DAILY@${cur.version}#${cur.sha256}|PIT=OBSERVED_AT|VENDOR=Tushare|BASIS=PRICE/RAW\``;
   const r = direct({ lines: [tok], opts: { registry: CURRENT } });

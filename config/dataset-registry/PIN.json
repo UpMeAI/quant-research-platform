@@ -1,6 +1,6 @@
 {
   "repository": "wendy926/knowledge-graph",
-  "commit": "a5c95ec6ecd30d9c985004406970d4cd21975ad9",
+  "commit": "29dab278f1d325a326cf5f86c24e41835050ebf3",
   "note": "QRP pin of the KG dataset registry (RESEARCH_LIVE_PARITY_V1 ★5 (a), signature page f0fe8e5c, signed text ceb35505). Pinned copies of data/registry/datasets.v1.json and scripts/registry/dataset-registry-scan.cjs, same commit and sha256 as the production pins below. Re-pin: copy both files from the knowledge-graph commit, update the sha256 values, registry_version and production_pins here.",
   "registry_version": "1.23.1",
   "files": {
