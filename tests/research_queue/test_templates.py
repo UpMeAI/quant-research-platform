@@ -191,6 +191,7 @@ class TemplateFiles(unittest.TestCase):
         pinned = {"T-AI-REVIEW-CARD-V1-LINUX-CN_A", "T-AI-CHECK-V1-LINUX-CN_A", "T-AI-REVIEW-CARD-V1-HK-US-CRYPTO", "T-AI-CHECK-V1-HK-US-CRYPTO", "T-AI-MECH-NOTE-V1-LINUX-CN_A", "T-AI-MECH-REVIEW-V1-LINUX-CN_A", "T-AI-PAUSE-CHECK-V1-LINUX"}
         legacy = pinned | {"T-AI-PREREG-V1", "T-AI-REVIEW-CARD-V1-HK-US-CRYPTO", "T-AI-CHECK-V1-HK-US-CRYPTO"}
         heavy_ids = {"T-HEAVY-Q0-LANE-V1-LINUX", "T-HEAVY-LAB-E2E-V1-LINUX"}
+        pinned = pinned | heavy_ids  # w-r-b G1: both heavy templates pinned after the FREEZE_1 review (plan-coord accepted 12-02)
         self.assertTrue(legacy | heavy_ids <= ids)
         for t in reg.templates:
             self.assertEqual(templates.validate_template(t), [], t["template_id"])

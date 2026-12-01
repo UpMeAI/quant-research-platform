@@ -44,7 +44,7 @@ class ShippedTemplates(unittest.TestCase):
             self.assertTrue(reg.is_frozen(t), tid)
             self.assertIn("frozen_page_sha256", pins[tid])
             self.assertEqual(pins[tid]["frozen_page_sha256"], "c53171740c6d59be5ee4171f95b0b07dba71a69def14a430403f099aa8fe6a40" if "LINUX" in tid else None, tid)  # Linux: RQ_TEMPLATES_V1_FREEZE_1; HK: FREEZE_2 not written yet
-        self.assertEqual(len({p["template_sha256"] for p in reg.pins}), 7)
+        self.assertEqual(len({p["template_sha256"] for p in reg.pins}), 9)  # w-r-b G1: + the two heavy pins (FREEZE_1 554d137e, plan-coord accepted 12-02)
 
     def test_unpinned_template_is_refused(self):
         reg = shipped()
