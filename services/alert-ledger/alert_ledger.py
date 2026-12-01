@@ -186,8 +186,8 @@ def malformed_alert(ledger_file, fold):
     return {
         "check": MALFORMED_CHECK, "subject": ledger_file, "class": "data", "severity": "critical", "market": "MULTI",
         "affected": {"kind": "none", "ids": []},
-        "title": "ALERT_LEDGER_MALFORMED: %d malformed line(s), first at line %d" % (fold["bad_lines"], fold["first_bad_at"]),
-        "evidence": "%s#L%d" % (ledger_file, fold["first_bad_at"]),
+        "title": "ALERT_LEDGER_MALFORMED: %d malformed line(s), first at line %d" % (fold["bad_lines"], fold["first_bad_line"]),
+        "evidence": "%s#L%d" % (ledger_file, fold["first_bad_line"]),
     }
 
 
@@ -287,7 +287,7 @@ def _fold_file(path):
     resolved = []
     ignored = 0
     bad_lines = 0
-    first_bad_at = None
+    first_bad_line = None
     last_good_at = None
     for i, line in enumerate(lines):
         try:
@@ -297,8 +297,8 @@ def _fold_file(path):
         if not _valid_event(e):
             # bad line: skipped and counted; the well-formed events around it fold as normal
             bad_lines += 1
-            if first_bad_at is None:
-                first_bad_at = i + 1
+            if first_bad_line is None:
+                first_bad_line = i + 1
             continue
         last_good_at = e["at"]
         cur = open_.get(e["id"])
@@ -316,7 +316,7 @@ def _fold_file(path):
         elif ts_ms(e["at"]) >= ts_ms(cur["last_seen"]):
             open_[e["id"]] = _record(e, cur["first_seen"])
     return {"ok": True, "open": open_, "resolved": resolved, "ignored": ignored, "partial_tail": partial_tail,
-            "bad_lines": bad_lines, "first_bad_at": first_bad_at, "last_good_at": last_good_at}
+            "bad_lines": bad_lines, "first_bad_line": first_bad_line, "last_good_at": last_good_at}
 
 
 def _read_stamps(path):
@@ -382,25 +382,29 @@ def read_ledger_files(paths, now=None, stale_limit_minutes=30, history_days=MIN_
         return unreadable(h["reason"])
     st = h["stamps"]
 
+    # A producer that never stamped is STALE with no age (plan-coord ruling 2 on #233), not UNREADABLE.
+    ref_ms = None
+    no_stamp = None
     if expected_producers is not None:
-        for p in expected_producers:
-            if p not in st:
-                return unreadable("NO_STAMP_FOR_PRODUCER:" + p)
-        ref_ms = min(ts_ms(st[p]) for p in expected_producers)
+        missing = [p for p in expected_producers if p not in st]
+        if missing:
+            no_stamp = "NO_STAMP_FOR_PRODUCER:" + missing[0]
+        else:
+            ref_ms = min(ts_ms(st[p]) for p in expected_producers)
+    elif st:
+        ref_ms = max(ts_ms(v) for v in st.values())
     else:
-        ref_ms = max(ts_ms(v) for v in st.values()) if st else None
-    if ref_ms is None:
-        return unreadable("NO_STAMPS")
+        no_stamp = "NO_STAMPS"
     now_ms = ts_ms(now)
-    age = max(0, (now_ms - ref_ms) // 60000)
-    stale = age > stale_limit_minutes
+    age = None if ref_ms is None else max(0, (now_ms - ref_ms) // 60000)
+    stale = no_stamp is not None or age > stale_limit_minutes
     if f["bad_lines"] > 0 or h["bad_lines"] > 0:
-        degraded = {"badLines": f["bad_lines"], "firstBadAt": f["first_bad_at"], "lastGoodAt": f["last_good_at"],
+        degraded = {"badLines": f["bad_lines"], "firstBadLine": f["first_bad_line"], "lastGoodAt": f["last_good_at"],
                     "heartbeatBadLines": h["bad_lines"]}
     else:
         degraded = None
     status = "STALE" if stale else ("DEGRADED" if degraded else "FRESH")
-    reason = {"STALE": "STALE_OVER_LIMIT", "DEGRADED": "LEDGER_MALFORMED_LINES", "FRESH": None}[status]
+    reason = {"STALE": no_stamp or "STALE_OVER_LIMIT", "DEGRADED": "LEDGER_MALFORMED_LINES", "FRESH": None}[status]
 
     open_list = sorted(f["open"].values(), key=_newest_first("first_seen"))
     cutoff = now_ms - history_days * 86400000
