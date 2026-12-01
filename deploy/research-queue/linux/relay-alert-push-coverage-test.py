@@ -4,6 +4,7 @@
 Run: python3 -I -B deploy/research-queue/linux/relay-alert-push-coverage-test.py   (tests/q137_push_coverage.test.js runs it)
 """
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -80,10 +81,9 @@ class World:
         return ["--agent-state", self.state, "--rules", self.rules, "--mode-file", self.mode, "--ledger-dir", self.ledger,
                 "--runs-log", self.runs, "--now", NOW] + list(extra)
 
-    def run(self, *extra, docker_runner=None):
+    def run(self, *extra, stdin=None):
         args = pc.parser().parse_args(self.argv(*extra))
-        kwargs = {"docker_runner": docker_runner} if docker_runner else {}
-        return pc.run(args, now=pc.parse_time(NOW), **kwargs)
+        return pc.run(args, now=pc.parse_time(NOW), stdin=stdin)
 
     def view(self):
         return alert_ledger.read_ledger(self.ledger, now=NOW)
@@ -187,30 +187,24 @@ class V6(unittest.TestCase):
         self.assertEqual(result["streams"]["v6"]["state"], "NOT_CONFIGURED")
         self.assertEqual(result["streams"]["smartflow"]["state"], "NOT_CONFIGURED")
 
-    def test_docker_read_failure_is_unreadable_with_its_stderr_kept(self):
-        class R:
-            returncode = 255
-            stdout = ""
-            stderr = "/Users/x/.ssh/config line 4: Can't open user config file: Operation not permitted"
+    def test_wrapper_read_failure_is_unreadable_with_its_stderr_kept(self):
         w = World()
-        code, result = w.run("--v6-docker", "ashare-v6-scheduler-1", docker_runner=lambda *a, **k: R())
+        err = "EXIT_255:/Users/x/.ssh/config line 4: Can't open user config file: Operation not permitted"
+        code, result = w.run("--v6-read-error", err)
         self.assertEqual(code, 0)
         self.assertEqual(result["verdict"], "UNREADABLE")
+        self.assertEqual(result["streams"]["v6"]["code"], "V6_READ_FAILED:EXIT_255")
         self.assertEqual([r["subject"] for r in w.open_by_check()[pc.CHECK_UNREADABLE]], ["v6"])
         with open(w.runs, encoding="utf-8") as f:
             line = json.loads(f.read().splitlines()[-1])
         self.assertIn("Operation not permitted", line["errors"]["v6"]["stderr"])
 
-    def test_docker_read_parses_receipts(self):
-        class R:
-            returncode = 0
-            stdout = json.dumps(receipt("2026-12-02T02:00:00.000Z", "e9", "FAILED")) + "\n"
-            stderr = ""
-        seen = []
+    def test_receipts_on_stdin(self):
         w = World()
-        w.run("--v6-docker", "c1", docker_runner=lambda argv, **k: seen.append(argv) or R())
-        self.assertEqual(seen[0][:3], ["docker", "exec", "c1"])
+        text = json.dumps(receipt("2026-12-02T02:00:00.000Z", "e9", "FAILED")) + "\n"
+        code, result = w.run("--v6-receipts", "-", stdin=io.StringIO(text))
         self.assertEqual([r["subject"] for r in w.open_by_check()[pc.CHECK_V6_FAILED]], ["v6:MAIN:e9"])
+        self.assertIn("stdin", w.open_by_check()[pc.CHECK_V6_FAILED][0]["evidence"])
 
 
 class Unreadable(unittest.TestCase):

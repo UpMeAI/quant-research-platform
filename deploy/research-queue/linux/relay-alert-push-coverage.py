@@ -36,7 +36,6 @@ import argparse
 import datetime
 import json
 import os
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,8 +51,6 @@ CHECK_V6_FAILED = "data.push_coverage.v6_failed"
 CHECK_UNREADABLE = "data.push_coverage.source_unreadable"
 V6_DELIVERED = ("SENT", "DEDUPED")
 V6_CONFIG_FACTS = ("NOT_CONFIGURED", "DISABLED")
-V6_DOCKER_SCRIPT = ("for f in $(find /app/data/runtime -name notification-receipts.jsonl 2>/dev/null); "
-                    "do tail -n 5000 \"$f\"; done")
 LEVEL_SEVERITY = {"P0": "critical", "P1": "critical", "P2": "warning", "P3": "info"}
 
 
@@ -233,22 +230,15 @@ def v6_findings(receipts, now, lookback_hours, evidence):
                     "state": "ATTENTION" if failed else "OK"}
 
 
-def read_v6_files(paths):
+def read_v6_files(paths, stdin=None):
+    """Receipt files, or "-" for stdin (the host wrapper pipes them in; this module never reaches into V6 itself)."""
     rows = []
     for p in paths:
-        rows.extend(read_jsonl_text(read_file(p, "V6_RECEIPTS")))
-    return rows, ",".join(paths)
-
-
-def read_v6_docker(container, runner=subprocess.run, docker="docker", timeout=30):
-    try:
-        r = runner([docker, "exec", container, "sh", "-c", V6_DOCKER_SCRIPT], capture_output=True, text=True,
-                   timeout=timeout)
-    except (OSError, subprocess.SubprocessError) as e:
-        raise SourceError("V6_DOCKER_EXEC_FAILED", e)
-    if r.returncode != 0:
-        raise SourceError("V6_DOCKER_EXEC_FAILED:EXIT_%d" % r.returncode, r.stderr)
-    return read_jsonl_text(r.stdout), "docker:%s:/app/data/runtime/**/notification-receipts.jsonl" % container
+        if p == "-":
+            rows.extend(read_jsonl_text((stdin or sys.stdin).read()))
+        else:
+            rows.extend(read_jsonl_text(read_file(p, "V6_RECEIPTS")))
+    return rows, ",".join("stdin" if p == "-" else p for p in paths)
 
 
 # ---------------- run ----------------
@@ -260,7 +250,7 @@ def unreadable_alert(source, err):
             "evidence": clip("%s: %s" % (err.code, err.detail or "-"), 1024)}
 
 
-def run(args, now=None, docker_runner=subprocess.run):
+def run(args, now=None, stdin=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)
     at = iso_z(now)
     producer = args.producer
@@ -276,12 +266,13 @@ def run(args, now=None, docker_runner=subprocess.run):
         result["streams"]["q137"] = {"state": "UNREADABLE", "code": e.code}
         result["errors"]["q137"] = {"code": e.code, "stderr": e.detail}
     v6_failed = None
-    if args.v6_receipts or args.v6_docker:
+    if args.v6_receipts or args.v6_read_error:
         try:
-            if args.v6_docker:
-                receipts, evidence = read_v6_docker(args.v6_docker, runner=docker_runner)
-            else:
-                receipts, evidence = read_v6_files(args.v6_receipts)
+            if args.v6_read_error:
+                # the host wrapper could not read the receipts: its own code and stderr, kept (the 10-09 lesson)
+                code_, _, detail = args.v6_read_error.partition(":")
+                raise SourceError("V6_READ_FAILED:" + clip(code_, 40), detail)
+            receipts, evidence = read_v6_files(args.v6_receipts, stdin=stdin)
             v6_failed, result["streams"]["v6"] = v6_findings(receipts, now, args.lookback_hours, evidence)
         except SourceError as e:
             unreadable.append(unreadable_alert("v6", e))
@@ -330,7 +321,8 @@ def parser():
     p.add_argument("--rules", required=True, help="the agent's rules.json")
     p.add_argument("--mode-file", required=True, help="the agent's MODE file")
     p.add_argument("--v6-receipts", action="append", default=[], help="a V6 notification-receipts.jsonl (repeatable)")
-    p.add_argument("--v6-docker", default=None, help="read V6 receipts from this container (docker exec, read-only)")
+    p.add_argument("--v6-read-error", default=None,
+                   help="CODE:stderr from a host wrapper that could not read the V6 receipts (the stream is UNREADABLE)")
     p.add_argument("--ledger-dir", default=os.environ.get("QRP_ALERT_LEDGER_DIR", alert_ledger.DEFAULT_DIR))
     p.add_argument("--runs-log", default=None, help="append one JSON line per run here")
     p.add_argument("--producer", default="push-coverage")
@@ -342,9 +334,6 @@ def parser():
 
 def main(argv=None):
     args = parser().parse_args(argv)
-    if args.v6_receipts and args.v6_docker:
-        print("push-coverage: --v6-receipts and --v6-docker are exclusive", file=sys.stderr)
-        return 2
     now = parse_time(args.now) if args.now else None
     if args.now and now is None:
         print("push-coverage: bad --now", file=sys.stderr)
