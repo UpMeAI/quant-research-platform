@@ -105,12 +105,12 @@ async function get(server, p, method = 'GET') {
 
 // ---------------- API (AL1 / AL5 / AL8) ----------------
 
-test('AL5 fixture is the frozen nine-case snapshot from the ledger library', () => {
+test('AL5 fixture: the al5-v1 snapshot from the ledger library, every case present (incl. DEGRADED and DEGRADED+STALE)', () => {
   assert.equal(EXPECTED.fixture, 'al5-v1');
-  assert.equal(EXPECTED.cases.length, 9);
+  assert.ok(EXPECTED.cases.length >= 10); for (const name of ['fresh', 'stale', 'corrupt_line', 'corrupt_line_and_stale', 'ledger_missing', 'heartbeat_missing']) assert.ok(EXPECTED.cases.some((c) => c.name === name), name);
 });
 
-test('AL1/AL5: alertsView returns the library reader view unchanged for all nine cases', () => {
+test('AL1/AL5: alertsView returns the library reader view unchanged for every fixture case', () => {
   for (const c of EXPECTED.cases) {
     const view = api.alertsView({ paths: casePaths(c), now: c.input.now, env: caseEnv(c) });
     assert.deepEqual(view, libView(c), c.name);
@@ -158,7 +158,7 @@ test('AL8: /api/alerts has no write path and research-api never calls a ledger w
 
 // ---------------- page (AL4 / AL5 / AL6 / AL7) ----------------
 
-test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and states for all nine cases', async () => {
+test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and states for every fixture case', async () => {
   const model = await workspace.readModel();
   assert.equal(model.strategy_directory.state, 'AVAILABLE');
   const refs = pageRefs(model);
@@ -200,8 +200,12 @@ test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and st
 
     // AL6: "no open alerts" only when can_say_none
     assert.equal(html.includes(NONE_TEXT), view.can_say_none === true, `${c.name}: none text iff can_say_none`);
-    if (consumer.status === 'STALE') assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
-    if (consumer.status === 'DEGRADED') assert.match(html, /告警源有 \d+ 行无法解析/, c.name);
+    if (consumer.status === 'STALE' && view.age_minutes != null) assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
+    if (view.degraded) {
+      assert.ok(html.includes('data-alert-degraded="true"'), `${c.name}: degraded banner`);
+      assert.match(html, /告警账本有 \d+ 行损坏/, c.name);
+      if (consumer.status === 'STALE') assert.match(html, /分钟未更新|更新时间未知/, `${c.name}: stale banner next to the degraded one`);
+    } else assert.ok(!html.includes('data-alert-degraded'), `${c.name}: no degraded banner`);
   }
 });
 
@@ -255,4 +259,31 @@ test('AL8: the page only reads: one GET of /api/alerts next to /api/workspace', 
   const { calls } = await renderStrategies(model, libView(EXPECTED.cases[0]));
   assert.ok(calls.some(([u, m]) => u.startsWith('/api/alerts') && m === 'GET'));
   assert.ok(calls.every(([, m]) => m === 'GET'));
+});
+
+test('AL6: STALE with age_minutes null (never-stamped producer) says 告警源更新时间未知 and the reason, never "N 分钟"', async () => {
+  const model = await workspace.readModel();
+  const fresh = libView(EXPECTED.cases.find((x) => x.name === 'fresh'));
+  for (const reason of ['NO_STAMP_FOR_PRODUCER:v6-run-checks', 'NO_STAMPS']) {
+    const view = { ...fresh, status: 'STALE', reason, age_minutes: null, can_say_none: false };
+    const { html } = await renderStrategies(model, view);
+    assert.deepEqual(statusShown(html), ['STALE']);
+    assert.ok(html.includes('告警源更新时间未知'));
+    assert.ok(html.includes(reason));
+    assert.doesNotMatch(html, /告警源 (null|undefined|\d+) 分钟/);
+    assert.ok(!html.includes(NONE_TEXT));
+    assert.deepEqual(openIdsShown(html).sort(), fresh.open.map((r) => r.id).sort());
+  }
+});
+
+test('AL6: the degraded block shows its first bad line (firstBadLine) and heartbeat bad lines next to the status banner', async () => {
+  const model = await workspace.readModel();
+  const fresh = libView(EXPECTED.cases.find((x) => x.name === 'fresh'));
+  const view = { ...fresh, status: 'DEGRADED', reason: 'LEDGER_MALFORMED_LINES', can_say_none: false,
+    degraded: { badLines: 2, firstBadLine: 7, lastGoodAt: '2026-12-02T03:57:00.000Z', heartbeatBadLines: 1 } };
+  const { html } = await renderStrategies(model, view);
+  assert.deepEqual(statusShown(html), ['DEGRADED']);
+  assert.match(html, /告警账本有 2 行损坏，自第 7 行起/);
+  assert.match(html, /心跳文件有 1 行损坏/);
+  assert.ok(!html.includes(NONE_TEXT));
 });

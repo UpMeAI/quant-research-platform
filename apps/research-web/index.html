@@ -114,14 +114,18 @@ function alertRowRefs(overview){const refs=new Set();for(const section of overvi
 function indexAlerts(view,refs){const byRef=new Map();const unattached=[];if(!view||view.status==='UNREADABLE'||!Array.isArray(view.open))return {byRef,unattached};for(const r of view.open){const hits=r.affected&&r.affected.kind==='strategy'?uniqueList(r.affected.ids.filter((id)=>refs.has(id))):[];if(!hits.length){unattached.push(r);continue;}for(const id of hits){if(!byRef.has(id))byRef.set(id,[]);byRef.get(id).push(r);}}return {byRef,unattached};}
 function uniqueList(items){return [...new Set(items)];}
 /** 策略卡 / 上级账本上的告警标记：只列挂到这一行的 OPEN 告警，按读取器顺序（最新在前）。 */
-function cardAlerts(refs){const keys=uniqueList(refs.filter(Boolean));const seen=new Set();const rows=[];for(const key of keys)for(const r of ALERT_INDEX.byRef.get(key)||[])if(!seen.has(r.id)){seen.add(r.id);rows.push(r);}if(!rows.length)return '';const stale=ALERTS_VIEW&&ALERTS_VIEW.status!=='FRESH'?`（告警源${ALERTS_VIEW.status==='STALE'?`已 ${esc(ALERTS_VIEW.age_minutes)} 分钟未更新`:'部分行无法解析'}，见页首告警区）`:'';return `<div class="card-alerts" data-alerts-for="${esc(keys.join(' '))}"><p>未解除告警 ${rows.length} 条${stale}</p><ul class="alert-list">${rows.map(alertItem).join('')}</ul></div><!--card-alerts-->`;}
-const pickField=(v,...names)=>{for(const name of names)if(v&&v[name]!=null)return v[name];return null;};
+/** 告警源多久没更新：读取器给的 age_minutes 原样写；为 null（有生产者从未写过心跳等）时写「更新时间未知」，绝不写「N 分钟」。全页只有这一处。 */
+function alertAgeText(v,fresh=false){if(v.age_minutes==null||!Number.isFinite(Number(v.age_minutes)))return `告警源更新时间未知（${esc(v.reason||'UNKNOWN')}）`;return fresh?`告警源 ${esc(v.age_minutes)} 分钟前更新`:`告警源 ${esc(v.age_minutes)} 分钟未更新`;}
+/** 坏行块（degraded，非 null 时总要显示，与 STALE 横幅并列）。首个坏行的字段名只在这里读：firstBadLine（终版），旧头叫 firstBadAt。 */
+const alertFirstBadLine=(d)=>(d.firstBadLine!=null?d.firstBadLine:d.firstBadAt!=null?d.firstBadAt:null);
+function alertDegradedText(v){const d=v.degraded;if(!d||v.status==='UNREADABLE')return '';const first=alertFirstBadLine(d);const parts=[];if(d.badLines>0)parts.push(`告警账本有 ${esc(d.badLines)} 行损坏${first!=null?`，自第 ${esc(first)} 行起`:''}`);if(d.heartbeatBadLines>0)parts.push(`心跳文件有 ${esc(d.heartbeatBadLines)} 行损坏`);return `${parts.join('；')}；以下为其余完好记录，可能不全（最后一条完好记录 ${d.lastGoodAt?alertTime(d.lastGoodAt):'无'}）。`;}
+function cardAlerts(refs){const keys=uniqueList(refs.filter(Boolean));const seen=new Set();const rows=[];for(const key of keys)for(const r of ALERT_INDEX.byRef.get(key)||[])if(!seen.has(r.id)){seen.add(r.id);rows.push(r);}if(!rows.length)return '';const v=ALERTS_VIEW;const notes=[];if(v&&v.status==='STALE')notes.push(alertAgeText(v));if(v&&v.degraded)notes.push('告警账本有损坏行');const note=notes.length?`（${notes.join('；')}，见页首告警区）`:'';return `<div class="card-alerts" data-alerts-for="${esc(keys.join(' '))}"><p>未解除告警 ${rows.length} 条${note}</p><ul class="alert-list">${rows.map(alertItem).join('')}</ul></div><!--card-alerts-->`;}
 function alertBannerText(v){
   if(v.status==='UNREADABLE')return `告警源无法读取（${esc(v.reason||'UNKNOWN')}）：本页无法确认现在有没有未解除的告警。`;
-  const open=v.open.length;const age=v.age_minutes;
-  if(v.status==='STALE')return `告警源 ${esc(age)} 分钟未更新（上限 ${esc(v.stale_limit_minutes)} 分钟）：下面是最后一次写入时的 ${open} 条未解除告警，现在可能已经变化。`;
-  if(v.status==='DEGRADED'){const bad=pickField(v,'bad_lines','badLines');const first=pickField(v,'first_bad_at','firstBadAt');const lastGood=pickField(v,'last_good_at','lastGoodAt');const late=Number.isFinite(age)&&Number.isFinite(v.stale_limit_minutes)&&age>v.stale_limit_minutes?`；告警源 ${esc(age)} 分钟未更新`:'';return `告警源有 ${esc(Array.isArray(bad)?bad.length:bad)} 行无法解析（首个坏行 ${esc(first==null?'未知':first)}；最后一条完好记录 ${esc(lastGood==null?'未知':lastGood)}${late}）：下面只列出能读出的 ${open} 条未解除告警，可能不全。`;}
-  return `告警源 ${esc(age)} 分钟前更新。${v.can_say_none===true?'暂无未解除告警。':`未解除 ${open} 条。`}`;
+  const open=v.open.length;
+  if(v.status==='STALE')return `${alertAgeText(v)}${v.age_minutes!=null?`（上限 ${esc(v.stale_limit_minutes)} 分钟）`:''}：下面是最后一次写入时的 ${open} 条未解除告警，现在可能已经变化。`;
+  if(v.status==='DEGRADED')return `${alertAgeText(v,true)}，但告警账本有损坏行：下面只列出能读出的 ${open} 条未解除告警。`;
+  return `${alertAgeText(v,true)}。${v.can_say_none===true?'暂无未解除告警。':`未解除 ${open} 条。`}`;
 }
 function alertBannerTone(v){if(v.status==='UNREADABLE')return 'bad';if(v.status!=='FRESH')return 'warn';if(v.can_say_none===true)return 'ok';return v.open.some((r)=>r.severity==='critical')?'bad':'warn';}
 function alertsPanel(){const v=ALERTS_VIEW||alertUnreadable('ALERT_VIEW_NOT_LOADED');const role=v.status==='FRESH'?'status':'alert';let body='';
@@ -129,7 +133,7 @@ function alertsPanel(){const v=ALERTS_VIEW||alertUnreadable('ALERT_VIEW_NOT_LOAD
     if(v.open.length)body+=`<p class="research-meta">未解除 ${v.open.length} 条：${attached} 条挂在下方对应的策略卡上，${unattached.length} 条不属于本页任何策略行。</p>`;
     if(unattached.length)body+=`<section class="alerts-unattached" aria-labelledby="alerts-unattached-title"><h3 id="alerts-unattached-title">不属于本页策略行的告警 · ${unattached.length} 条</h3><ul class="alert-list">${unattached.map(alertItem).join('')}</ul></section><!--alerts-unattached-->`;
     body+=`<details class="alert-history"><summary>最近 ${esc(v.history_days||7)} 天已解除 · ${v.history.length} 条</summary><div class="detail-body"><ul class="alert-list">${v.history.map(alertHistoryItem).join('')}</ul></div></details>`;}
-  return `<section class="alerts-panel" aria-labelledby="alerts-title" data-alert-status="${esc(v.status)}"><div class="section-head"><h2 id="alerts-title">业务与数据告警</h2><p>只读 · 与飞书、Desk 读同一份告警台账</p></div><p id="alert-banner" class="alert-banner ${alertBannerTone(v)}" role="${role}">${alertBannerText(v)}</p>${body}</section>`;}
+  return `<section class="alerts-panel" aria-labelledby="alerts-title" data-alert-status="${esc(v.status)}"><div class="section-head"><h2 id="alerts-title">业务与数据告警</h2><p>只读 · 与飞书、Desk 读同一份告警台账</p></div><p id="alert-banner" class="alert-banner ${alertBannerTone(v)}" role="${role}">${alertBannerText(v)}</p>${alertDegradedText(v)?`<p id="alert-degraded" class="alert-banner warn" role="alert" data-alert-degraded="true">${alertDegradedText(v)}</p>`:''}${body}</section>`;}
 const alertKey=(v)=>JSON.stringify({...(v||{}),read_at:null,age_minutes:null});
 /** 定时重读（一个刷新周期 = ALERT_REFRESH_MS）：内容变了才整页重排；只差「几分钟前」时只换告警横幅的文字。 */
 async function refreshAlerts(){const v=await loadAlerts();const changed=alertKey(v)!==alertKey(ALERTS_VIEW);ALERTS_VIEW=v;if(effectiveRoute()!=='strategies'||!lastModel)return;if(changed){render(lastModel);return;}const banner=$('alert-banner');if(banner)banner.innerHTML=alertBannerText(v);}
