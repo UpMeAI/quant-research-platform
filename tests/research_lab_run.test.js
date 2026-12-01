@@ -131,3 +131,26 @@ test('driver-result.json is written once: a second attempt in the same attempt d
   assert.equal(driver.main(['--config', w.configPath], w.env, { run: okRun([]), lab: labThatCalls(null) }), 65);
   assert.equal(fs.readFileSync(path.join(w.attempt, 'driver-result.json'), 'utf8'), first);
 });
+
+test('F3: containerSpec pins the container to the research CPUs (--cpuset-cpus 0-7,16-23), and the driver argv still equals it', () => {
+  const w = world(); const calls = [];
+  const argv = launch.containerSpec(specOf(w.config.container, 'RQT-LINUX-20261124-aaaa1111')).argv;
+  assert.equal(argv[argv.indexOf('--cpuset-cpus') + 1], '0-7,16-23');
+  assert.ok(argv.indexOf('--cpuset-cpus') < argv.indexOf('--entrypoint'), 'a docker option, before the image');
+  assert.equal(driver.main(['--config', w.configPath], w.env, { run: okRun(calls), lab: labThatCalls(null) }), 0);
+  assert.deepEqual(calls[0], argv);
+});
+
+test('F4: non-normalised paths are refused by containerSpec before the root and holdout checks', () => {
+  const c = world().config.container;
+  for (const p of ['/srv/research-lane/../v6-prod/x', '/srv/research-lane//w24/lane', '/srv/research-lane/./w24/lane', '/srv/research-lane/w24/lane/', '/srv/research-lane/w24/../holdout']) {
+    assert.throws(() => launch.containerSpec({ ...specOf(c, 'X'), laneCopy: p }), (e) => e.code === 'EXPERIMENT_LAUNCH_PATH_INVALID', p);
+  }
+});
+
+test('F4: the host driver refuses a mounted path whose real path differs (symlink), exit 64 PATH_NOT_REAL', () => {
+  const w = world();
+  const real = path.join(w.dir, 'holdout-real'); fs.mkdirSync(real); const link = path.join(w.dir, 'lane-link'); fs.symlinkSync(real, link);
+  assert.equal(driver.realPathRefusal([link]), `PATH_NOT_REAL:${link}`);
+  assert.equal(driver.realPathRefusal([real, '/srv/research-lane/not-on-this-host']), null);
+});
