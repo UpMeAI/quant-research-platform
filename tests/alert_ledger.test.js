@@ -106,7 +106,7 @@ test('AL1: a ledger line whose id does not match check + subject is a bad line (
   assert.equal(v.status, 'DEGRADED');
   assert.equal(v.reason, 'LEDGER_MALFORMED_LINES');
   assert.deepEqual(v.open, []);
-  assert.deepEqual(v.degraded, { badLines: 1, firstBadAt: 1, lastGoodAt: null, heartbeatBadLines: 0 });
+  assert.deepEqual(v.degraded, { badLines: 1, firstBadLine: 1, lastGoodAt: null, heartbeatBadLines: 0 });
   assert.equal(v.can_say_none, false);
 });
 
@@ -130,7 +130,7 @@ test('DEGRADED: one malformed line among valid ones lists every valid alert and 
   assert.equal(v.reason, 'LEDGER_MALFORMED_LINES');
   assert.equal(v.age_minutes, 1);
   assert.deepEqual(v.open.map((r) => r.check), ['data.export_late', 'business.plan_missing']);
-  assert.deepEqual(v.degraded, { badLines: 1, firstBadAt: 2, lastGoodAt: '2026-12-02T01:05:00.000Z', heartbeatBadLines: 0 });
+  assert.deepEqual(v.degraded, { badLines: 1, firstBadLine: 2, lastGoodAt: '2026-12-02T01:05:00.000Z', heartbeatBadLines: 0 });
   assert.equal(v.can_say_none, false);
   // all alerts resolved: still no "none" while a bad line exists
   al.resolve(dir, BASE, { producer: 'q137', at: '2026-12-02T01:07:00.000Z' });
@@ -147,7 +147,7 @@ test('DEGRADED: a malformed heartbeat line is skipped and counted, other stamps 
   fs.appendFileSync(al.ledgerPaths(dir).heartbeat, 'garbage\n');
   const v = read(dir, '2026-12-02T01:02:00.000Z');
   assert.equal(v.status, 'DEGRADED');
-  assert.deepEqual(v.degraded, { badLines: 0, firstBadAt: null, lastGoodAt: null, heartbeatBadLines: 1 });
+  assert.deepEqual(v.degraded, { badLines: 0, firstBadLine: null, lastGoodAt: null, heartbeatBadLines: 1 });
   assert.equal(v.age_minutes, 2);
   assert.equal(v.can_say_none, false);
 });
@@ -233,11 +233,42 @@ test('AL6: missing ledger dir, missing stamp, or a never-stamped expected produc
   assert.equal(noStamp.status, 'UNREADABLE');
   assert.equal(noStamp.reason, 'HEARTBEAT_MISSING');
 
+});
+
+test('AL6 (plan-coord ruling 2): a never-stamped expected producer -> STALE, age null, reason kept, alerts still listed', () => {
+  const dir = tmpDir();
+  al.fire(dir, BASE, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
   al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
-  const missing = read(dir, '2026-12-02T01:01:00.000Z', { expectedProducers: ['q137', 'freshness-sweep'] });
-  assert.equal(missing.status, 'UNREADABLE');
-  assert.equal(missing.reason, 'NO_STAMP_FOR_PRODUCER:freshness-sweep');
-  assert.equal(missing.open, null);
+  const v = read(dir, '2026-12-02T01:01:00.000Z', { expectedProducers: ['q137', 'freshness-sweep'] });
+  assert.equal(v.status, 'STALE');
+  assert.equal(v.reason, 'NO_STAMP_FOR_PRODUCER:freshness-sweep');
+  assert.equal(v.age_minutes, null);
+  assert.equal(v.can_say_none, false);
+  assert.deepEqual(v.stamps, { q137: '2026-12-02T01:00:00.000Z' });
+  assert.deepEqual(v.open.map((r) => r.id), [al.alertId(BASE.check, BASE.subject)]);
+});
+
+test('AL6 (plan-coord ruling 2): a heartbeat file with no stamps -> STALE NO_STAMPS, never "none"', () => {
+  const dir = tmpDir();
+  al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
+  // an empty heartbeat file beside an empty ledger: move the real one aside, create an empty one
+  const hb = al.ledgerPaths(dir).heartbeat;
+  fs.renameSync(hb, `${hb}.aside-test`);
+  fs.closeSync(fs.openSync(hb, 'wx'));
+  const v = read(dir, '2026-12-02T01:01:00.000Z');
+  assert.equal(v.status, 'STALE');
+  assert.equal(v.reason, 'NO_STAMPS');
+  assert.equal(v.age_minutes, null);
+  assert.equal(v.can_say_none, false);
+  assert.deepEqual(v.stamps, {});
+  assert.deepEqual(v.open, []);
+  assert.equal(v.degraded, null);
+  // only malformed heartbeat lines: still NO_STAMPS, plus the degraded block
+  fs.appendFileSync(hb, 'garbage\n');
+  const w = read(dir, '2026-12-02T01:01:00.000Z');
+  assert.equal(w.status, 'STALE');
+  assert.equal(w.reason, 'NO_STAMPS');
+  assert.deepEqual(w.degraded, { badLines: 0, firstBadLine: null, lastGoodAt: null, heartbeatBadLines: 1 });
 });
 
 test('AL6: the stamp alone creates an empty ledger, so a fresh writer with no alerts reads FRESH', () => {
@@ -431,7 +462,7 @@ test('DEGRADED: python reconcile on a ledger with a bad line writes the same mal
   ].join('\n');
   const r = spawnSync('python3', ['-I', '-B', '-c', script, PY_LIB_DIR, pyDir, JSON.stringify(BASE)], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), { status: 'DEGRADED', degraded: { badLines: 1, firstBadAt: 2, lastGoodAt: '2026-12-02T01:11:00.000Z', heartbeatBadLines: 0 } });
+  assert.deepEqual(JSON.parse(r.stdout), { status: 'DEGRADED', degraded: { badLines: 1, firstBadLine: 2, lastGoodAt: '2026-12-02T01:11:00.000Z', heartbeatBadLines: 0 } });
   al.reconcile(jsDir, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:10:00.000Z', firing: [BASE] });
   al.reconcile(jsDir, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:11:00.000Z', firing: [BASE] });
   // same events except the subject, which is each ledger's own path

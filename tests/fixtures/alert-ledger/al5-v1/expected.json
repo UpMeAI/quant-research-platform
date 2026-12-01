@@ -1,7 +1,7 @@
 {
   "schema": "qrp.alert_ledger.fixture.v1",
   "fixture": "al5-v1",
-  "note": "Hand-derived expected outputs for one ledger snapshot. Every consumer (Feishu text, desk, QRP #strategies) must show exactly consumer.open ids and consumer.history ids with these states for each case (AL5). UNREADABLE means open/history are null and the page must say the source is unreadable, never 'no alerts' (AL6). DEGRADED (malformed lines, plan-coord ruling on #233) still lists every well-formed alert; the page shows a malformed-ledger banner and never 'no alerts'. A non-null degraded block under STALE also needs that banner.",
+  "note": "Hand-derived expected outputs for one ledger snapshot. Every consumer (Feishu text, desk, QRP #strategies) must show exactly consumer.open ids and consumer.history ids with these states for each case (AL5). UNREADABLE means open/history are null and the page must say the source is unreadable, never 'no alerts' (AL6). DEGRADED (malformed lines, plan-coord ruling on #233) still lists every well-formed alert; the page shows a malformed-ledger banner and never 'no alerts'. A non-null degraded block under STALE also needs that banner. STALE with age_minutes null (reason NO_STAMP_FOR_PRODUCER:<p> or NO_STAMPS) means a producer never stamped; the page says so and never says "no alerts".",
   "records": {
     "D": {"id":"al_efab63b5d52500c51049","check":"business.switch_contradicts_signed","subject":"crypto.c17.shadow_switch","class":"business","severity":"critical","market":"CRYPTO","affected":{"kind":"strategy","ids":["C17_SHADOW"]},"title":"Shadow switch is OFF but its signed value is ON","evidence":"q137/evidence/switch/20261202T0355Z.json","producer":"q137","first_seen":"2026-12-02T03:55:00.000Z","last_seen":"2026-12-02T03:56:00.000Z","state":"OPEN","resolved_at":null},
     "F": {"id":"al_5a3f31c06c8703a18f9e","check":"data.pit_lineage_failed","subject":"lineage.wal","class":"data","severity":"critical","market":"MULTI","affected":{"kind":"none","ids":[]},"title":"Lineage WAL PIT check failed","evidence":"ops/freshness-sweep/20261201T2000Z.json","producer":"freshness-sweep","first_seen":"2026-12-01T20:00:00.000Z","last_seen":"2026-12-01T20:00:00.000Z","state":"OPEN","resolved_at":null},
@@ -44,19 +44,31 @@
     {
       "name": "expected_producer_never_stamped",
       "input": {"ledger":"ledger.jsonl","heartbeat":"heartbeat.jsonl","now":"2026-12-02T04:00:00.000Z","stale_limit_minutes":30,"history_days":7,"expected_producers":["q137","freshness-sweep","v6-run-checks"]},
-      "view": {"status":"UNREADABLE","reason":"NO_STAMP_FOR_PRODUCER:v6-run-checks","age_minutes":null,"can_say_none":false,"stamps":null,"open":null,"history":null,"ignored_resolves":null,"partial_tail":false,"degraded":null},
-      "consumer": {"status":"UNREADABLE","open":null,"history":null}
+      "view": {"status":"STALE","reason":"NO_STAMP_FOR_PRODUCER:v6-run-checks","age_minutes":null,"can_say_none":false,"stamps":{"freshness-sweep":"2026-12-02T03:50:00.000Z","q137":"2026-12-02T03:57:00.000Z"},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":null},
+      "consumer": {"status":"STALE","open":[["al_efab63b5d52500c51049","OPEN"],["al_5a3f31c06c8703a18f9e","OPEN"],["al_a84e5ff98ed1d22222f7","OPEN"],["al_3d26504b03d43894af14","OPEN"]],"history":[["al_a84e5ff98ed1d22222f7","RESOLVED","2026-11-30T03:00:00.000Z"]]}
+    },
+    {
+      "name": "heartbeat_no_stamps",
+      "input": {"ledger":"ledger.jsonl","heartbeat":"heartbeat_empty.jsonl","now":"2026-12-02T04:00:00.000Z","stale_limit_minutes":30,"history_days":7,"expected_producers":null},
+      "view": {"status":"STALE","reason":"NO_STAMPS","age_minutes":null,"can_say_none":false,"stamps":{},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":null},
+      "consumer": {"status":"STALE","open":[["al_efab63b5d52500c51049","OPEN"],["al_5a3f31c06c8703a18f9e","OPEN"],["al_a84e5ff98ed1d22222f7","OPEN"],["al_3d26504b03d43894af14","OPEN"]],"history":[["al_a84e5ff98ed1d22222f7","RESOLVED","2026-11-30T03:00:00.000Z"]]}
+    },
+    {
+      "name": "heartbeat_no_stamps_expected_producers",
+      "input": {"ledger":"ledger_all_resolved.jsonl","heartbeat":"heartbeat_empty.jsonl","now":"2026-12-02T04:00:00.000Z","stale_limit_minutes":30,"history_days":7,"expected_producers":["q137","freshness-sweep"]},
+      "view": {"status":"STALE","reason":"NO_STAMP_FOR_PRODUCER:q137","age_minutes":null,"can_say_none":false,"stamps":{},"open":[],"history":["A_all_resolved"],"ignored_resolves":0,"partial_tail":false,"degraded":null},
+      "consumer": {"status":"STALE","open":[],"history":[["al_9bb28906404431f22d19","RESOLVED","2026-12-01T10:00:00.000Z"]]}
     },
     {
       "name": "corrupt_line",
       "input": {"ledger":"ledger_corrupt.jsonl","heartbeat":"heartbeat.jsonl","now":"2026-12-02T04:00:00.000Z","stale_limit_minutes":30,"history_days":7,"expected_producers":["q137","freshness-sweep"]},
-      "view": {"status":"DEGRADED","reason":"LEDGER_MALFORMED_LINES","age_minutes":10,"can_say_none":false,"stamps":{"freshness-sweep":"2026-12-02T03:50:00.000Z","q137":"2026-12-02T03:57:00.000Z"},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":{"badLines":1,"firstBadAt":4,"lastGoodAt":"2026-12-02T03:57:00.000Z","heartbeatBadLines":0}},
+      "view": {"status":"DEGRADED","reason":"LEDGER_MALFORMED_LINES","age_minutes":10,"can_say_none":false,"stamps":{"freshness-sweep":"2026-12-02T03:50:00.000Z","q137":"2026-12-02T03:57:00.000Z"},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":{"badLines":1,"firstBadLine":4,"lastGoodAt":"2026-12-02T03:57:00.000Z","heartbeatBadLines":0}},
       "consumer": {"status":"DEGRADED","open":[["al_efab63b5d52500c51049","OPEN"],["al_5a3f31c06c8703a18f9e","OPEN"],["al_a84e5ff98ed1d22222f7","OPEN"],["al_3d26504b03d43894af14","OPEN"]],"history":[["al_a84e5ff98ed1d22222f7","RESOLVED","2026-11-30T03:00:00.000Z"]]}
     },
     {
       "name": "corrupt_line_and_stale",
       "input": {"ledger":"ledger_corrupt.jsonl","heartbeat":"heartbeat.jsonl","now":"2026-12-02T05:00:00.000Z","stale_limit_minutes":30,"history_days":7,"expected_producers":["q137","freshness-sweep"]},
-      "view": {"status":"STALE","reason":"STALE_OVER_LIMIT","age_minutes":70,"can_say_none":false,"stamps":{"freshness-sweep":"2026-12-02T03:50:00.000Z","q137":"2026-12-02T03:57:00.000Z"},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":{"badLines":1,"firstBadAt":4,"lastGoodAt":"2026-12-02T03:57:00.000Z","heartbeatBadLines":0}},
+      "view": {"status":"STALE","reason":"STALE_OVER_LIMIT","age_minutes":70,"can_say_none":false,"stamps":{"freshness-sweep":"2026-12-02T03:50:00.000Z","q137":"2026-12-02T03:57:00.000Z"},"open":["D","F","B2","C"],"history":["B1"],"ignored_resolves":1,"partial_tail":false,"degraded":{"badLines":1,"firstBadLine":4,"lastGoodAt":"2026-12-02T03:57:00.000Z","heartbeatBadLines":0}},
       "consumer": {"status":"STALE","open":[["al_efab63b5d52500c51049","OPEN"],["al_5a3f31c06c8703a18f9e","OPEN"],["al_a84e5ff98ed1d22222f7","OPEN"],["al_3d26504b03d43894af14","OPEN"]],"history":[["al_a84e5ff98ed1d22222f7","RESOLVED","2026-11-30T03:00:00.000Z"]]}
     },
     {
