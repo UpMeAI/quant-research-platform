@@ -96,16 +96,105 @@ test('AL1: the writer rejects records missing or violating AL1 fields', () => {
   assert.equal(fs.existsSync(al.ledgerPaths(dir).ledger), false, 'nothing written for invalid input');
 });
 
-test('AL1: a ledger line whose id does not match check + subject makes the ledger UNREADABLE', () => {
+test('AL1: a ledger line whose id does not match check + subject is a bad line (DEGRADED), never folded', () => {
   const dir = tmpDir();
   al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
   const line = { schema: 'qrp.alert_ledger.event.v1', event: 'OPEN', id: 'al_00000000000000000000', at: '2026-12-02T01:00:00.000Z',
     producer: 'q137', ...BASE };
   fs.appendFileSync(al.ledgerPaths(dir).ledger, JSON.stringify(line) + '\n');
   const v = read(dir, '2026-12-02T01:01:00.000Z');
+  assert.equal(v.status, 'DEGRADED');
+  assert.equal(v.reason, 'LEDGER_MALFORMED_LINES');
+  assert.deepEqual(v.open, []);
+  assert.deepEqual(v.degraded, { badLines: 1, firstBadAt: 1, lastGoodAt: null, heartbeatBadLines: 0 });
+  assert.equal(v.can_say_none, false);
+});
+
+// ---------------- malformed lines: DEGRADED, not fail-closed (plan-coord ruling on #233) ----------------
+
+const OTHER = { ...BASE, check: 'data.export_late', subject: 'v6.post_close_export', class: 'data', affected: { kind: 'book', ids: ['CN_STOCK_BOOK'] } };
+
+function ledgerWithBadLine() {
+  const dir = tmpDir();
+  al.fire(dir, BASE, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
+  fs.appendFileSync(al.ledgerPaths(dir).ledger, '{"schema":"qrp.alert_ledger.event.v1","event":"OPEN"\n');
+  al.fire(dir, OTHER, { producer: 'freshness-sweep', at: '2026-12-02T01:05:00.000Z' });
+  al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:05:00.000Z' });
+  return dir;
+}
+
+test('DEGRADED: one malformed line among valid ones lists every valid alert and never says none', () => {
+  const dir = ledgerWithBadLine();
+  const v = read(dir, '2026-12-02T01:06:00.000Z');
+  assert.equal(v.status, 'DEGRADED');
+  assert.equal(v.reason, 'LEDGER_MALFORMED_LINES');
+  assert.equal(v.age_minutes, 1);
+  assert.deepEqual(v.open.map((r) => r.check), ['data.export_late', 'business.plan_missing']);
+  assert.deepEqual(v.degraded, { badLines: 1, firstBadAt: 2, lastGoodAt: '2026-12-02T01:05:00.000Z', heartbeatBadLines: 0 });
+  assert.equal(v.can_say_none, false);
+  // all alerts resolved: still no "none" while a bad line exists
+  al.resolve(dir, BASE, { producer: 'q137', at: '2026-12-02T01:07:00.000Z' });
+  al.resolve(dir, OTHER, { producer: 'freshness-sweep', at: '2026-12-02T01:07:00.000Z' });
+  const w = read(dir, '2026-12-02T01:08:00.000Z');
+  assert.equal(w.status, 'DEGRADED');
+  assert.deepEqual(w.open, []);
+  assert.equal(w.can_say_none, false);
+});
+
+test('DEGRADED: a malformed heartbeat line is skipped and counted, other stamps still count', () => {
+  const dir = tmpDir();
+  al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
+  fs.appendFileSync(al.ledgerPaths(dir).heartbeat, 'garbage\n');
+  const v = read(dir, '2026-12-02T01:02:00.000Z');
+  assert.equal(v.status, 'DEGRADED');
+  assert.deepEqual(v.degraded, { badLines: 0, firstBadAt: null, lastGoodAt: null, heartbeatBadLines: 1 });
+  assert.equal(v.age_minutes, 2);
+  assert.equal(v.can_say_none, false);
+});
+
+test('DEGRADED + old stamp -> STALE wins the status, the degraded block is still reported', () => {
+  const dir = ledgerWithBadLine();
+  const v = read(dir, '2026-12-02T02:00:00.000Z');
+  assert.equal(v.status, 'STALE');
+  assert.equal(v.degraded.badLines, 1);
+  assert.equal(v.open.length, 2);
+});
+
+test('UNREADABLE is only for an unreadable file (here: the ledger path is a directory)', () => {
+  const dir = tmpDir();
+  al.stamp(dir, { producer: 'q137', at: '2026-12-02T01:00:00.000Z' });
+  const p = al.ledgerPaths(dir).ledger;
+  fs.renameSync(p, `${p}.aside-test`);
+  fs.mkdirSync(p);
+  const v = read(dir, '2026-12-02T01:01:00.000Z');
   assert.equal(v.status, 'UNREADABLE');
-  assert.equal(v.reason, 'LEDGER_MALFORMED_LINE:1');
+  assert.equal(v.reason, 'LEDGER_READ_ERROR');
   assert.equal(v.open, null);
+  assert.equal(v.degraded, null);
+});
+
+test('reconcile appends one ALERT_LEDGER_MALFORMED alert when it sees bad lines (deduplicated by id)', () => {
+  const dir = ledgerWithBadLine();
+  const p = al.ledgerPaths(dir).ledger;
+  al.reconcile(dir, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:10:00.000Z', firing: [BASE] });
+  al.reconcile(dir, { producer: 'freshness-sweep', check: OTHER.check, at: '2026-12-02T01:11:00.000Z', firing: [OTHER] });
+  const lines = fs.readFileSync(p, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch (_) { return null; } });
+  const mal = lines.filter((l) => l && l.check === 'alert_ledger.malformed');
+  assert.equal(mal.length, 1, 'exactly one malformed-ledger event across two producer runs');
+  assert.equal(mal[0].event, 'OPEN');
+  assert.equal(mal[0].subject, p);
+  assert.equal(mal[0].id, al.alertId('alert_ledger.malformed', p));
+  assert.equal(mal[0].class, 'data');
+  assert.equal(mal[0].severity, 'critical');
+  assert.equal(mal[0].market, 'MULTI');
+  assert.deepEqual(mal[0].affected, { kind: 'none', ids: [] });
+  const v = read(dir, '2026-12-02T01:12:00.000Z');
+  assert.equal(v.status, 'DEGRADED');
+  assert.deepEqual(v.open.map((r) => r.check).sort(), ['alert_ledger.malformed', 'business.plan_missing', 'data.export_late']);
+  // a clean ledger never gets one
+  const clean = tmpDir();
+  al.reconcile(clean, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:10:00.000Z', firing: [BASE] });
+  assert.equal(read(clean, '2026-12-02T01:11:00.000Z').open.some((r) => r.check === 'alert_ledger.malformed'), false);
 });
 
 // ---------------- AL6 ----------------
@@ -237,6 +326,7 @@ function expectedView(c) {
     history: expand(e.history),
     ignored_resolves: e.ignored_resolves,
     partial_tail: e.partial_tail,
+    degraded: e.degraded,
   };
 }
 
@@ -324,4 +414,31 @@ test('AL1/AL5: the python writer and the node writer produce ledgers each reader
   assert.deepEqual(vPy.open.map((x) => x.subject), ['S2']);
   assert.deepEqual(vPy.history.map((x) => [x.subject, x.first_seen, x.last_seen, x.resolved_at]),
     [['PV_CN_STOCK_BOOK_TREND_V1', '2026-12-02T01:00:00.000Z', '2026-12-02T01:10:00.000Z', '2026-12-02T01:20:00.000Z']]);
+});
+
+test('DEGRADED: python reconcile on a ledger with a bad line writes the same malformed alert as node, once', { skip: !python && 'python3 (>= 3.8) not on PATH' }, () => {
+  const jsDir = ledgerWithBadLine();
+  const pyDir = ledgerWithBadLine();
+  const script = [
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'import alert_ledger as al',
+    'd = sys.argv[2]; base = json.loads(sys.argv[3])',
+    'al.reconcile(d, producer="q137", check=base["check"], at="2026-12-02T01:10:00.000Z", firing=[base])',
+    'al.reconcile(d, producer="q137", check=base["check"], at="2026-12-02T01:11:00.000Z", firing=[base])',
+    'v = al.read_ledger(d, now="2026-12-02T01:12:00.000Z")',
+    'print(json.dumps({"status": v["status"], "degraded": v["degraded"]}))',
+  ].join('\n');
+  const r = spawnSync('python3', ['-I', '-B', '-c', script, PY_LIB_DIR, pyDir, JSON.stringify(BASE)], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { status: 'DEGRADED', degraded: { badLines: 1, firstBadAt: 2, lastGoodAt: '2026-12-02T01:11:00.000Z', heartbeatBadLines: 0 } });
+  al.reconcile(jsDir, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:10:00.000Z', firing: [BASE] });
+  al.reconcile(jsDir, { producer: 'q137', check: BASE.check, at: '2026-12-02T01:11:00.000Z', firing: [BASE] });
+  // same events except the subject, which is each ledger's own path
+  const parse = (d) => fs.readFileSync(al.ledgerPaths(d).ledger, 'utf8').trim().split('\n')
+    .map((l) => { try { return JSON.parse(l); } catch (_) { return 'BAD'; } })
+    .map((e) => (e !== 'BAD' && e.check === 'alert_ledger.malformed' ? { ...e, id: 'X', subject: 'X', title: 'X', evidence: 'X' } : e));
+  assert.deepEqual(parse(pyDir), parse(jsDir));
+  assert.equal(parse(pyDir).filter((e) => e !== 'BAD' && e.check === 'alert_ledger.malformed').length, 1);
+  assert.deepEqual(read(pyDir, '2026-12-02T01:12:00.000Z').open.map((x) => x.check).sort(), read(jsDir, '2026-12-02T01:12:00.000Z').open.map((x) => x.check).sort());
 });
