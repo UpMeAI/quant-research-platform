@@ -107,7 +107,7 @@ async function get(server, p, method = 'GET') {
 
 test('AL5 fixture: the al5-v1 snapshot from the ledger library, every case present (incl. DEGRADED and DEGRADED+STALE)', () => {
   assert.equal(EXPECTED.fixture, 'al5-v1');
-  assert.ok(EXPECTED.cases.length >= 10); for (const name of ['fresh', 'stale', 'corrupt_line', 'corrupt_line_and_stale', 'ledger_missing', 'heartbeat_missing']) assert.ok(EXPECTED.cases.some((c) => c.name === name), name);
+  assert.equal(EXPECTED.cases.length, 12); for (const name of ['fresh', 'stale', 'expected_producer_never_stamped', 'heartbeat_no_stamps', 'heartbeat_no_stamps_expected_producers', 'corrupt_line', 'corrupt_line_and_stale', 'ledger_missing', 'heartbeat_missing']) assert.ok(EXPECTED.cases.some((c) => c.name === name), name);
 });
 
 test('AL1/AL5: alertsView returns the library reader view unchanged for every fixture case', () => {
@@ -200,7 +200,12 @@ test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and st
 
     // AL6: "no open alerts" only when can_say_none
     assert.equal(html.includes(NONE_TEXT), view.can_say_none === true, `${c.name}: none text iff can_say_none`);
-    if (consumer.status === 'STALE' && view.age_minutes != null) assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
+    if (consumer.status === 'STALE') {
+      if (view.age_minutes === null) {
+        assert.ok(html.includes(`告警源更新时间未知（${view.reason}）`), `${c.name}: unknown age with its reason`);
+        assert.doesNotMatch(html, /告警源 (null|undefined|\d+) 分钟/, `${c.name}: never N 分钟 for a null age`);
+      } else assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
+    }
     if (view.degraded) {
       assert.ok(html.includes('data-alert-degraded="true"'), `${c.name}: degraded banner`);
       assert.match(html, /告警账本有 \d+ 行损坏/, c.name);

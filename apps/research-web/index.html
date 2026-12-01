@@ -116,8 +116,8 @@ function uniqueList(items){return [...new Set(items)];}
 /** 策略卡 / 上级账本上的告警标记：只列挂到这一行的 OPEN 告警，按读取器顺序（最新在前）。 */
 /** 告警源多久没更新：读取器给的 age_minutes 原样写；为 null（有生产者从未写过心跳等）时写「更新时间未知」，绝不写「N 分钟」。全页只有这一处。 */
 function alertAgeText(v,fresh=false){if(v.age_minutes==null||!Number.isFinite(Number(v.age_minutes)))return `告警源更新时间未知（${esc(v.reason||'UNKNOWN')}）`;return fresh?`告警源 ${esc(v.age_minutes)} 分钟前更新`:`告警源 ${esc(v.age_minutes)} 分钟未更新`;}
-/** 坏行块（degraded，非 null 时总要显示，与 STALE 横幅并列）。首个坏行的字段名只在这里读：firstBadLine（终版），旧头叫 firstBadAt。 */
-const alertFirstBadLine=(d)=>(d.firstBadLine!=null?d.firstBadLine:d.firstBadAt!=null?d.firstBadAt:null);
+/** 坏行块（degraded，非 null 时总要显示，与 STALE 横幅并列）。首个坏行（degraded.firstBadLine，1 起的行号）只在这里读。 */
+const alertFirstBadLine=(d)=>(d.firstBadLine!=null?d.firstBadLine:null);
 function alertDegradedText(v){const d=v.degraded;if(!d||v.status==='UNREADABLE')return '';const first=alertFirstBadLine(d);const parts=[];if(d.badLines>0)parts.push(`告警账本有 ${esc(d.badLines)} 行损坏${first!=null?`，自第 ${esc(first)} 行起`:''}`);if(d.heartbeatBadLines>0)parts.push(`心跳文件有 ${esc(d.heartbeatBadLines)} 行损坏`);return `${parts.join('；')}；以下为其余完好记录，可能不全（最后一条完好记录 ${d.lastGoodAt?alertTime(d.lastGoodAt):'无'}）。`;}
 function cardAlerts(refs){const keys=uniqueList(refs.filter(Boolean));const seen=new Set();const rows=[];for(const key of keys)for(const r of ALERT_INDEX.byRef.get(key)||[])if(!seen.has(r.id)){seen.add(r.id);rows.push(r);}if(!rows.length)return '';const v=ALERTS_VIEW;const notes=[];if(v&&v.status==='STALE')notes.push(alertAgeText(v));if(v&&v.degraded)notes.push('告警账本有损坏行');const note=notes.length?`（${notes.join('；')}，见页首告警区）`:'';return `<div class="card-alerts" data-alerts-for="${esc(keys.join(' '))}"><p>未解除告警 ${rows.length} 条${note}</p><ul class="alert-list">${rows.map(alertItem).join('')}</ul></div><!--card-alerts-->`;}
 function alertBannerText(v){
