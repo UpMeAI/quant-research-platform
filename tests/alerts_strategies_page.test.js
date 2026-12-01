@@ -9,6 +9,9 @@
  *     not tied to any strategy row (AL4), RESOLVED history (AL7);
  *   - "no open alerts" only when can_say_none is true; STALE says 「告警源 N 分钟未更新」, DEGRADED and
  *     UNREADABLE say so explicitly (AL6);
+ *   - follow-up (plan-coord ruling, 整体思路 §0 「告警源读不到或过期时，页面要明说」): the UNREADABLE / DEGRADED /
+ *     never-stamped STALE banner states the reason in plain Chinese in the main content; the raw reason code
+ *     appears only inside the collapsed 技术详情 of the alerts panel;
  *   - read-only: no write route, no ledger writer call (AL8).
  */
 require('./_env');
@@ -80,6 +83,38 @@ const unattachedIds = (html) => {
   const m = /<section class="alerts-unattached"[^>]*>([\s\S]*?)<\/section><!--alerts-unattached-->/.exec(html);
   return m ? openIdsShown(m[1]) : [];
 };
+/** The alerts panel, its main content (everything outside <details>) and its collapsed 技术详情. */
+const alertsPanelHtml = (html) => { const m = /<section class="alerts-panel"[\s\S]*?<!--alerts-panel-->/.exec(html); return m ? m[0] : ''; };
+const outsideDetails = (html) => html.replace(/<details[\s\S]*?<\/details>/g, '');
+const techDetails = (html) => [...html.matchAll(/<details class="technical"><summary>技术详情<\/summary>([\s\S]*?)<\/details>/g)].map((m) => m[1]).join('\n');
+/** Plain-Chinese reason expected for every reader / page reason code (fixed here, not read from the page). */
+const REASON_ZH = {
+  LEDGER_MISSING: '告警账本文件不存在',
+  LEDGER_READ_ERROR: '告警账本文件读取出错',
+  HEARTBEAT_MISSING: '告警心跳文件不存在',
+  HEARTBEAT_READ_ERROR: '告警心跳文件读取出错',
+  ALERT_VIEW_UNRECOGNISED: '告警接口返回的内容无法识别',
+  ALERT_API_ERROR: '告警接口返回了错误',
+  ALERT_API_HTTP: '告警接口请求失败',
+  ALERT_API_UNREACHABLE: '连不上告警接口',
+  NO_STAMP_FOR_PRODUCER: '有应当写心跳的告警程序从未写过心跳',
+  NO_STAMPS: '心跳文件里还没有任何告警程序写过心跳',
+  STALE_OVER_LIMIT: '告警程序超过时限没有写心跳',
+  LEDGER_MALFORMED_LINES: '告警账本里有无法解析的损坏行',
+};
+const reasonZh = (reason) => (String(reason).startsWith('ALERT_API_HTTP_') ? REASON_ZH.ALERT_API_HTTP : REASON_ZH[String(reason).split(':')[0]]);
+/** The raw code sits only in the alerts panel's 技术详情; with `plain`, the Chinese reason is in the panel's main content. */
+function assertReasonShown(html, reason, label, plain = true) {
+  const panel = alertsPanelHtml(html);
+  assert.ok(panel, `${label}: alerts panel present`);
+  assert.ok(techDetails(panel).includes(reason), `${label}: code ${reason} inside 技术详情`);
+  assert.ok(!outsideDetails(html).includes(reason), `${label}: code ${reason} not in the main content`);
+  if (plain) {
+    const zh = reasonZh(reason);
+    assert.ok(zh, `${label}: the test table knows ${reason}`);
+    assert.ok(outsideDetails(panel).includes(zh), `${label}: 「${zh}」 in the main content`);
+  }
+}
 /** Every strategy ref the overview renders as a row (cards and split parents). */
 function pageRefs(model) {
   const ov = model.views.strategies.overview;
@@ -172,7 +207,7 @@ test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and st
       assert.deepEqual(openIdsShown(html), [], c.name);
       assert.deepEqual(historyShown(html), [], c.name);
       assert.match(html, /告警源无法读取/, c.name);
-      assert.ok(html.includes(view.reason), `${c.name}: reason shown`);
+      assertReasonShown(html, view.reason, c.name);
     } else {
       // AL5: the same ids and states as the fixture consumer output
       const shown = openIdsShown(html);
@@ -202,10 +237,16 @@ test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and st
     assert.equal(html.includes(NONE_TEXT), view.can_say_none === true, `${c.name}: none text iff can_say_none`);
     if (consumer.status === 'STALE') {
       if (view.age_minutes === null) {
-        assert.ok(html.includes(`告警源更新时间未知（${view.reason}）`), `${c.name}: unknown age with its reason`);
+        assert.ok(html.includes(`告警源更新时间未知（${reasonZh(view.reason)}）`), `${c.name}: unknown age with its reason in Chinese`);
+        assertReasonShown(html, view.reason, c.name);
         assert.doesNotMatch(html, /告警源 (null|undefined|\d+) 分钟/, `${c.name}: never N 分钟 for a null age`);
-      } else assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
+      } else {
+        assert.ok(html.includes(`告警源 ${view.age_minutes} 分钟未更新`), c.name);
+        assertReasonShown(html, view.reason, c.name, false);
+      }
     }
+    if (consumer.status === 'DEGRADED') assertReasonShown(html, view.reason, c.name);
+    if (consumer.status === 'FRESH') assert.equal(techDetails(alertsPanelHtml(html)), '', `${c.name}: no reason block when FRESH`);
     if (view.degraded) {
       assert.ok(html.includes('data-alert-degraded="true"'), `${c.name}: degraded banner`);
       assert.match(html, /告警账本有 \d+ 行损坏/, c.name);
@@ -229,10 +270,11 @@ test('AL6: a FRESH, nothing-open ledger says 暂无未解除告警 and the age; 
 
 test('AL6: an alerts API failure or an unrecognised payload is shown as unreadable, never as no alerts', async () => {
   const model = await workspace.readModel();
-  for (const alerts of [new Error('connect ECONNREFUSED'), { error: 'boom' }, model]) {
+  for (const [alerts, reason] of [[new Error('connect ECONNREFUSED'), 'ALERT_API_UNREACHABLE'], [{ error: 'boom' }, 'ALERT_API_ERROR:boom'], [model, 'ALERT_VIEW_UNRECOGNISED']]) {
     const { html } = await renderStrategies(model, alerts);
     assert.deepEqual(statusShown(html), ['UNREADABLE']);
     assert.match(html, /告警源无法读取/);
+    assertReasonShown(html, reason, reason);
     assert.ok(!html.includes(NONE_TEXT));
   }
 });
@@ -273,8 +315,8 @@ test('AL6: STALE with age_minutes null (never-stamped producer) says 告警源�
     const view = { ...fresh, status: 'STALE', reason, age_minutes: null, can_say_none: false };
     const { html } = await renderStrategies(model, view);
     assert.deepEqual(statusShown(html), ['STALE']);
-    assert.ok(html.includes('告警源更新时间未知'));
-    assert.ok(html.includes(reason));
+    assert.ok(html.includes(`告警源更新时间未知（${reasonZh(reason)}）`));
+    assertReasonShown(html, reason, reason);
     assert.doesNotMatch(html, /告警源 (null|undefined|\d+) 分钟/);
     assert.ok(!html.includes(NONE_TEXT));
     assert.deepEqual(openIdsShown(html).sort(), fresh.open.map((r) => r.id).sort());
@@ -291,4 +333,5 @@ test('AL6: the degraded block shows its first bad line (firstBadLine) and heartb
   assert.match(html, /告警账本有 2 行损坏，自第 7 行起/);
   assert.match(html, /心跳文件有 1 行损坏/);
   assert.ok(!html.includes(NONE_TEXT));
+  assertReasonShown(html, 'LEDGER_MALFORMED_LINES', 'degraded');
 });
