@@ -19,12 +19,16 @@ Rule (plan-coord, relay-README.ERRATUM_1.md):
 - Episode bookkeeping: after the notice is delivered (ok) a create-only 0600
   marker <ALERTS_STATE>/q137-authority-mismatch.json suppresses further sends.
   A failed delivery leaves no marker, so the next run tries again (still one
-  delivered notice). When the guard passes again the marker is renamed to
-  q137-authority-mismatch.resolved-<UTC>.json (never deleted) and the agent
-  runs normally; a later mismatch is a new episode.
+  delivered notice). When the guard passes again the marker is fsync'd and,
+  after an existence check, renamed in the same directory to
+  q137-authority-mismatch.resolved-<UTC>.json (-1..-9 suffix if that name is
+  taken; never replaced, never deleted) and the agent runs normally; a later
+  mismatch is a new episode. Output files: relay-README.ERRATUM_1.md,
+  "Gate output files".
 No secret is read except through the agent's own feishu.load_alert_config, and
 nothing secret is printed or logged.
 """
+import errno
 import importlib.util
 import json
 import os
@@ -38,6 +42,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 REFUSED_EXIT = 78
 NOTICE_KEY = "q137/authority-mismatch"
 MARKER = "q137-authority-mismatch.json"
+RESOLVED_PREFIX = "q137-authority-mismatch.resolved-"
+RESOLVED_SLOTS = 10
 URL_KEY, SECRET_KEY = "FEISHU_ALERT_WEBHOOK_URL", "FEISHU_ALERT_SIGN_SECRET"
 DEFAULT_ORDER = ("direct", "proxy", "en0")
 
@@ -115,16 +121,39 @@ def handle_mismatch(code, state, send, mode, now=None):
     return "NOTIFIED"
 
 
+def _fsync_path(path, flags):
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def handle_recovery(state, now=None):
+    """Close the episode: rename the marker onto the gate's own resolved-<UTC> file.
+
+    No delete of any kind (AGENT_NO_DELETE_RULE_20261201.md addition 1): the
+    marker is fsync'd, an existence check picks a resolved name no file holds,
+    and os.rename moves the marker there inside the same directory. The only
+    name a rename can land on is the gate's own output file
+    q137-authority-mismatch.resolved-<UTC>[-N].json (relay-README.ERRATUM_1.md,
+    "Gate output files"); an existing file of that name is never replaced.
+    """
     now = now or _now()
     state = pathlib.Path(state)
     marker = state / MARKER
     if not marker.exists():
         return "CLEAN"
-    target = state / ("q137-authority-mismatch.resolved-" + now.strftime("%Y%m%dT%H%M%SZ") + ".json")
-    os.link(marker, target)          # create-only: fails if the target exists
-    os.unlink(marker)                # the content survives under the resolved name
-    return "RECOVERED"
+    _fsync_path(marker, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    stem = RESOLVED_PREFIX + now.strftime("%Y%m%dT%H%M%SZ")
+    for n in range(RESOLVED_SLOTS):
+        target = state / (stem + ("" if n == 0 else "-%d" % n) + ".json")
+        if os.path.lexists(target):  # existence check: never rename over another file
+            continue
+        os.rename(marker, target)    # same directory, the gate's own output file
+        _fsync_path(state, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        return "RECOVERED"
+    raise FileExistsError(errno.EEXIST, "Q137_RESOLVED_NAMES_TAKEN", str(state / (stem + ".json")))
 
 
 def _read_mode(home):

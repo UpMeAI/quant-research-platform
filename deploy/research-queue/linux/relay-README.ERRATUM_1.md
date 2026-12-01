@@ -34,6 +34,20 @@ From the 12-08 Linux release, `tools/q137_sender_gate.py` becomes the `ExecStart
 - **When it does not pass:**
   - **Notice:** it sends the single `Q137_AUTHORITY_MISMATCH` notice (through the agent's own `feishu.py`, honouring `MODE`) and records a `kind: AUTHORITY` row in `messages.jsonl`.
   - **Episode marker:** after a delivered notice it writes the create-only marker `q137-authority-mismatch.json`, then exits 78. A failed delivery leaves no marker, so the next cycle retries.
-  - **Recovery:** when the guard passes again, the marker is renamed to `q137-authority-mismatch.resolved-<UTC>.json` and the agent runs normally. A later mismatch is a new episode.
+  - **Recovery:** when the guard passes again, the marker is renamed (existence check, then a same-directory `os.rename`; see "Gate output files") to `q137-authority-mismatch.resolved-<UTC>.json` and the agent runs normally. A later mismatch is a new episode.
 - **Installation:** only inside the runbook's "Sender authority enforcement (12-08 release block)", in this order: precondition (`sha256sum -c relay-SHA256SUMS` all OK), quiesce, release flip + re-pin, promote (`--handoff-snapshot`), drop-in, start.
 - **Before 12-08** nothing installs it, so the Wed 12-02 cutover and the NO_EGRESS period deliver in the dry config as before.
+
+## Gate output files
+
+`tools/q137_sender_gate.py` writes only these files, all in `$ALERTS_STATE`. This list is the program's install doc entry for `AGENT_NO_DELETE_RULE_20261201.md` addition 1 (sha prefix c5f0329c).
+
+| File | How it is written |
+|---|---|
+| `messages.jsonl` | Append only: one `kind: AUTHORITY` row per notice attempt. Never rewritten. |
+| `q137-authority-mismatch.json` | The episode marker. Create-only (`O_CREAT\|O_EXCL\|O_NOFOLLOW`, 0600) and fsync'd after a delivered notice. |
+| `q137-authority-mismatch.resolved-<UTC>.json` | The closed episode. On recovery the gate fsyncs the marker, checks that no file exists under this name (`-1`…`-9` suffix if it does), then calls `os.rename(marker, resolved)` inside the same directory and fsyncs the directory. |
+
+- **Delete calls:** the gate never deletes, unlinks or links any file.
+- **Replace:** the recovery rename is the only replacing call, covered by addition 1. Its source is the gate's own fsync'd marker in the same directory, and its target is the gate's own resolved file. Because of the existence check it never lands on an existing file. If all ten names for that second are taken, it raises `Q137_RESOLVED_NAMES_TAKEN` and the unit fails loudly.
+- **Other files:** the gate never renames over data, evidence, records, configs or another program's files.

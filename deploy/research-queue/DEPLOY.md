@@ -58,10 +58,10 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/q137-transport-test.py` | 6d018cf77643a176c01d89c5142f21f83e2d47d792d28a2782b36342a6c93419 |
 | `linux/q137-transport.py` | fe33ac6050006f4d4385e83c3e77dbfdb69d8016433ea119948a4f6d302f9775 |
 | `linux/relay-README.md` | 9c8690477e9eba682c9f414e548316ecb326aa9eb96f7516ed429e6e9bb0b7aa |
-| `linux/relay-README.ERRATUM_1.md` | 11eb87b34caad3d2931f104db6f6d1613de8bc48db26df61961b36a4c961da73 |
-| `linux/relay-SHA256SUMS` | e6ae1c6230cce98529543be3b56699c6ae7fedc55d5ea594879c50edab131f04 |
+| `linux/relay-README.ERRATUM_1.md` | 2f8e22691c0bcce01a9c55e47998e482733c7ac9ea9445a57186305dc66935a3 |
+| `linux/relay-SHA256SUMS` | 23b12d6c108d1cdd4dc36b8a3456df4e789d2ebd8803b3bbc330c3b56408858a |
 | `linux/relay-alert-amendment6-test.py` | 4abce85dc5705e87b364bf0d4157ed630186a8fbabe99e781bbba3ff9d17d6d5 |
-| `linux/relay-alert-authority-test.py` | a1d90f9c4338ac07de56aeb49775a1174575b257bbc51636fa354c49598afa73 |
+| `linux/relay-alert-authority-test.py` | 5ff7a07b165f2f1be154a067609c36128f58ade7d6488f05a59b01e2730ca095 |
 | `linux/relay-alert-dispatch.py` | 36a54e790b2ee2f75ed84a18c4b338707eb9abc3c42c98ade618f36e92c3fdad |
 | `linux/relay-alert-env.example` | d2c2271f8e2b260061fd43c0e9354dba5db977b1907815dc74d640d0d12f8625 |
 | `linux/relay-alert-guard.py` | dee97f4342a5a8d0c05fe97e0f91e3e3e3a150f72518679f799b11fb4df51851 |
@@ -76,7 +76,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/relay-alert-runbook.md` | e2efe755970c2e219f4e8ea4e2b0a282442ee52c8928cf032ba505c82288b334 |
 | `linux/relay-alert-runtime-audit.py` | 12e92fd00d5440a157fbbc743d83482bec9fa9d50e0a8c46ca885de947cdc6a1 |
 | `linux/relay-alert-runtime-tools.py` | 9c4c2f634b7d6a9b526886c84eee18c69045438c09019007376b69dc30c4a1af |
-| `linux/relay-alert-sender-gate.py` | 94a57ee80dab66a4bd6012de154a4cb9b29b61a005718d6857021d1d311f7724 |
+| `linux/relay-alert-sender-gate.py` | 4362775dddc297374b75186d5d3f1b402d6c278c00b8e57be9745b1260201fbd |
 | `linux/relay-alert-successor.py` | 548f0dd0c37e7d514d6cf6c6cab4c6897e2750d3d6a1cf0fb0ccf2cf45251297 |
 | `linux/relay-alert-test.py` | db5e5e47e866443a0c29d0732f140f1d37c3a85b77105c87f6274daba1d0f745 |
 | `linux/relay-alert@.service` | e654a69ac79e2bd0cfa145637e780db505d0b12c2931e42152cf1eb176dafc3c |
