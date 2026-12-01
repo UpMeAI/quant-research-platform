@@ -39,9 +39,12 @@ async function main() {
   const pool = makePool({ pgModule: a['pg-module'] || 'pg', urlEnv: a['db-url-env'] || 'RF1_REPLAY_DATABASE_URL' });
   try {
     const source = await openDbSource({ pool, v6, to: a.to || null, dbLabel: a['db-label'] || 'ashare_v6_replay_c3fwd' });
-    const q0Facts = a['q0-facts'] ? fs.readFileSync(a['q0-facts'], 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : null;
+    const q0Bytes = a['q0-facts'] ? fs.readFileSync(a['q0-facts']) : null;
+    const q0Facts = q0Bytes ? q0Bytes.toString('utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : null;
+    // rf1-tool-fingerprint-q0: the q0 facts file's sha goes into the run fingerprint (run.js) and the manifest.
+    const q0FactsSha256 = q0Bytes ? require('node:crypto').createHash('sha256').update(q0Bytes).digest('hex') : null;
     fs.mkdirSync(OUTPUT_ROOT, { recursive: true });
-    const result = await runState({ v6, v6Info, source, outDir: OUTPUT_ROOT, shouldStop, q0Facts, codeSha: a['code-sha'] || null });
+    const result = await runState({ v6, v6Info, source, outDir: OUTPUT_ROOT, shouldStop, q0Facts, q0FactsSha256, codeSha: a['code-sha'] || null });
     process.stdout.write(`${JSON.stringify({ status: result.status, fingerprint: result.fingerprint, completedMonths: result.completedMonths ?? null, totalMonths: result.totalMonths ?? null, out: path.join(OUTPUT_ROOT, 'MANIFEST.json') })}\n`);
     return result.status === 'STOPPED' ? 75 : 0;
   } finally {

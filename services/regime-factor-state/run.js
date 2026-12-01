@@ -73,7 +73,7 @@ const ndjson = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + (rows.l
  * @param {number} [p.floorBytes]  lane2 free-space floor (default 40e9)
  * @param {Function} [p.shouldStop]
  */
-async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_BYTES, shouldStop = () => false, q0Facts = null, codeSha = null, now = () => new Date() }) {
+async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_BYTES, shouldStop = () => false, q0Facts = null, q0FactsSha256 = null, codeSha = null, now = () => new Date() }) {
   const sessions = source.sessions();
   const first = source.firstPriceDate;
   const last = source.lastPriceDate;
@@ -82,8 +82,14 @@ async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_B
   const free = freeBytes(outDir);
   if (free - estimate < floorBytes) throw new Error(`LANE2_FLOOR_WOULD_BE_CROSSED:free=${free}:estimate=${estimate}:floor=${floorBytes}`);
 
-  const fingerprint = sha256(JSON.stringify({ CODE_VERSION, v6: v6Info.sha, files: v6Info.filesRead, control: CONTROL_SHA, mode: FLOOR_MODE,
+  // Stage A fingerprint: everything the month summaries depend on (q0 facts do not change them).
+  const obsFingerprint = sha256(JSON.stringify({ CODE_VERSION, v6: v6Info.sha, files: v6Info.filesRead, control: CONTROL_SHA, mode: FLOOR_MODE,
     first, last, sessions: sessions.length, dbLabel: source.dbLabel }));
+  // Run fingerprint (rf1-tool-fingerprint-q0): the q0 facts sha is part of it, so a run with other (or no) q0 facts is never
+  // ALREADY_COMPLETE and q0Identity is always computed for the facts given. Without q0 facts it equals the stage A fingerprint,
+  // so q0-less outputs keep their old fingerprint.
+  const q0Sha = q0Facts ? (q0FactsSha256 || sha256(ndjson(q0Facts))) : null;
+  const fingerprint = q0Sha ? sha256(JSON.stringify({ obsFingerprint, q0FactsSha256: q0Sha })) : obsFingerprint;
   const finalFiles = ['stress_floor.ndjson', 'control_price_only.ndjson', 'MANIFEST.json'];
   const manifestPath = path.join(outDir, 'MANIFEST.json');
   fs.mkdirSync(path.join(outDir, 'obs'), { recursive: true });
@@ -101,7 +107,7 @@ async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_B
   let resumed = 0;
   for (const chunk of chunks) {
     const file = path.join(outDir, 'obs', `obs-${chunk.key}.ndjson`);
-    const header = JSON.stringify({ chunk: chunk.key, fingerprint, upTo: last });
+    const header = JSON.stringify({ chunk: chunk.key, fingerprint: obsFingerprint, upTo: last });
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').split('\n', 1)[0] === header) { resumed += 1; continue; }
     if (shouldStop()) return { status: 'STOPPED', completedMonths: done + resumed, totalMonths: chunks.length, fingerprint };
     if (fs.existsSync(file)) fs.renameSync(file, `${file}.aside-${now().toISOString().replace(/[:.]/g, '')}`);
@@ -133,7 +139,7 @@ async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_B
   const q0 = q0Facts ? compareWithQ0({ rows: stressRows, q0Facts }) : null;
   const r4Count = (rows) => rows.filter((r) => r.structureComponentsMissing.length > 0).length;
   const manifest = {
-    schemaVersion: 'RF1_P1S1_STATE_MANIFEST_V1', codeVersion: CODE_VERSION, codeSha, runFingerprint: fingerprint,
+    schemaVersion: 'RF1_P1S1_STATE_MANIFEST_V1', codeVersion: CODE_VERSION, codeSha, runFingerprint: fingerprint, obsFingerprint,
     createdAt: now().toISOString(),
     v6: { sha: v6Info.sha, treeShas: v6Info.treeShas, filesRead: v6Info.filesRead, record: 'MARKET_RISK_REGIME@v5-systemic-stress-floor',
       floorMode: FLOOR_MODE, readThrough: 'git archive of the pinned sha from a V6 git dir; no main checkout touched' },
@@ -154,7 +160,7 @@ async function runState({ v6, v6Info, source, outDir, floorBytes = LANE2_FLOOR_B
         definition: CONTROL_DEFINITION, definitionSha256: CONTROL_SHA, indexCodeMapping: INDEX_CODE_MAPPING },
     },
     chains: { signed: { firstReady: firstReady(signedRows) }, era: { firstReady: firstReady(eraRows) }, chainDiffAfterSignedStart },
-    q0Identity: q0 ? { ...q0, note: 'overlap = days where both series are READY; no verdict made here' } : { state: 'NOT_RUN', reason: 'no --q0-facts file given' },
+    q0Identity: q0 ? { ...q0, factsSha256: q0Sha, note: 'overlap = days where both series are READY; no verdict made here' } : { state: 'NOT_RUN', reason: 'no --q0-facts file given' },
     findings: { v6StructureZeroFill: { where: 'src/market-pivot/inputs.js lines 154-157', signedChainDaysWithMissingComponents: r4Count(signedRows),
       eraChainDaysWithMissingComponents: r4Count(eraRows), eraDaysForcedUnknown: eraRows.filter((r) => r.r4Forced).length } },
     rulings: RULINGS,

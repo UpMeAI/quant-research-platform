@@ -385,6 +385,45 @@ test('a changed fingerprint moves the old outputs aside, deletes nothing', async
   assert.ok(fs.readdirSync(path.join(out, 'obs')).some((n) => n.includes('.aside-')));
 });
 
+// rf1-tool-fingerprint-q0 (INTEGRITY_NOTE_20261201 §5.1/§5.2): the q0 facts file's sha is part of the run fingerprint, so a
+// finished run without (or with other) q0 facts is not ALREADY_COMPLETE and q0Identity is computed. Stage A months keep their
+// own fingerprint (q0 facts do not change them), so they are reused, never recomputed.
+test('q0 facts in the run fingerprint: adding or changing --q0-facts reruns stage B only; the same q0 file is a no-op', async () => {
+  const { v6, info } = v6bundle();
+  const m = market('2021-03-01', 60);
+  const out = tmp();
+  const plain = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR });
+  assert.equal(plain.manifest.q0Identity.state, 'NOT_RUN');
+  const obsHeader = JSON.parse(fs.readFileSync(path.join(out, 'obs', fs.readdirSync(path.join(out, 'obs'))[0]), 'utf8').split('\n', 1)[0]);
+  assert.equal(plain.manifest.runFingerprint, obsHeader.fingerprint, 'without q0 facts the run fingerprint is the stage A fingerprint (unchanged)');
+  const ready = plain.stressRows.filter((r) => r.status === 'READY');
+  assert.ok(ready.length >= 2);
+  const q0Text = ready.map((r) => JSON.stringify({ date: r.date, status: 'READY', regimeState: r.regimeState })).join('\n') + '\n';
+  const q0Facts = q0Text.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const q0Sha = require('node:crypto').createHash('sha256').update(q0Text).digest('hex');
+
+  const withQ0 = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR, q0Facts, q0FactsSha256: q0Sha });
+  assert.equal(withQ0.status, 'COMPLETE', 'a run without q0 facts must not make the q0 run ALREADY_COMPLETE');
+  assert.notEqual(withQ0.fingerprint, plain.fingerprint);
+  assert.equal(withQ0.manifest.q0Identity.overlapBothReady, ready.length);
+  assert.deepEqual(withQ0.manifest.q0Identity.mismatches, []);
+  assert.equal(withQ0.manifest.q0Identity.factsSha256, q0Sha);
+  assert.equal(withQ0.manifest.obsFingerprint, obsHeader.fingerprint);
+  assert.deepEqual([withQ0.manifest.resume.monthsComputed, withQ0.manifest.resume.monthsReused], [0, withQ0.manifest.resume.months]);
+  assert.ok(fs.readdirSync(out).some((n) => n.startsWith('MANIFEST.json.aside-')), 'the q0-less manifest is moved aside, not deleted');
+  assert.equal(withQ0.manifest.series['stress_floor.ndjson'].sha256, plain.manifest.series['stress_floor.ndjson'].sha256, 'series bytes do not depend on q0 facts');
+
+  const same = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR, q0Facts, q0FactsSha256: q0Sha });
+  assert.deepEqual([same.status, same.fingerprint], ['ALREADY_COMPLETE', withQ0.fingerprint]);
+
+  const changed = q0Facts.map((f, i) => (i === 0 ? { ...f, regimeState: f.regimeState === 'NEUTRAL' ? 'RISK_OFF' : 'NEUTRAL' } : f));
+  const other = await S.runState({ v6, v6Info: info, source: fakeSource(v6, m), outDir: out, ...FAR, q0Facts: changed });
+  assert.equal(other.status, 'COMPLETE', 'other q0 facts (sha computed from the facts when no file sha is given) rerun stage B');
+  assert.equal(other.manifest.q0Identity.mismatches.length, 1);
+  assert.match(other.manifest.q0Identity.factsSha256, /^[0-9a-f]{64}$/);
+  assert.notEqual(other.fingerprint, withQ0.fingerprint);
+});
+
 test('lane2 floor and the 5 GB cap refuse before anything is written', async () => {
   const { v6, info } = v6bundle();
   const m = market('2021-03-01', 30);
