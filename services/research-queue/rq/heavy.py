@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import pathlib
+import posixpath
 import re
 import subprocess
 import time
@@ -235,7 +236,10 @@ def validate_spec(value):
     if any(not isinstance(p, dict) or p.get("kind") not in PRECONDITIONS for p in value["preconditions"]):
         return ["INVALID_PIN_SPEC"]
     for s in _walk_strings(value):
-        if any(s == p or s.startswith(p + "/") for p in FORBIDDEN_ROOTS):
+        if s.startswith("/") and ".." in s.split("/"):
+            return ["PATH_FORBIDDEN"]  # F4: no parent segments in any spec path
+        n = "/" + posixpath.normpath(s).lstrip("/") if s.startswith("/") else s
+        if any(n == p or n.startswith(p + "/") for p in FORBIDDEN_ROOTS):
             return ["PATH_FORBIDDEN"]
     if not value["run_dirs"] or any(not _plain_run_dir_name(v) for v in value["run_dirs"].values()):
         return ["INVALID_PIN_SPEC"]
