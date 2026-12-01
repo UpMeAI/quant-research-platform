@@ -36,6 +36,15 @@ C1 complete lineage (11 links re-hashed, priors, report equals chain; awaiting h
 
 `LAB_E2E_JOB_V1`, `LAB_CHAIN_V1` (chain.json), `LAB_LINEAGE_V1` (lineage.json: chain, attempts, access-log summaries, verdict bytes, candidate, terminal), `LAB_ACCEPTANCE_V1`, `LAB_VERDICT_V1`, `LAB_FEEDBACK_V1`, `LAB_K2_BINDING_V1`, `LAB_EXPERIMENT_V1`, `LAB_SEAL_V1`, `LAB_COMPUTE_ESTIMATE_V1`.
 
+## W24 host services module (brief g7-a; `services/research-lab-e2e/host-services.js`)
+
+The host driver `apps/research-cli/research_lab_run.js` loads `config.services_module` (path + sha256 in `LAB_E2E_DRIVER_CONFIG_V1`) and calls `create({ job, config })`. The production module is `host-services.js`; it returns `{ bundle, k2: { ctx } }` only (the driver owns `experiment` and `k2.register`). New `LAB_E2E_DRIVER_CONFIG_V1` keys (add-only):
+
+- `bundle = { path, sha256 }`: the `RQ_AGENT_BUNDLE_V1` file the W47 card task used. Read once at `create`, sha checked, schema checked (`schema`, `market` = job market on the bundle and on `pack`, `week_id`, `pack.facts[]`, `registry`); `bundle()` returns the same deep-frozen object on every call.
+- `k2_ctx = { prepare: { path, sha256 }, finalize: { path, sha256 } }`: two K2 ctx spec files, each built once with `services/k2-freeze-program/ctx_files.js` `fromSpec(spec, { baseDir: dirname(path) })` (relative paths inside a spec resolve against its own directory). `now` is a CST stamp (`+08:00`) and `finalize.now >= prepare.now`. `ctx('PREPARE')` / `ctx('FINALIZE')` return those objects; any other phase is refused.
+
+Not returned, so the chain's own defaults apply: `mechanism.triage` (the production triage is the chain default `routing.triageViaRegister` at the job `as_of`; no other production provider exists), `ledger`, `holdoutScored`, `evidence`, `engine`. The module reads no clock, no network and no environment, and writes nothing. Refusals are Errors with `code` `LAB_SERVICES_MISSING` | `_SHA_MISMATCH` | `_SCHEMA` | `_CTX_PHASE` | `_CTX_CLOCK`; the driver exits **65** with that code as `reason` (from `create()` or from a provider).
+
 ## Experiment launch (ops-coord slot booking)
 
 The real CN_A experiment step runs as an `rf1116-generate-w24-<card>` container (`experiment-launch.js`: `containerSpec`, `dockerExecutor`), so the existing `rf1116-window-pause` timer (it pauses `rf1116-generate-*`) yields it in the weekday windows with no extra timer. Resources: `--cpus 2`, `--memory 24g --memory-swap 24g`, `nice -n 19 ionice -c 3`, no network, read-only root, research disk only (lane copy and validation tail read-only, output directory); the sealed holdout is never mounted. It runs the round-runner CLI `generate` (which takes the generator read lock). Expected: about 10 h, about 20 GB RSS.
