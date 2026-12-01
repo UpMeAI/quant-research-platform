@@ -121,6 +121,23 @@ class LifecycleServices:
         (self.attempt / "driver-result.json").write_bytes(self.driver_bytes)
         return self.exit_code
 
+    # F1 (review 2250acd1): the supervisor starts the driver and watches it; this fixture exits at once.
+    def start_driver(self, argv, env, cwd):
+        self.run_driver(argv, env, cwd)
+        return {"rc": self.exit_code}
+
+    def poll_driver(self, handle):
+        return handle["rc"]
+
+    def kill_driver(self, handle):
+        raise AssertionError("unexpected driver kill")
+
+    def inspect_containers(self, _prefix):
+        return []
+
+    def ro_probe(self, *_args):
+        raise AssertionError("a db NONE spec must not run the read-only probe")
+
     def list_containers(self, _prefix):
         return []
 
