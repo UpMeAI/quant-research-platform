@@ -1,0 +1,20 @@
+[Unit]
+Description=Notification-delivery coverage into the alert ledger (push-coverage, report-only; never sends)
+ConditionPathExists=%E/kayla-alerts/RUNNER_READY
+
+[Service]
+Type=oneshot
+EnvironmentFile=%E/kayla-alerts/q137-alert-release.env
+Environment=QRP_ALERT_LEDGER_DIR=/srv/qrp-var/alerts
+ExecCondition=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/tools/q137_guard.py
+# Reads the canonical agent's own state (messages.jsonl, agent-state.json), its rules and MODE. Writes only the ledger
+# (append-only) and its own runs log. No V6 input on Linux until V6 runs here: the v6 stream reports NOT_CONFIGURED.
+ExecStart=/usr/bin/python3 -I ${Q137_ALERT_CURRENT}/alerts/q137_push_coverage.py --producer push-coverage --agent-state ${ALERTS_STATE} --rules ${ALERTS_RULES_FILE} --mode-file ${ALERTS_HOME}/MODE --runs-log ${ALERTS_STATE}/push-coverage-runs.jsonl
+TimeoutStartSec=60
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=%S/kayla-alerts -/srv/qrp-var/alerts

@@ -51,6 +51,16 @@ MARKER_SCHEMAS = {
 }
 
 
+# push-coverage-producer (plan-coord ruling on design note 3795658d): the delivery-coverage producer, its units and the
+# alert-ledger library it writes through.  Report-only; it never sends.  Not wired into checks.py or rules.json.
+PUSH_COVERAGE_FILES = (
+    ("relay-alert-push-coverage.py", "alerts/q137_push_coverage.py"),
+    ("kayla-q137-push-coverage.service", "systemd/kayla-q137-push-coverage.service"),
+    ("kayla-q137-push-coverage.timer", "systemd/kayla-q137-push-coverage.timer"),
+)
+ALERT_LEDGER_LIB = str(HERE.parent.parent.parent / "services" / "alert-ledger" / "alert_ledger.py")
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -193,6 +203,11 @@ def build(base_alerts, base_rules, out):
         ("relay-alert-runbook-rehearsal.sh", "tests/relay-alert-runbook-rehearsal.sh"),
     ):
         _copy(HERE / source, out / target, source.endswith(".py"))
+    for source, target in PUSH_COVERAGE_FILES:
+        _copy(HERE / source, out / target, source.endswith(".py"))
+    if (out / "alerts" / "alert_ledger.py").exists():
+        raise ValueError("ALERT_LEDGER_LIB_ALREADY_PRESENT")
+    _copy(pathlib.Path(ALERT_LEDGER_LIB), out / "alerts" / "alert_ledger.py", False)
     checks = out / "alerts" / "checks.py"
     text = checks.read_text()
     anchor = "from common import (CST, alerts_dir, append_jsonl,"
