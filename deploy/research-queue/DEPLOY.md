@@ -49,6 +49,8 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/rq-producer.timer` | 1721ace6f645e62f1fd4a157f3a4c8336e18901b8f4f095bc09406c4065bed78 |
 | `linux/kayla-q137-alert-agent-no-egress.service` | 4e66bd559af84ce73af3a1a76abdfb1e043e13fd4eecdf0d14b4d06ab38ad1cc |
 | `linux/kayla-q137-alert-checks.service` | 67330168cf8c064a972a14760250e0aa63dcd98ff386502ebf61e27a224c3d70 |
+| `linux/kayla-q137-push-coverage.service` | 83976d4fe470bb3087d32cc75a7b3d79e18b6d3c7c105f46093e8d423ad8b99b |
+| `linux/kayla-q137-push-coverage.timer` | 7be5198df55bda0470e10512eaaca85ed20425f01f4ffc5ba27610fec8c4b752 |
 | `linux/kayla-alert-agent-q137-authority.conf` | d394400c743d87f949391f4e59408e13f1ce4901d1df3382b9db6e8fd0dc79eb |
 | `linux/ops-notify-test.py` | ff231e477489f44e37b1846c920a1b2b5d89c2a7467c7deefe103f2fce0afee7 |
 | `linux/ops-notify@.service` | ad5d90595e5312296ecbc492b0698f8b375d28ce6dbd07a81149102a3cc853d0 |
@@ -59,7 +61,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/q137-transport.py` | fe33ac6050006f4d4385e83c3e77dbfdb69d8016433ea119948a4f6d302f9775 |
 | `linux/relay-README.md` | 9c8690477e9eba682c9f414e548316ecb326aa9eb96f7516ed429e6e9bb0b7aa |
 | `linux/relay-README.ERRATUM_1.md` | 2f8e22691c0bcce01a9c55e47998e482733c7ac9ea9445a57186305dc66935a3 |
-| `linux/relay-SHA256SUMS` | 23b12d6c108d1cdd4dc36b8a3456df4e789d2ebd8803b3bbc330c3b56408858a |
+| `linux/relay-SHA256SUMS` | 18236f36863ddf3c0bc6a0c1dfaa1d9e10165c3d4a07b7b2dec19ef955024a7a |
 | `linux/relay-alert-amendment6-test.py` | 4abce85dc5705e87b364bf0d4157ed630186a8fbabe99e781bbba3ff9d17d6d5 |
 | `linux/relay-alert-authority-test.py` | 5ff7a07b165f2f1be154a067609c36128f58ade7d6488f05a59b01e2730ca095 |
 | `linux/relay-alert-dispatch.py` | 36a54e790b2ee2f75ed84a18c4b338707eb9abc3c42c98ade618f36e92c3fdad |
@@ -69,6 +71,8 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/relay-alert-isolated-systemd-test.sh` | ba9e9a3ad77cbf2ce3c8ea940e0aeba13c91cfe262a3ebd34933d930481718db |
 | `linux/relay-alert-known.py` | 2d7b27e7f30fb088296591e47b94417f242463a2ceee840359d2046d29b2fdd6 |
 | `linux/relay-alert-projection.py` | cd2e13b4b3d99aa1ed9e602834c6ccfe448d74503426d755ef40778074228367 |
+| `linux/relay-alert-push-coverage.py` | 1b6eb89ff19bf2603be5a9f051ab21bd1fd281eb994a952c7dabf38f2d066479 |
+| `linux/relay-alert-push-coverage-test.py` | e2128624e5373cb9b78f476e3697cfb4500da17500b334836d66ed12615a8c5f |
 | `linux/relay-alert-records.py` | 189ab7a2744acbe50bfbc5679fe0ee7243262eab8b368094d7e059f88c5db9dc |
 | `linux/relay-alert-remediation-test.py` | 42edd1ac8c8547cf09ae3ff309508bd7bb8c887cebfabcfe809ed3b614e0c6a1 |
 | `linux/relay-alert-review-crosswalk.json` | b43ee6ac05dee7a9e54f1ea507d51a60cb9ff2bb35896d2a757327973f02df5f |
@@ -77,7 +81,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/relay-alert-runtime-audit.py` | 12e92fd00d5440a157fbbc743d83482bec9fa9d50e0a8c46ca885de947cdc6a1 |
 | `linux/relay-alert-runtime-tools.py` | 9c4c2f634b7d6a9b526886c84eee18c69045438c09019007376b69dc30c4a1af |
 | `linux/relay-alert-sender-gate.py` | 4362775dddc297374b75186d5d3f1b402d6c278c00b8e57be9745b1260201fbd |
-| `linux/relay-alert-successor.py` | 548f0dd0c37e7d514d6cf6c6cab4c6897e2750d3d6a1cf0fb0ccf2cf45251297 |
+| `linux/relay-alert-successor.py` | 52a3663fb53908d4b7ef4f04c318f1352ebf221ee9957d073ea7f188f237daa4 |
 | `linux/relay-alert-test.py` | db5e5e47e866443a0c29d0732f140f1d37c3a85b77105c87f6274daba1d0f745 |
 | `linux/relay-alert@.service` | e654a69ac79e2bd0cfa145637e780db505d0b12c2931e42152cf1eb176dafc3c |
 | `linux/relay-capture-forms.py` | 2ec325f06098610da0e7112fa4e8b771aa3614ad5489cb5daf1964750d416955 |
