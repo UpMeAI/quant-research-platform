@@ -36,6 +36,16 @@
    "template_id": "T-AI-PAUSE-CHECK-V1-LINUX",
    "template_sha256": "f61b9e842d4b98033d1a37403e65fb2d289b3b7d0e217732aec38d9d051a43b6",
    "frozen_page_sha256": null
+  },
+  {
+   "template_id": "T-HEAVY-Q0-LANE-V1-LINUX",
+   "template_sha256": "17d8b3ff034be917c12074c315fe1e0e31dd905788be74704ea8089f5e276c9f",
+   "frozen_page_sha256": "554d137ee5692ee7049157d2ca02dc48631539b2944aca2949582f980e3856b7"
+  },
+  {
+   "template_id": "T-HEAVY-LAB-E2E-V1-LINUX",
+   "template_sha256": "af7212e2a004d3fe813e3c4f3a96f21f897608d3e96ecb6e661031d35e1e4446",
+   "frozen_page_sha256": "554d137ee5692ee7049157d2ca02dc48631539b2944aca2949582f980e3856b7"
   }
  ]
 }
