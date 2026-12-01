@@ -3,9 +3,10 @@
 /**
  * 「策略总览」的唯一展示投影（队列 #21）。
  *
- * 结论只写「做」或「不做」（Owner 2026-10-06），由这里按数据给出，页面不得再从 role、lifecycle
- * 或 Q0 统计标签自行判断：
- *   - 普通 Desk 策略：按 Desk 目录的运行事实（模拟盘运行 = 做；影子、收尾、关闭 = 不做）；
+ * 运行状态与研究结论分两列（l-f3-verdict-split；审计 L3 / L5 / L30，修复 F3），都由 ./strategy-status 给出
+ * （STRATEGY_STATUS_PROJECTION_V1，desk 读同一份）；分组按研究结论（做 / 不做 / 证据不足 / 研究未结论），
+ * 在模拟盘运行不等于做。页面不得再从 role、lifecycle 或 Q0 统计标签自行判断：
+ *   - 普通 Desk 策略：运行状态取 Desk 目录的 lifecycle；研究结论取 Q0 基线锁的结论；
  *   - 拆成研究模块的账本（登记里的上级 parent.desk_book，即 A 股整本账本）：模块、顺序、名称、簿 / 组件、研究线、方向、上级
  *     全部读 config/ashare_research_modules.v1.json（services/ashare-research-modules）；结论只取
  *     state = CONCLUDED 的 verdicts[].decision，仍在研究的题不写结论，放进「研究进行中」，写数据里的
@@ -18,6 +19,7 @@
 
 const ashareModules = require('../ashare-research-modules');
 const layerRegister = require('../research-layer-register');
+const strategyStatus = require('./strategy-status');
 
 const { PENDING_PREFIX } = ashareModules;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,9 +29,10 @@ const STATISTICAL_LABELS_ZH = Object.freeze({ INSUFFICIENT: '证据不足' });
 const PRODUCTION_CHANGE_ZH = Object.freeze({ DRAFT_AWAITING_OWNER_SIGNATURE: '生产上线待 Owner 签字' });
 const RUNS_AS_ZH = Object.freeze({ FORWARD_PAPER_SHADOW: '前向影子' });
 const SECTIONS = Object.freeze([
-  Object.freeze({ key: 'do', code: 'DO', title_zh: '做', note_zh: '在模拟盘运行，或封存结论为做' }),
-  Object.freeze({ key: 'dont', code: 'DONT', title_zh: '不做', note_zh: '影子、收尾或已关闭' }),
-  Object.freeze({ key: 'researching', code: null, title_zh: '研究进行中', note_zh: '尚未形成做 / 不做结论' }),
+  Object.freeze({ key: 'do', code: 'DO', title_zh: '做', note_zh: '封存的研究结论为做（与是否在运行无关）' }),
+  Object.freeze({ key: 'dont', code: 'DONT', title_zh: '不做', note_zh: '封存的研究结论为不做（与是否在运行无关）' }),
+  Object.freeze({ key: 'insufficient', code: 'INSUFFICIENT', title_zh: '证据不足', note_zh: '已封存，证据不足以判做或不做' }),
+  Object.freeze({ key: 'none', code: 'NONE', title_zh: '研究未结论', note_zh: '还没有封存的做 / 不做结论' }),
 ]);
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const runtimeOf = (item) => [item.lifecycle && item.lifecycle.label, item.mode_label].filter(isText).join(' · ');
@@ -69,14 +72,22 @@ function researchOf(item, layerOf = layerRegister.layerOf) {
   };
 }
 
+/** 卡片上的研究结论：只取投影的 researchVerdict（做 / 不做 / 证据不足）；没有结论时为 null。 */
+function verdictFromStatus(status) {
+  const verdict = status.researchVerdict;
+  if (verdict.code === 'NONE') return null;
+  return { code: verdict.code, label_zh: verdict.label_zh, qualifier_zh: `${status.runState.label_zh}；研究结论取自封存的基线锁`, source_ref: verdict.source_ref };
+}
+
 function ordinaryCard(item, layerOf) {
-  const verdict = verdictOf(item);
+  const status = strategyStatus.statusOf({ lifecycle: item.lifecycle, stage: item.research_stage || null });
+  const verdict = verdictFromStatus(status);
   return {
     kind: 'STRATEGY', module_ref: item.strategy_ref, strategy_ref: item.strategy_ref,
     parent_strategy_ref: item.strategy_ref, parent_label_zh: null, market_label: item.market_label, name: item.name,
     role: item.role, lifecycle: item.lifecycle, mode_label: item.mode_label,
     runtime_zh: runtimeOf(item), rule_zh: null,
-    verdict, summary_zh: verdict ? `${verdict.label_zh} · ${verdict.qualifier_zh}` : '研究进行中',
+    status, verdict, summary_zh: status.label_zh,
     research: researchOf(item, layerOf),
   };
 }
@@ -151,6 +162,7 @@ function moduleCard(parent, registry, spec, q0Here, layerOf = layerRegister.laye
   const lineLayer = layerOf(parent.strategy_ref, spec.research_line);
   const lineTitle = (lineVerdict || lineOpen || {}).title_zh || null;
   const rule = spec.production_rule;
+  const status = strategyStatus.statusOf({ lifecycle: parent.lifecycle, moduleVerdict: lineVerdict, researching: Boolean(lineOpen || open.length) });
   return {
     kind: 'RESEARCH_MODULE', module_ref: spec.module_id, module_id: spec.module_id, order: spec.order,
     book_ref: spec.book, component: spec.component, name: spec.label_zh, scope_zh: spec.scope_zh || null,
@@ -161,7 +173,7 @@ function moduleCard(parent, registry, spec, q0Here, layerOf = layerRegister.laye
     market_label: parent.market_label, role: parent.role, lifecycle: parent.lifecycle, mode_label: parent.mode_label,
     runtime_zh: runtimeOf(parent),
     rule_zh: rule && isText(rule.key) ? `${rule.key}${isText(rule.version) ? ` ${rule.version}` : ''}${isText(rule.rule_zh) ? `：${rule.rule_zh}` : ''}` : null,
-    verdict, summary_zh: verdict ? `${verdict.label_zh} · ${verdict.qualifier_zh}` : (lineOpen ? lineOpen.state_label_zh : '研究进行中'),
+    status, verdict, summary_zh: verdict ? `${verdict.label_zh} · ${verdict.qualifier_zh}` : (lineOpen ? lineOpen.state_label_zh : '研究进行中'),
     research: {
       state: lineVerdict ? 'CONCLUDED' : lineOpen ? 'RESEARCHING' : 'PENDING_DELIVERY',
       summary_zh: lineVerdict
@@ -234,11 +246,16 @@ function buildOverview(directory, { registryFor = ashareModules.forDeskBook, lay
     };
   });
   const cards = parents.flatMap((item) => item.modules);
+  // 分组与计数只读投影（STRATEGY_STATUS_PROJECTION_V1）；desk 读同一份，两边同数
+  const status = strategyStatus.buildProjection(cards);
   const sections = SECTIONS.map((section) => ({
-    ...section, cards: cards.filter((card) => (section.code ? card.verdict?.code === section.code : !card.verdict)),
+    ...section, cards: cards.filter((card) => card.status.researchVerdict.code === section.code),
   }));
-  const [doCards, dontCards, researchingCards] = sections.map((section) => section.cards);
-  const counts = { do: doCards.length, dont: dontCards.length, researching: researchingCards.length };
+  const [doCards, dontCards, insufficientCards, noneCards] = sections.map((section) => section.cards);
+  const byVerdict = status.counts.researchVerdict;
+  const counts = { do: byVerdict.DO, dont: byVerdict.DONT, insufficient: byVerdict.INSUFFICIENT, none: byVerdict.NONE };
+  const runLine = Object.entries(status.counts.runState).filter(([, n]) => n > 0)
+    .map(([code, n]) => `${strategyStatus.RUN_STATES[code]} ${n} 项`).join('，');
   const researchItems = researchItemsOf(parents, extraItems, layerOf);
   const layerCounts = layerRegister.countsOf(researchItems);
   const splits = parents.filter((item) => item.split)
@@ -247,14 +264,15 @@ function buildOverview(directory, { registryFor = ashareModules.forDeskBook, lay
     system_strategy_count: directory.strategies.length,
     display_module_count: cards.length,
     counts,
+    status,
     parents,
     cards,
     sections,
-    groups: { do: doCards, dont: dontCards, researching: researchingCards },
+    groups: { do: doCards, dont: dontCards, insufficient: insufficientCards, none: noneCards },
     research_items: researchItems,
     layer_counts: layerCounts,
     layer_line_zh: layerRegister.countsLine(layerCounts),
-    answer_zh: `Desk 共登记 ${directory.strategies.length} 个系统策略，按研究模块展示 ${cards.length} 项：做 ${counts.do} 项，不做 ${counts.dont} 项${counts.researching ? `，研究进行中 ${counts.researching} 项` : ''}。${splits}`,
+    answer_zh: `Desk 共登记 ${directory.strategies.length} 个系统策略，按研究模块展示 ${cards.length} 项。研究结论：做 ${counts.do} 项，不做 ${counts.dont} 项，证据不足 ${counts.insufficient} 项，研究未结论 ${counts.none} 项；运行状态：${runLine}。${splits}`,
   };
 }
 

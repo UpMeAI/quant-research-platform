@@ -158,6 +158,8 @@ function stageOf(facts) {
 
   return {
     code, has_record: hasRecord, headline_zh: headline, steps, items,
+    // l-f3：Q0 锁的结论代码与锁号，给 strategy-status.js 的研究结论列；没有已验证的锁时为 null
+    q0_verdict_state: q0Locked ? facts.q0.verdict_state || null : null, q0_result_id: q0Locked ? facts.q0.result_id : null,
     counts: {
       q0_locked: q0Locked, comparisons_locked: locked.length, comparisons_broken: broken.length, rounds: facts.rounds,
       decided: decisions.decided, adopted: decisions.adopted, not_adopted: decisions.not_adopted, pending: decisions.pending, open: openCount,
@@ -193,6 +195,8 @@ function q0Of(profile) {
   return {
     state: projection.state, result_id: head ? head.result_id : null,
     verdict_label: projection.state === 'LOCKED_VERIFIED' ? projection.conclusion.label : null,
+    // l-f3：结论代码（SUPPORTED / NOT_PASSED / INSUFFICIENT …），研究结论列（strategy-status.js）只读它
+    verdict_state: projection.state === 'LOCKED_VERIFIED' ? projection.conclusion.state : null,
     a0: projection.state === 'LOCKED_VERIFIED' ? projection.a0 || null : null,
     superseded_result_ids: chain.slice(0, -1).map((row) => row.result_id),
   };
