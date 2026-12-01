@@ -1,0 +1,11 @@
+[Unit]
+Description=Run push-coverage every 10 minutes
+
+[Timer]
+OnCalendar=*-*-* *:05/10:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=20
+Unit=kayla-q137-push-coverage.service
+
+[Install]
+WantedBy=timers.target
