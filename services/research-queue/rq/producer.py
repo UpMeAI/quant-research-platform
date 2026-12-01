@@ -12,7 +12,8 @@ from . import core, guard, heavy, packshape, templates as T
 # Only external waits that depend on facts outside the queue. There is no cost-cap wait (★RQ4).
 EXTERNAL_CODES = ("MECHANISM_REVIEW", "HOLDOUT_INCOMPLETE", "DATA_DATE", "SERIES_MISSING", "US_PIT_SOURCE", "MARKET_PAUSED",
                   "PREREG_REFUSED", "TRL_RECEIPT", "MECHANISM_ADMISSION", "HEAVY_PRECONDITION", "WINDOW_YIELD", "DATA_NOT_READY",
-                  "GUARD_DISK_FLOOR", "GUARD_BRAKE", "DB_NOT_READ_ONLY", "BLACKOUTS_FILE_UNUSABLE")
+                  "GUARD_DISK_FLOOR", "GUARD_BRAKE", "BLACKOUTS_FILE_UNUSABLE")
+# A failed read-only probe is INVALID_RO_PROBE (class D, BLOCKED_DETERMINISTIC), never an external wait (FREEZE_1 §4.2 step 4).
 MARKET_AGENT_HOST = {"CN_A": "LINUX", "US_EQUITY": "HK", "CRYPTO": "HK"}
 CARD_KIND = "AI_REVIEW_CARD"
 FACT_PACK_SCHEMA = packshape.SCHEMA
