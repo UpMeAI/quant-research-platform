@@ -10,13 +10,19 @@
   "production_pins": [
     {
       "repository": "ashare-v6",
-      "commit": "85d188ec7294962a45b71632a3684d913b2f28c2",
-      "path": "test/fixtures/dataset-registry/PIN.json"
+      "commit": "596b58d63e341e8839192cc3abc7176e69adaac3",
+      "path": "test/fixtures/dataset-registry/PIN.json",
+      "kg_commit": "29dab278f1d325a326cf5f86c24e41835050ebf3",
+      "registry_version": "1.23.1",
+      "registry_sha256": "0c7942488ba92d582de4ba6ba64b8c0f3e1818fe719b1866028bce4d8cd1fa8d"
     },
     {
       "repository": "smartflow",
-      "commit": "8dbdc9573367b40e4e53e5ae8aad08417cccd567",
-      "path": "trading-system-v2/tests/fixtures/dataset-registry/PIN.json"
+      "commit": "11a7ffd9e76b6c927226d589a76d4da2ee352238",
+      "path": "trading-system-v2/tests/fixtures/dataset-registry/PIN.json",
+      "kg_commit": "29dab278f1d325a326cf5f86c24e41835050ebf3",
+      "registry_version": "1.23.1",
+      "registry_sha256": "0c7942488ba92d582de4ba6ba64b8c0f3e1818fe719b1866028bce4d8cd1fa8d"
     }
   ]
 }
