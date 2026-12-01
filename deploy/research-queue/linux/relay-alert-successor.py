@@ -177,6 +177,8 @@ def build(base_alerts, base_rules, out):
         ("relay-alert-dispatch.py", "tools/q137_dispatch.py"),
         ("relay-alert-runtime-tools.py", "tools/q137_runtime_tools.py"),
         ("relay-alert-runtime-audit.py", "tools/q137_runtime_audit.py"),
+        ("relay-alert-sender-gate.py", "tools/q137_sender_gate.py"),
+        ("kayla-alert-agent-q137-authority.conf", "systemd/kayla-alert-agent.service.d/q137-authority.conf"),
         ("relay-alert-review-crosswalk.json", "evidence/relay-alert-review-crosswalk.json"),
         ("relay-alert-env.example", "config/q137-alert-release.env.example"),
         ("relay-alert@.service", "systemd/relay-alert@.service"),
