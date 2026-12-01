@@ -109,12 +109,14 @@ test('ALT-3 the page reads it: Chinese titles on strategy rows, the unattached l
   assert.ok(calls.some(([u, m]) => u.startsWith('/api/alert-titles') && m === 'GET'));
   const panel = panelOf(html);
   assert.match(panel, new RegExp(`data-alert-titles-sha="${SOURCE_SHA}"`));
-  const rows = [...view.open, ...view.history];
-  assert.ok(rows.length >= 2);
-  for (const r of rows) {
+  assert.ok(view.open.length >= 2 && view.history.length >= 1);
+  const noTech = (part) => part.replace(/<details class="technical">[\s\S]*?<\/details>/g, '');
+  const historyBlock = (/<details class="alert-history">[\s\S]*?<\/ul><\/div><\/details>/.exec(panel) || [''])[0];
+  for (const r of [...view.open, ...view.history]) {
     const zh = titles.titleOf(r.check);
-    assert.ok(outside(html).includes(zh), `${r.check}: 「${zh}」 in the main content`);
-    assert.ok(!outside(html).includes(r.title), `${r.check}: English title not in the main content`);
+    const where = view.open.includes(r) ? outside(html) : noTech(historyBlock);
+    assert.ok(where.includes(zh), `${r.check}: 「${zh}」 shown (open: main content; resolved: history list)`);
+    assert.ok(!noTech(html).includes(r.title), `${r.check}: English title only inside 技术详情`);
     assert.ok(tech(html).includes(r.title), `${r.check}: English title in 技术详情`);
     assert.ok(tech(html).includes(r.check), `${r.check}: check code in 技术详情`);
   }
