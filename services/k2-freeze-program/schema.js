@@ -19,7 +19,7 @@ const LIVE_CLASSES = Object.freeze(['NONE', 'NEEDS_SIGNATURE']);
 const DESK_ITEMS = Object.freeze(['candidate_ref', 'rule_ref', 'change_and_window_zh', 'decision_criteria_zh', 'data_limits_zh', 'round2_plan_zh', 'lease_ref', 'measurement_plan_zh', 'paper_stop_zh']);
 const TOP = Object.freeze(['schema', 'draft_id', 'market', 'family_id', 'study_ref', 'title_zh', 'revision', 'authored_by', 'section0', 'data_inputs', 'causality', 'desk_items', 'arms', 'comparison', 'sample',
   'decision_table', 'power', 'scope', 'deviation_codes', 'promotion_terms', 'robustness_declaration']);
-const PROPOSED_TOP = Object.freeze([...TOP, 'layer', ...proposed.NEW_KEYS]);
+const PROPOSED_TOP = Object.freeze([...TOP, 'layer', ...proposed.NEW_KEYS, ...proposed.RECORDED_KEYS]); // RECORDED_KEYS: record-only, never required (k2-template-power-fields)
 /** Q3b: a missing section has its own code (the freeze cannot record a terms sha or a V-5 declaration sha without it). */
 const MISSING_CODE = Object.freeze({ promotion_terms: 'PREREG_TERMS_SHA_MISSING', robustness_declaration: 'PREREG_ROBUSTNESS_DECLARATION_MISSING' });
 const TERMS_LAYERS = Object.freeze(['ALPHA', 'RISK', 'EXECUTION']);
