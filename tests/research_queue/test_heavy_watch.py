@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 from helpers import *  # noqa
-from rq import heavy, producer  # noqa: E402
+from rq import heavy, producer, status  # noqa: E402
 import test_heavy as th
 
 GIB = 2 ** 30
@@ -22,17 +22,23 @@ RO_ENV = "PGOPTIONS=-c default_transaction_read_only=on"
 PROBE_OK = {"role": "ashare", "source": "ROLE_DEFAULT", "defaultTransactionReadOnly": "on",
             "transactionReadOnly": True, "writeAttemptSqlstate": "25006"}
 WAIVER = {"reason": "NOTE_2 frozen waiver", "pinRecordSha256": "c" * 64}
+# plan-coord ruling on #245 (2): the probe argv comes from the g7-a host services provider, versioned, with its sha.
+PLAN = {"argv": ["node", "/app/ro-probe.js"], "provider": "g7a-ro-probe-v1", "provider_sha256": "d" * 64}
+ABSENT = object()
 
 
 class WatchServices(th.LifecycleServices):
     """Driver that stays running for `polls` polls, with scripted df readings and container listings."""
     def __init__(self, attempt, now_epoch, *, exit_code=0, reason="DONE", polls=0, df=None,
-                 containers=None, probe=PROBE_OK):
+                 containers=None, probe=PROBE_OK, plan=PLAN, exited_probes=0):
         super().__init__(attempt, now_epoch, exit_code=exit_code, reason=reason)
         self.polls_left = polls
         self.df = list(df or [])
         self.containers = list(containers or [])
         self.probe = probe
+        self.plan = plan
+        self.exited_probes = exited_probes
+        self.probe_plans = []
         self.sleeps = []
         self.stopped = []
         self.killed = []
@@ -45,11 +51,22 @@ class WatchServices(th.LifecycleServices):
         self.sleeps.append(seconds)
         self.now_epoch_value += seconds
 
-    def ro_probe(self, *_args):
+    def ro_probe_plan(self, _spec):
+        if self.plan is ABSENT:
+            raise AttributeError("no g7-a probe provider")
+        return self.plan
+
+    def ro_probe(self, spec, prefix, attempt, plan):
         self.events.append(("ro-probe", None))
+        self.probe_plans.append(plan)
         if isinstance(self.probe, Exception):
             raise self.probe
         return self.probe
+
+    def count_exited_probe_containers(self):
+        if isinstance(self.exited_probes, Exception):
+            raise self.exited_probes
+        return self.exited_probes
 
     def start_driver(self, argv, env, cwd):
         self.events.append(("driver", tuple(argv)))
@@ -86,7 +103,7 @@ class HeavyWatchAndProbe(Base):
         p.write_bytes(raw)
         return th.h(raw)
 
-    def go(self, *, db="NONE", waiver=None, **kw):
+    def go(self, *, db="NONE", waiver=None, pause=True, dry=False, **kw):
         s = th.spec(self.root, db=db)
         if waiver:
             s["db"]["waiver"] = waiver
@@ -101,8 +118,22 @@ class HeavyWatchAndProbe(Base):
             "RQ_CONTAINER_PREFIX": PREFIX, "RQ_RESUME": "0",
         }
         with mock.patch.dict(os.environ, env, clear=False):
-            rc = heavy.run(self.cfg, spec_sha, conn=self.conn, services=svc, now=self.t0)
+            if not pause:
+                del os.environ["RQ_PAUSE_FILE"]
+            rc = heavy.run(self.cfg, spec_sha, conn=self.conn, services=svc, now=self.t0, dry=dry)
         return rc, svc, task_dir, attempt
+
+    def heavy_alerts(self):
+        p = self.cfg.state_dir / "heavy-alerts.jsonl"
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def ledger_rows(self, task_dir):
+        return [json.loads(x) for x in (task_dir / "RUN_LEDGER.jsonl").read_text().splitlines()]
+
+    def reset_runs(self, i):
+        aside = self.cfg.runs_dir / "T-WATCH"
+        if aside.exists():
+            aside.rename(self.cfg.runs_dir / ("T-WATCH.aside-%s" % i))
 
     def error(self, attempt):
         return json.loads((attempt / "error.json").read_text())
@@ -224,8 +255,90 @@ class HeavyWatchAndProbe(Base):
         src = inspect.getsource(heavy.DefaultServices)
         self.assertNotIn("timeout=None", src)
         self.assertFalse(hasattr(heavy.DefaultServices, "run_driver"))
-        for name in ("start_driver", "poll_driver", "kill_driver", "inspect_containers", "ro_probe"):
+        for name in ("start_driver", "poll_driver", "kill_driver", "inspect_containers", "ro_probe",
+                     "ro_probe_plan", "count_exited_probe_containers"):
             self.assertTrue(callable(getattr(heavy.DefaultServices, name, None)), name)
+
+    # ---------- plan-coord ruling on #245 ----------
+
+    def test_r1_timeout_constants_are_named_v1_values_with_a_dated_note(self):
+        self.assertEqual((heavy.DRIVER_TIMEOUT_S, heavy.DRIVER_STOP_GRACE_S), (72 * 3600, 30 * 60))
+        doc = (ROOT / "docs/contracts/RESEARCH_QUEUE_V1.md").read_text()
+        self.assertIn("v1 values; revisit from measured run times", doc)
+        self.assertIn("2026-12-02", doc)
+
+    def test_r1_timeout_and_kill_each_write_a_ledger_row_and_an_alert(self):
+        with mock.patch.object(heavy, "DRIVER_TIMEOUT_S", 120), mock.patch.object(heavy, "DRIVER_STOP_GRACE_S", 60):
+            rc, svc, task_dir, attempt = self.go(polls=10 ** 6)
+        self.assertEqual(rc, 66)
+        stages = self.ledger_stages(task_dir)
+        self.assertIn("DRIVER_TIMEOUT", stages)
+        self.assertIn("DRIVER_KILLED", stages)
+        alerts = self.heavy_alerts()
+        self.assertEqual([(a["code"], a["detail"]["stage"]) for a in alerts],
+                         [("RQ_HEAVY_DRIVER_TIMEOUT", "TIMEOUT"), ("RQ_HEAVY_DRIVER_TIMEOUT", "KILLED")])
+        self.assertEqual({a["task"] for a in alerts}, {"T-WATCH"})
+        self.assertEqual({a["priority"] for a in alerts}, {"P1"})
+        codes = [a["code"] for a in status._alerts(self.conn, self.cfg, self.t0, {})]
+        self.assertIn("RQ_HEAVY_DRIVER_TIMEOUT", codes)
+
+    def test_r2_probe_argv_comes_from_the_versioned_services_provider_and_its_sha_is_recorded(self):
+        rc, svc, task_dir, attempt = self.go(db="READ_ONLY")
+        self.assertEqual(rc, 0)
+        self.assertEqual(svc.probe_plans, [PLAN])
+        ro = json.loads((attempt / "ro-probe.json").read_text())
+        self.assertEqual((ro["provider"], ro["provider_sha256"]), (PLAN["provider"], PLAN["provider_sha256"]))
+        row = [r for r in self.ledger_rows(task_dir) if r["stage"] == "RO_PROBE"][0]
+        self.assertEqual(row["detail"]["provider_sha256"], PLAN["provider_sha256"])
+
+    def test_r2_absent_or_invalid_provider_fails_closed_and_never_probes(self):
+        cases = (ABSENT, None, dict(PLAN, provider_sha256="nope"), dict(PLAN, argv=[]), dict(PLAN, argv="node x"),
+                 dict(PLAN, provider=""))
+        for i, plan in enumerate(cases):
+            with self.subTest(i=i):
+                self.reset_runs("r2-%d" % i)
+                rc, svc, _, attempt = self.go(db="READ_ONLY", plan=plan)
+                self.assertEqual((rc, self.error(attempt)), (65, {"class": "D", "code": "INVALID_RO_PROBE"}))
+                self.assertEqual(svc.probe_plans, [])
+                self.assertFalse(self.driver_called(svc))
+
+    def test_r2_no_template_probe_field_and_default_services_without_provider_has_no_plan(self):
+        src = inspect.getsource(heavy)
+        self.assertNotIn('get("probe")', src)
+        self.assertIsNone(heavy.DefaultServices().ro_probe_plan(th.spec(self.root, db="READ_ONLY")))
+
+    def test_r3_probe_containers_are_labelled_kept_and_counted(self):
+        src = inspect.getsource(heavy.DefaultServices.ro_probe)
+        self.assertIn("rq.attempt-id=", src)
+        self.assertIn("rq.ro-probe=1", src)
+        self.assertNotIn("--rm", src)
+        count_src = inspect.getsource(heavy.DefaultServices.count_exited_probe_containers)
+        self.assertIn("status=exited", count_src)
+        self.assertEqual(heavy.RO_PROBE_KEEP_ALERT_N, 50)
+
+    def test_r3_more_than_fifty_exited_probe_containers_alert(self):
+        for i, (n, alert) in enumerate(((50, False), (51, True), (OSError("docker ps -a failed"), True))):
+            with self.subTest(n=n):
+                self.reset_runs("r3-%d" % i)
+                before = len(self.heavy_alerts())
+                rc, _, _, _ = self.go(db="READ_ONLY", exited_probes=n)
+                self.assertEqual(rc, 0)
+                new = [a for a in self.heavy_alerts()[before:] if a["code"] == "RQ_RO_PROBE_CONTAINERS"]
+                self.assertEqual(bool(new), alert)
+        codes = [a["code"] for a in status._alerts(self.conn, self.cfg, self.t0, {})]
+        self.assertIn("RQ_RO_PROBE_CONTAINERS", codes)
+
+    def test_r4_live_run_without_pause_file_fails_closed_before_any_child(self):
+        rc, svc, _, attempt = self.go(pause=False)
+        self.assertEqual((rc, self.error(attempt)), (65, {"class": "D", "code": "INVALID_PAUSE_ENV"}))
+        self.assertFalse(self.driver_called(svc))
+        self.assertNotIn("gate-start", [e[0] for e in svc.events])
+
+    def test_r4_dry_run_without_pause_file_records_no_pause_file(self):
+        rc, _, _, attempt = self.go(pause=False, dry=True)
+        self.assertEqual(rc, 0)
+        result = json.loads((attempt / "result.json").read_text())
+        self.assertEqual((result["status"], result["notes"]), ("DRY_RUN_OK", ["NO_PAUSE_FILE"]))
 
 
 if __name__ == "__main__":
