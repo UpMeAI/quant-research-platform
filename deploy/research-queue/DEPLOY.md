@@ -57,7 +57,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/q137-transport-test.py` | 6d018cf77643a176c01d89c5142f21f83e2d47d792d28a2782b36342a6c93419 |
 | `linux/q137-transport.py` | fe33ac6050006f4d4385e83c3e77dbfdb69d8016433ea119948a4f6d302f9775 |
 | `linux/relay-README.md` | 9c8690477e9eba682c9f414e548316ecb326aa9eb96f7516ed429e6e9bb0b7aa |
-| `linux/relay-SHA256SUMS` | 7c63d0794098a08952c774bd8f30001bf6d9f8ce162ec65a3db58b663042db2a |
+| `linux/relay-SHA256SUMS` | 9c4e863322c3aded96a9cdeaa60efe7c84f8cc2c41611d432ee7ef0ccd2005af |
 | `linux/relay-alert-amendment6-test.py` | 4abce85dc5705e87b364bf0d4157ed630186a8fbabe99e781bbba3ff9d17d6d5 |
 | `linux/relay-alert-dispatch.py` | 36a54e790b2ee2f75ed84a18c4b338707eb9abc3c42c98ade618f36e92c3fdad |
 | `linux/relay-alert-env.example` | d2c2271f8e2b260061fd43c0e9354dba5db977b1907815dc74d640d0d12f8625 |
@@ -81,6 +81,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/relay-compare.py` | 45fca79e7f09f0f7a0d0810172289e3230c0329558e88fa127764d60ecfe5016 |
 | `linux/relay-env.example` | 973e0099d602e78142483ef58fb6bc5e8f0dde3c5d170792da8fff2aa7bbb15e |
 | `linux/relay-forms-test.py` | 69f764240ddfe8a26c8ca7be0c1cc208a5524894c82d30d48618cb0b587ed30a |
+| `linux/relay-sums-test.py` | 274e3dfff07d218e2aa28d5bd54d8f904c83308145398b85932b476ce58418fd |
 | `linux/relay-linux.service` | f8d9b112f5753c77a1fe02b3040b0b4b55d56d7706cb663842f7e497c0cf11eb |
 | `linux/relay-linux.timer` | 5b2b17903a2d47cfabd464e156fd9caa760e458b05c8c44a7c90ae27aef54638 |
 | `linux/relay-remediation-mutants.py` | 8b46452538f2e73b61c5f4432c8446a3df943e35b13c246aec951ed23265259d |
