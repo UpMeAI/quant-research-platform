@@ -246,7 +246,8 @@ test('AL4/AL5/AL6/AL7: #strategies shows exactly the fixture consumer ids and st
       }
     }
     if (consumer.status === 'DEGRADED') assertReasonShown(html, view.reason, c.name);
-    if (consumer.status === 'FRESH') assert.equal(techDetails(alertsPanelHtml(html)), '', `${c.name}: no reason block when FRESH`);
+    // al-alert-titles-zh: each alert now carries its own 技术详情 (English title, check code); FRESH still has no reader-reason block
+    if (consumer.status === 'FRESH') assert.doesNotMatch(techDetails(alertsPanelHtml(html)), /告警源状态|原因代码/, `${c.name}: no reason block when FRESH`);
     if (view.degraded) {
       assert.ok(html.includes('data-alert-degraded="true"'), `${c.name}: degraded banner`);
       assert.match(html, /告警账本有 \d+ 行损坏/, c.name);
