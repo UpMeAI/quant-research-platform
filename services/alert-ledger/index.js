@@ -4,7 +4,7 @@
  *
  * One append-only JSONL of alert events plus one append-only JSONL of writer heartbeats.
  * Producers write here once (AL1); Feishu, desk and QRP only read and fold it (AL5).
- * The reader returns an explicit status FRESH | STALE | UNREADABLE and never a bare
+ * The reader returns an explicit status FRESH | DEGRADED | STALE | UNREADABLE and never a bare
  * empty list (AL6). Alerts that stop firing become RESOLVED and stay in history (AL7).
  *
  * services/alert-ledger/alert_ledger.py is the Python twin; both are held to
@@ -30,7 +30,7 @@ const EVENTS = ['OPEN', 'SEEN', 'RESOLVED'];
 const MIN_HISTORY_DAYS = 7;
 const MAX_LINE_BYTES = 16384;
 
-const CHECK_RE = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
+const CHECK_RE = /^[a-z0-9][a-z0-9_.:-]{0,127}$/;
 const PRODUCER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const AFFECTED_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -128,6 +128,18 @@ function resolve(dir, { check, subject }, { producer, at = nowIso() } = {}) {
   return true;
 }
 
+const MALFORMED_CHECK = 'alert_ledger.malformed';
+
+/** The P1 (critical) data alert a producer run appends when the ledger has bad lines. */
+function malformedAlert(ledgerFile, fold) {
+  return {
+    check: MALFORMED_CHECK, subject: ledgerFile, class: 'data', severity: 'critical', market: 'MULTI',
+    affected: { kind: 'none', ids: [] },
+    title: `ALERT_LEDGER_MALFORMED: ${fold.badLines} malformed line(s), first at line ${fold.firstBadAt}`,
+    evidence: `${ledgerFile}#L${fold.firstBadAt}`,
+  };
+}
+
 /**
  * One run of one check: fire every alert in `firing`, resolve every open alert of the same
  * check that is not in `firing`, then stamp the producer's heartbeat.
@@ -139,6 +151,12 @@ function reconcile(dir, { producer, check, at = nowIso(), firing = [] } = {}) {
   const alerts = firing.map(normaliseAlert);
   if (alerts.some((a) => a.check !== check)) invalid('firing alert of another check');
   const p = ledgerPaths(dir);
+  const before = _foldFile(p.ledger);
+  if (before.ok && before.badLines > 0) {
+    const mal = malformedAlert(p.ledger, before);
+    // one alert per ledger: written once when not open, never refreshed (dedup by id)
+    if (!before.open.has(alertId(mal.check, mal.subject))) fire(dir, mal, { producer, at });
+  }
   const fired = new Set();
   for (const a of alerts) fired.add(fire(dir, a, { producer, at }).id);
   const r = _foldFile(p.ledger);
@@ -198,7 +216,10 @@ function _record(e, firstSeen) {
  *   OPEN/SEEN on an open id     -> refresh: last_seen = max(last_seen, at), descriptive fields from the later event;
  *   RESOLVED on an open id      -> episode closes, resolved_at = at, moves to history;
  *   RESOLVED on an id not open  -> ignored (counted).
- * Any complete line that is not a valid event -> not ok (fail closed).
+ * A complete line that is not a valid event (bad JSON, schema, field or id) is a bad line:
+ * it is skipped and counted (badLines, firstBadAt = its 1-based line number), and the
+ * well-formed events around it fold as normal. lastGoodAt = `at` of the last well-formed line.
+ * Only a file that cannot be read at all is not ok.
  */
 function _foldFile(file) {
   let text;
@@ -209,10 +230,18 @@ function _foldFile(file) {
   const open = new Map();
   const resolved = [];
   let ignored = 0;
+  let badLines = 0;
+  let firstBadAt = null;
+  let lastGoodAt = null;
   for (let i = 0; i < lines.length; i++) {
     let e;
     try { e = JSON.parse(lines[i]); } catch (_) { e = null; }
-    if (!_validEvent(e)) return { ok: false, reason: `LEDGER_MALFORMED_LINE:${i + 1}` };
+    if (!_validEvent(e)) {
+      badLines++;
+      if (firstBadAt === null) firstBadAt = i + 1;
+      continue;
+    }
+    lastGoodAt = e.at;
     const cur = open.get(e.id);
     if (e.event === 'RESOLVED') {
       if (!cur) { ignored++; continue; }
@@ -224,7 +253,7 @@ function _foldFile(file) {
       open.set(e.id, _record(e, cur.first_seen));
     }
   }
-  return { ok: true, open, resolved, ignored, partialTail };
+  return { ok: true, open, resolved, ignored, partialTail, badLines, firstBadAt, lastGoodAt };
 }
 
 function _readStamps(file) {
@@ -234,15 +263,17 @@ function _readStamps(file) {
   }
   const { lines } = _lines(text);
   const stamps = {};
+  let badLines = 0;
   for (let i = 0; i < lines.length; i++) {
     let h;
     try { h = JSON.parse(lines[i]); } catch (_) { h = null; }
     if (!h || h.schema !== HEARTBEAT_SCHEMA || !isStr(h.producer) || !PRODUCER_RE.test(h.producer) || !Number.isFinite(tsMs(h.at))) {
-      return { ok: false, reason: `HEARTBEAT_MALFORMED_LINE:${i + 1}` };
+      badLines++;
+      continue;
     }
     if (!stamps[h.producer] || tsMs(h.at) > tsMs(stamps[h.producer])) stamps[h.producer] = h.at;
   }
-  return { ok: true, stamps };
+  return { ok: true, stamps, badLines };
 }
 
 const _byNewest = (field) => (a, b) => (tsMs(b[field]) - tsMs(a[field])) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -262,7 +293,7 @@ function readLedgerFiles(paths, { now = nowIso(), staleLimitMinutes = 30, histor
   const base = { schema: VIEW_SCHEMA, stale_limit_minutes: staleLimitMinutes, history_days: historyDays, read_at: now };
   const unreadable = (reason) => ({
     ...base, status: 'UNREADABLE', reason, age_minutes: null, stamps: null, can_say_none: false,
-    open: null, history: null, ignored_resolves: null, partial_tail: false,
+    open: null, history: null, ignored_resolves: null, partial_tail: false, degraded: null,
   });
 
   if (!fs.existsSync(paths.ledger)) return unreadable('LEDGER_MISSING');
@@ -284,6 +315,11 @@ function readLedgerFiles(paths, { now = nowIso(), staleLimitMinutes = 30, histor
   const nowMs = tsMs(now);
   const ageMinutes = Math.max(0, Math.floor((nowMs - refMs) / 60000));
   const stale = ageMinutes > staleLimitMinutes;
+  const degraded = f.badLines > 0 || h.badLines > 0
+    ? { badLines: f.badLines, firstBadAt: f.firstBadAt, lastGoodAt: f.lastGoodAt, heartbeatBadLines: h.badLines }
+    : null;
+  const status = stale ? 'STALE' : degraded ? 'DEGRADED' : 'FRESH';
+  const reason = { STALE: 'STALE_OVER_LIMIT', DEGRADED: 'LEDGER_MALFORMED_LINES', FRESH: null }[status];
 
   const open = [...f.open.values()].sort(_byNewest('first_seen'));
   const cutoff = nowMs - historyDays * 86400000;
@@ -293,15 +329,16 @@ function readLedgerFiles(paths, { now = nowIso(), staleLimitMinutes = 30, histor
 
   return {
     ...base,
-    status: stale ? 'STALE' : 'FRESH',
-    reason: stale ? 'STALE_OVER_LIMIT' : null,
+    status,
+    reason,
     age_minutes: ageMinutes,
     stamps,
-    can_say_none: !stale && open.length === 0,
+    can_say_none: status === 'FRESH' && open.length === 0,
     open,
     history,
     ignored_resolves: f.ignored,
     partial_tail: f.partialTail,
+    degraded,
   };
 }
 
@@ -319,5 +356,5 @@ function consumerView(v) {
 
 module.exports = {
   EVENT_SCHEMA, HEARTBEAT_SCHEMA, VIEW_SCHEMA, DEFAULT_DIR, CLASSES, SEVERITIES, MARKETS, AFFECTED_KINDS, MIN_HISTORY_DAYS,
-  AlertLedgerInvalid, alertId, ledgerPaths, fire, resolve, reconcile, stamp, readLedger, readLedgerFiles, consumerView,
+  MALFORMED_CHECK, AlertLedgerInvalid, alertId, ledgerPaths, fire, resolve, reconcile, stamp, readLedger, readLedgerFiles, consumerView,
 };

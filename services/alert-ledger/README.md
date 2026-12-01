@@ -13,7 +13,9 @@ This is the single store for business-logic and data-quality alerts. It implemen
 
 ## Runtime location (Linux)
 
-The proposed directory is `/srv/qrp-var/alerts/`. Override it with `QRP_ALERT_LEDGER_DIR`. ops-coord confirms the path when the producers are installed.
+The directory is `/srv/qrp-var/alerts/` (accepted by ops-coord on #233). Override it with `QRP_ALERT_LEDGER_DIR`.
+
+The directory is created in the **producer install step**, not by this PR: `/srv/qrp-var` exists only after the Linux part of the JD transport block. Until then nothing writes the ledger and every reader returns `UNREADABLE` / `LEDGER_MISSING`, so no page can say "no alerts". The writer library also creates the directory on its first write.
 
 | Path | Content |
 |---|---|
@@ -45,7 +47,7 @@ Never edit, truncate or rotate the files in place. If a ledger has to be retired
 | `id` | `"al_" + sha256(check + "\n" + subject)[:20]`. It is deterministic, so a re-fire updates the alert instead of duplicating it. Readers recompute it and reject a mismatch. |
 | `at` | ISO-8601 UTC with `Z` and at most milliseconds. |
 | `producer` | Matches `[a-z0-9][a-z0-9._-]{0,63}`. |
-| `check` | Matches `[a-z0-9][a-z0-9._:-]{0,127}`. Prefix it with the class, e.g. `data.export_late`. |
+| `check` | Matches `[a-z0-9][a-z0-9_.:-]{0,127}`. Prefix it with the class, e.g. `data.export_late`. |
 | `subject` | 1–256 characters, no newline. It is the thing the check fired on. |
 | `class` | `business` or `data`. |
 | `severity` | `critical`, `warning` or `info`. |
@@ -66,7 +68,7 @@ The Node and Python calls match. In Python the names are snake_case and `produce
 |---|---|
 | `fire(dir, alert, {producer, at})` | Writes `OPEN` when the id is not open, otherwise `SEEN`. |
 | `resolve(dir, {check, subject}, {producer, at})` | Writes `RESOLVED` only when the id is open, and returns whether it wrote. |
-| `reconcile(dir, {producer, check, at, firing})` | The normal producer call: one call per check run. It fires everything in `firing` (all of the same `check`), resolves every open alert of that check that is not in `firing` (AL7), then stamps. |
+| `reconcile(dir, {producer, check, at, firing})` | The normal producer call: one call per check run. If the ledger has malformed lines and no `alert_ledger.malformed` alert is open, it first appends one (see Malformed lines). It then fires everything in `firing` (all of the same `check`), resolves every open alert of that check that is not in `firing` (AL7), and stamps. |
 | `stamp(dir, {producer, at})` | Appends a heartbeat. It also creates an empty ledger, so "fresh, nothing open" is readable. |
 
 How each line is written:
@@ -87,8 +89,24 @@ Lines are folded in file order.
 | `RESOLVED` | Ignored, and counted in `ignored_resolves`. | The episode gets `state = RESOLVED` and `resolved_at = at`, and moves to history. |
 
 - A resolved id that fires again opens a new episode with the same id.
-- **Malformed line:** any complete line that is not a valid event (bad JSON, bad schema or field, or an id mismatch) makes the whole ledger `UNREADABLE` with `LEDGER_MALFORMED_LINE:<n>`. This fails closed, per §0.1.
-- **Partial last line:** a trailing line with no newline is a write still in progress. It is skipped and reported as `partial_tail: true`.
+- **Partial last line:** a trailing line with no newline is a write still in progress. It is skipped and reported as `partial_tail: true`; it is not a bad line.
+
+## Malformed lines (plan-coord ruling on #233)
+
+A malformed line does **not** fail the whole ledger.
+- A complete line that is not a valid event is a bad line: bad JSON, bad schema or field, or an id that does not match check + subject. It is skipped and counted. Every well-formed event around it folds as normal.
+- A malformed heartbeat line is skipped and counted the same way; the other stamps still count.
+- The view then carries `degraded: {badLines, firstBadAt, lastGoodAt, heartbeatBadLines}`:
+  - `badLines`: the number of bad ledger lines;
+  - `firstBadAt`: the 1-based line number of the first bad ledger line (null if only heartbeat lines are bad);
+  - `lastGoodAt`: the `at` of the last well-formed ledger line (null if none);
+  - `heartbeatBadLines`: the number of bad heartbeat lines.
+- The status is `DEGRADED` (reason `LEDGER_MALFORMED_LINES`), unless the stamp is also too old: then it is `STALE`, with the same `degraded` block.
+- `can_say_none` is false while any bad line exists.
+- **Both pages must show a visible banner whenever `degraded` is non-null** (e.g. 「告警账本有 N 行损坏，自第 L 行起；以下为其余完好记录」), alongside the stale banner if the status is `STALE`.
+- **Producer side:** the next `reconcile` of any producer that sees bad lines appends one P1 alert: check `alert_ledger.malformed`, subject = the ledger path, class `data`, severity `critical`, market `MULTI`, affected `none`, evidence `<ledger path>#L<firstBadAt>`. It is deduplicated by id: it is written once and never refreshed while open. Feishu, desk and QRP show it like any other alert.
+- Bad lines never go away, because the file is append-only. To clear the alert, retire the ledger as described under Runtime location (move it aside; producers re-fire on the next run).
+- `UNREADABLE` stays reserved for a file that cannot be read at all: missing, permission or IO error.
 
 ## Reader API
 
@@ -107,7 +125,8 @@ It returns `qrp.alert_ledger.view.v1`:
 |---|---|---|---|---|
 | `FRESH` | `null` | int ≤ limit | Lists. Open is newest `first_seen` first; history is newest `resolved_at` first, within `historyDays`. | `true` only when open is `[]` |
 | `STALE` | `STALE_OVER_LIMIT` | int > limit | The lists as last written. The page shows them under a 「告警源 N 分钟未更新」 banner. | `false` |
-| `UNREADABLE` | `LEDGER_MISSING`, `HEARTBEAT_MISSING`, `LEDGER_MALFORMED_LINE:n`, `HEARTBEAT_MALFORMED_LINE:n`, `NO_STAMP_FOR_PRODUCER:p`, `NO_STAMPS`, `*_READ_ERROR` | `null` | `null` (never `[]`) | `false` |
+| `DEGRADED` | `LEDGER_MALFORMED_LINES` | int ≤ limit | Every well-formed alert, folded as normal, plus the `degraded` block. The page shows the malformed-ledger banner. | `false` |
+| `UNREADABLE` | `LEDGER_MISSING`, `HEARTBEAT_MISSING`, `LEDGER_READ_ERROR`, `HEARTBEAT_READ_ERROR`, `NO_STAMP_FOR_PRODUCER:p`, `NO_STAMPS` | `null` | `null` (never `[]`) | `false` |
 
 A page may say "no open alerts" only when `can_say_none` is true (AL6).
 
@@ -120,11 +139,11 @@ Every record has these fields: `id, check, subject, class, severity, market, aff
 The fixture lives in `tests/fixtures/alert-ledger/al5-v1/`. Pin it by the QRP commit sha plus `SHA256SUMS` in that directory, which covers every file there. It contains:
 - `ledger.jsonl` and its variants (`_corrupt`, `_partial_tail`, `_all_resolved`);
 - `heartbeat.jsonl`;
-- `expected.json`: nine cases, each with its input, the expected view (records by key from `records`) and the expected `consumer` output.
+- `expected.json`: ten cases (including `corrupt_line`, now DEGRADED, and `corrupt_line_and_stale`), each with its input, the expected view (records by key from `records`) and the expected `consumer` output.
 
 The desk, QRP and Feishu-text builders each add a test that renders every case and asserts these two things:
 1. The ids and states shown equal `consumer`.
-2. An `UNREADABLE` or `STALE` case is never rendered as "no alerts".
+2. An `UNREADABLE`, `STALE` or `DEGRADED` case is never rendered as "no alerts", and a non-null `degraded` block shows the malformed-ledger banner.
 
 ## Out of scope here
 
