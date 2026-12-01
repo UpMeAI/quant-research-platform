@@ -151,7 +151,9 @@ function frozenReport(d) {
   const out = prog.finalize(d, fx.registerAt(p), { ...ctx, now: fx.NOW_FREEZE, ledgerRows: fx.ledgerRows() }, p.prepared);
   assert.equal(out.state, 'FROZEN', JSON.stringify(out.codes));
   const dir = path_.join(ctx.outDir, d.draft_id);
-  return JSON.parse(fs_.readFileSync(path_.join(dir, fs_.readdirSync(dir).find((n) => n.endsWith('_VALIDATION_REPORT_1.json'))), 'utf8'));
+  const report = JSON.parse(fs_.readFileSync(path_.join(dir, fs_.readdirSync(dir).find((n) => n.endsWith('_VALIDATION_REPORT_1.json'))), 'utf8'));
+  report.k2Text = fs_.readFileSync(path_.join(dir, fs_.readdirSync(dir).find((n) => /_K2_V1\.frozen\.[0-9a-f]{8}\.md$/.test(n))), 'utf8');
+  return report;
 }
 
 test('K2P-1 template and schema carry the four record-only fields; they are not required keys', () => {
@@ -187,8 +189,10 @@ test('K2P-3 no gating: a proposed draft freezes with the fields, without them, a
   const withFields = frozenReport({ ...proposed('RISK'), research_economics: econ() });
   assert.equal(withFields.research_economics.fields.power_at_verdict.value, 0.62);
   assert.equal(withFields.research_economics.state, 'RECORDED');
+  assert.match(withFields.k2Text, /研究经济性（只记录，不设闸）：判定时功效 0\.62；预计判定日 2026-03-31；/);
   const without = frozenReport(proposed('RISK'));
   assert.equal(without.research_economics.state, 'MISSING');
+  assert.doesNotMatch(without.k2Text, /研究经济性/, 'drafts without the block keep the K2 text unchanged');
   const malformed = frozenReport({ ...proposed('RISK'), research_economics: econ({ power_at_verdict: 'high' }) });
   assert.equal(malformed.research_economics.fields.power_at_verdict.state, 'MALFORMED');
   assert.ok(malformed.all_pass);

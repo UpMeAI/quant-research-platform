@@ -23,6 +23,7 @@
     "FUNDAMENTAL",
     "ACCOUNT_STATE"
   ],
+  "recorded_keys": ["research_economics"],
   "new_required_keys": [
     "universe",
     "holding_period",
@@ -51,6 +52,16 @@
     },
     "drawdown": {
       "required": ["policy_zh"]
+    },
+    "research_economics": {
+      "record_only": true,
+      "gate": "NONE",
+      "keys": ["power_at_verdict", "expected_verdict_date", "edge_lifetime", "opportunity_cost"],
+      "power_at_verdict": "number in [0, 1] or null (unknown): statistical power the preregistered sample reaches by the expected verdict date",
+      "expected_verdict_date": "YYYY-MM-DD or null (unknown)",
+      "edge_lifetime": "text: expected alpha lifetime and its basis",
+      "opportunity_cost": "text: research opportunity cost (machines, time, displaced questions)",
+      "basis": "Owner ruling OWNER_RULING_LIVE_PATH_20261201 sha 78b35aa7 item 3; plan-coord 2026-12-01 21:10:11 row k2-template-power-fields: recording only, no gate (LOW_POWER refusal waits for ★F4); 整体思路 §16 + §3"
     }
   }
 }
