@@ -130,8 +130,9 @@ class PauseRecheckTemplate(Base):
                 BASE_TEMPLATE_SHAS[template["template_id"]],
                 template["template_id"],
             )
-        self.assertEqual(tuple(p["template_id"] for p in self.reg.pins[:-1]), BASE_PIN_IDS)
-        self.assertEqual(self.reg.pins[-1]["template_id"], TEMPLATE_ID)
+        pins = [p for p in self.reg.pins if not p["template_id"].startswith("T-HEAVY-")]  # w-r-b G1: + the two heavy pins (FREEZE_1 554d137e, plan-coord accepted 12-02)
+        self.assertEqual(tuple(p["template_id"] for p in pins[:-1]), BASE_PIN_IDS)
+        self.assertEqual(pins[-1]["template_id"], TEMPLATE_ID)
 
     def test_b03_missing_pin_refuses_then_pinned_request_is_idempotently_ready(self):
         self.assertIsNotNone(self.template)

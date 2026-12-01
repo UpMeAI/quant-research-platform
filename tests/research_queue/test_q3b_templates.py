@@ -32,8 +32,9 @@ class ShippedTemplates(unittest.TestCase):
         pins = {p["template_id"]: p for p in reg.pins}
         mech_ids = ("T-AI-MECH-NOTE-V1-LINUX-CN_A", "T-AI-MECH-REVIEW-V1-LINUX-CN_A")
         pause_ids = ("T-AI-PAUSE-CHECK-V1-LINUX",)
-        self.assertEqual(sorted(pins), sorted(IDS + mech_ids + pause_ids))
-        self.assertEqual(len(reg.pins), 7, "four Q3b pins plus two #149C pins and the #153 pause pin, no stray pins")
+        heavy_ids = ("T-HEAVY-Q0-LANE-V1-LINUX", "T-HEAVY-LAB-E2E-V1-LINUX")  # w-r-b G1: + the two heavy pins (FREEZE_1 554d137e, plan-coord accepted 12-02)
+        self.assertEqual(sorted(pins), sorted(IDS + mech_ids + pause_ids + heavy_ids))
+        self.assertEqual(len(reg.pins), 9, "four Q3b pins plus two #149C pins and the #153 pause pin, no stray pins")
         for tid in mech_ids:
             self.assertIn(tid, pins)
         for tid in IDS:
