@@ -92,11 +92,15 @@ function expectedOf(item) {
   return `${PENDING_PREFIX}预计日期`;
 }
 
+/** 审计 20261130 F11（L13）：登记里与正文分开写的工程标识（冻结页条款、臂代号、账本代号），页面只放进技术详情。 */
+const refsOf = (item) => (Array.isArray(item && item.refs) ? item.refs.filter((ref) => ref && isText(ref.label_zh) && isText(ref.value)).map((ref) => ({ label_zh: ref.label_zh, value: ref.value })) : []);
+
 function openItem(item, fallbackId) {
   return {
     id: item.id || fallbackId, title_zh: item.title_zh, state_label_zh: item.state_label_zh,
     expected_zh: expectedOf(item),
     conversion_rule_zh: isText(item.decided_by_zh) ? item.decided_by_zh : null,
+    refs: refsOf(item),
   };
 }
 
@@ -151,6 +155,8 @@ function moduleCard(parent, registry, spec, q0Here, layerOf = layerRegister.laye
     kind: 'RESEARCH_MODULE', module_ref: spec.module_id, module_id: spec.module_id, order: spec.order,
     book_ref: spec.book, component: spec.component, name: spec.label_zh, scope_zh: spec.scope_zh || null,
     research_ref: spec.research_line, research_direction_zh: spec.direction_zh,
+    // 审计 20261130 F11（L13）：页面主内容只写规则内容；规则代号与版本收进技术详情（rule_zh 保持原样）
+    rule_key: rule && isText(rule.key) ? `${rule.key}${isText(rule.version) ? ` ${rule.version}` : ''}` : null, rule_text_zh: rule && isText(rule.rule_zh) ? rule.rule_zh : null,
     strategy_ref: parent.strategy_ref, parent_strategy_ref: parent.strategy_ref, parent_label_zh: registry.parent.label_zh,
     market_label: parent.market_label, role: parent.role, lifecycle: parent.lifecycle, mode_label: parent.mode_label,
     runtime_zh: runtimeOf(parent),
@@ -162,6 +168,7 @@ function moduleCard(parent, registry, spec, q0Here, layerOf = layerRegister.laye
         ? `${spec.research_line} 已封存${lineVerdict.sealed_on ? ` · ${lineVerdict.sealed_on}` : ''}`
         : lineOpen ? `${lineOpen.state_label_zh} · ${lineOpen.title_zh}` : `${PENDING_PREFIX}${spec.research_line} 研究状态`,
       expected_zh: lineOpen ? expectedOf(lineOpen) : null,
+      refs: refsOf(lineOpen),
       conversion_rule_zh: lineOpen ? (isText(lineOpen.decided_by_zh) ? lineOpen.decided_by_zh : `${PENDING_PREFIX}做 / 不做转换规则`) : null,
       in_progress: open,
       gaps: spec.coverage_gaps.map((gap) => ({
@@ -189,6 +196,7 @@ function splitParent(item, registry, layerOf = layerRegister.layerOf) {
     lifecycle: item.lifecycle, split: true, counted_once: registry.parent.counted_once === true,
     summary_zh: `1 个资金池 · ${modules.length} 个研究模块 · 上级只计一次`,
     note_zh: registry.parent.note_zh || null,
+    refs: refsOf(registry.parent),
     runtime_zh: runtimeOf(item),
     in_progress: q0Item ? [{ ...q0Item, layer: layerOf(item.strategy_ref, q0Item.id) }] : [],
     modules,

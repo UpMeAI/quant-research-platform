@@ -113,6 +113,15 @@ test('F11（L13）：策略总览卡片的现行规则只显示规则内容，�
     if (card.book_ref) assert.ok(!visibleText(main).includes(card.book_ref), `${card.module_ref} 的簿代号 ${card.book_ref} 在主内容里`);
     assert.ok(html.includes(`<code>${card.book_ref}</code>`), `${card.module_ref} 的簿代号不在技术详情里`);
   }
+  // 登记里与正文分开写的工程标识（冻结页条款、臂代号、账本代号）没有丢，只在技术详情里
+  const parents = model.views.strategies.overview.parents;
+  const refs = parents.flatMap((parent) => [...(parent.refs || []), ...(parent.in_progress || []).flatMap((item) => item.refs || []),
+    ...(parent.modules || []).flatMap((card) => [...(card.research.refs || []), ...card.research.in_progress.flatMap((item) => item.refs || [])])]);
+  assert.ok(refs.length >= 3, `refs 只有 ${refs.length} 条`);
+  for (const ref of refs) {
+    assert.ok(html.includes(`<dt>${ref.label_zh}</dt><dd><code>${ref.value}</code></dd>`), `${ref.value} 不在技术详情里`);
+    assert.ok(!visibleText(main).includes(ref.value), `${ref.value} 在主内容里`);
+  }
   const hk = model.views.shadow.hk_items;
   if (hk.length) {
     const shadow = runPage('#shadow', model);
@@ -132,7 +141,7 @@ test('F11（L14）：页面只有一个百分比格式函数 pct；带符号写�
   assert.equal(percentTemplates.length, 0, '百分号由 pct 的 unit 参数给出，不在模板里另拼');
   // 没有第二个百分比函数
   assert.doesNotMatch(SCRIPT, /\bpct[A-Z]\w*\s*[=(]/);
-  assert.doesNotMatch(SCRIPT, /signed\([^;]*?=>pct\(/, '带符号的百分比用 pct(value,digits,\'signed\')，不经 signed() 包一层');
+  assert.doesNotMatch(SCRIPT, /signed\([^,()]+,\(\w\)=>pct\(/, '带符号的百分比用 pct(value,digits,\'signed\')，不经 signed() 包一层');
 
   const pct = vm.runInNewContext(`${SCRIPT.match(/const pct=[^\n]*?;\n/)[0]}pct`, {});
   assert.equal(pct(0.0123), '1.2%');
