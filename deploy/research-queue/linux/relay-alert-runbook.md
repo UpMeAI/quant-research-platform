@@ -307,6 +307,13 @@ intermediate step fails.
 The block first requires the first natural delivery readback to be OK
 (fail closed, before any quiesce or authority change).
 
+The live agent rewrites `agent-state.json` every cycle, so the handoff
+authority's whole-file `finalStateSha256` no longer matches at promotion
+time. Promotion therefore also takes the handoff `FINAL_STATE_SNAPSHOT` (keep
+the file from the handoff): it must reproduce the recorded sha byte for byte,
+and the state directory must still carry that snapshot's create-only
+`.q137-final-reconcile` marker; otherwise `FINAL_STATE_CHANGED`.
+
 ```sh
 SWITCH_MARKER=/home/kayla/.config/kayla-alerts/Q137_SWITCH_AT
 { test -f "$SWITCH_MARKER" && test -f "$AUTH"; } || { echo Q137_SWITCH_AT_STALE >&2; exit 1; }
@@ -317,6 +324,7 @@ if ! python3 -I "$RELEASE/tools/q137_runtime_tools.py" delivery-readback "$FINAL
 fi
 LIVE_READBACK=/home/kayla/.config/kayla-alerts/REVIEWED_SENDER_READBACK_LIVE.json
 test -n "$LIVE_MAC_SENDER_OBSERVATION"; test -f "$LIVE_MAC_SENDER_OBSERVATION"
+test -n "$FINAL_STATE_SNAPSHOT"; test -f "$FINAL_STATE_SNAPSHOT"
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-readback-create \
   "$LIVE_READBACK" "$LIVE_MAC_SENDER_OBSERVATION" --agent-timer kayla-alert-agent.timer
 PROMOTION_SUFFIX=$(printf '%x' "$(date -u +%s)")
@@ -336,7 +344,8 @@ test "$(systemctl --user is-active "kayla-alert-agent.timer" || true)" = inactiv
 test "$(systemctl --user is-active "kayla-alert-agent.service" || true)" = inactive
 python3 -I "$RELEASE/tools/q137_runtime_tools.py" sender-authority-promote \
   "$AUTH" "$FINAL_STATE/agent-state.json" "$LIVE_READBACK" "$Q137_READY" \
-  "$CONFIG_LIVE/rules.json" --suffix "$PROMOTION_SUFFIX"
+  "$CONFIG_LIVE/rules.json" --suffix "$PROMOTION_SUFFIX" \
+  --handoff-snapshot "$FINAL_STATE_SNAPSHOT"
 sudo ln -s "$CONFIG_LIVE" /opt/kayla-ops/config/.q137-live-new
 sudo mv -Tf /opt/kayla-ops/config/.q137-live-new /opt/kayla-ops/config/current
 set -a; . "$ENV"; set +a
