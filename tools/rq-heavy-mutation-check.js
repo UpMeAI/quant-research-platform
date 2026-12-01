@@ -16,7 +16,7 @@ const ROOT = path.join(__dirname, '..');
 const COPY = ['services/research-queue', 'tests/research_queue', 'config', 'deploy/research-queue'];
 const RQ = 'services/research-queue/rq';
 const HEAVY = `${RQ}/heavy.py`, ACCEPT = `${RQ}/heavy_accept.py`, PAUSE = `${RQ}/pause.py`;
-const T = ['test_heavy'];
+const T = ['test_heavy', 'test_heavy_mutation_kills'];
 
 const m = (id, guard, file, find, replace, tests = T) => ({ id, guard, file, find, replace, tests });
 const MUTANTS = [
