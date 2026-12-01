@@ -1,0 +1,4 @@
+{"schema":"qrp.alert_ledger.heartbeat.v1","producer":"freshness-sweep","at":"2026-12-02T03:40:00.000Z"}
+{"schema":"qrp.alert_ledger.heartbeat.v1","producer":"q137","at":"2026-12-02T03:45:00.000Z"}
+{"schema":"qrp.alert_ledger.heartbeat.v1","producer":"freshness-sweep","at":"2026-12-02T03:50:00.000Z"}
+{"schema":"qrp.alert_ledger.heartbeat.v1","producer":"q137","at":"2026-12-02T03:57:00.000Z"}
