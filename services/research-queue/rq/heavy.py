@@ -24,12 +24,16 @@ GATE_INTERVAL_S = 60
 GATE_FRESH_S = 180
 # FREEZE_1 §4.2 step 6: the supervisor watches the running driver every 30 s.
 WATCH_INTERVAL_S = 30
-# The driver wait is finite (review 2250acd1 F1).  72 h covers a cooperative driver that runs through a
+# The driver wait is finite (review 2250acd1 F1; plan-coord ruling on #245 (1): v1 values, revisit from measured
+# run times; a timeout writes a ledger row and a P1 alert, never a silent kill).  72 h covers a cooperative driver that runs through a
 # Fri 21:30 -> Mon 06:30 free span; past it the supervisor touches PAUSE, waits the stop lead, then kills.
 DRIVER_TIMEOUT_S = 72 * 3600
 DRIVER_STOP_GRACE_S = 1800
 RO_ENV = "PGOPTIONS=-c default_transaction_read_only=on"
 RO_PROBE_NETWORK = "container:a6r-postgres"
+# plan-coord ruling on #245 (3): probe containers are kept (never removed); more than this many exited -> alert.
+RO_PROBE_KEEP_ALERT_N = 50
+HEAVY_ALERTS_FILE = "heavy-alerts.jsonl"
 EVIDENCE_FILES = (
     "preflight.json", "ro-probe.json", "containers.json", "cleanup.json", "secret-scan.json",
     "floor.jsonl", "gates.jsonl", "driver-result.json",
@@ -109,20 +113,33 @@ class DefaultServices:
 
         The probe program is the spec's pinned ``db.probe.argv`` (the run's own connection code inside the
         pinned image); it prints one JSON report line.  No pinned argv -> no report -> INVALID_RO_PROBE.
+        (The argv source is under re-ruling by plan-coord; ops-coord 12-02 HOLD keeps it here for now.)
+        The container is kept for evidence (never removed) and labelled with its attempt id.
         """
         argv = ((spec.get("db") or {}).get("probe") or {}).get("argv")
         image = ((spec.get("pins") or {}).get("image") or {}).get("digest")
         if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv) or not image:
             return None
+        attempt_id = "%s/%s" % (os.environ.get("RQ_TASK_ID", ""), pathlib.Path(attempt).name)
         name = "%sro-probe-%s" % (prefix, pathlib.Path(attempt).name)
         r = subprocess.run(
-            ["docker", "run", "--name", name, "--network", RO_PROBE_NETWORK, "-e", RO_ENV, image] + argv,
+            ["docker", "run", "--name", name, "--label", "rq.ro-probe=1", "--label", "rq.attempt-id=" + attempt_id,
+             "--network", RO_PROBE_NETWORK, "-e", RO_ENV, image] + argv,
             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300,
         )
         lines = r.stdout.strip().splitlines()
         if r.returncode != 0 or not lines:
             return None
         return json.loads(lines[-1])
+
+    def count_exited_probe_containers(self):
+        r = subprocess.run(
+            ["docker", "ps", "-a", "-q", "--filter", "label=rq.ro-probe=1", "--filter", "status=exited"],
+            capture_output=True, text=True, timeout=30,
+        )
+        if r.returncode != 0:
+            raise OSError("docker ps -a failed")
+        return len(r.stdout.split())
 
     def now_epoch(self):
         return time.time()
@@ -347,12 +364,31 @@ def t1_terminal(attempts, budget):
     return "T1_BUDGET_EXHAUSTED" if int(attempts) > int(budget) else "T1_INTERRUPTED"
 
 
+def _w23_probe_ok(report):
+    """W23_RO_PROBE_V1 (V6 scripts/research/q0-snapshot/ro-probe.js, sha 0532e4c4; plan-coord re-ruling on #245):
+    pass=true, every pool pass=true and transactionReadOnly "on", and every pool's write attempt REFUSED with 25006
+    (ro-probe.js makes that write itself, per pool, in a rolled-back transaction).
+    A W23 report without write evidence is not proof."""
+    pools = report.get("pools")
+    if report.get("pass") is not True or not isinstance(pools, list) or not pools:
+        return False
+    for pool in pools:
+        if not isinstance(pool, dict) or pool.get("transactionReadOnly") != "on" or pool.get("pass") is not True:
+            return False
+        write = pool.get("writeAttempt")
+        if not isinstance(write, dict) or write.get("result") != "REFUSED" or write.get("sqlstate") != "25006":
+            return False
+    return True
+
+
 def validate_db_probe(report, db):
     mode = db if isinstance(db, str) else (db or {}).get("mode")
     if mode == "NONE":
         return None
     if not isinstance(report, dict):
         return "DB_NOT_READ_ONLY"
+    if report.get("probe") == "W23_RO_PROBE_V1":
+        return None if _w23_probe_ok(report) else "DB_NOT_READ_ONLY"
     source = report.get("source")
     if source == "WAIVED":
         waiver = (db or {}).get("waiver") if isinstance(db, dict) else None
@@ -372,25 +408,35 @@ def _waiver_pinned(db):
 
 
 def supervisor_ro_probe(spec, services, prefix, attempt):
-    """FREEZE_1 §4.2 step 4, before the gate writer and the driver.  Returns (status, report, error_code)."""
+    """FREEZE_1 §4.2 step 4, before the gate writer and the driver.  Returns (status, report, error_code, probed)."""
     db = spec.get("db")
     mode = db if isinstance(db, str) else (db or {}).get("mode")
     if mode == "NONE":
-        return "NOT_APPLICABLE", None, None
+        return "NOT_APPLICABLE", None, None, False
     if mode == "READ_ONLY" and _waiver_pinned(db):
         # NOTE_2: the pinned waiver record is the only exception to the probe.
-        return "WAIVED", {"source": "WAIVED", "waiver": db["waiver"]}, None
+        return "WAIVED", {"source": "WAIVED", "waiver": db["waiver"]}, None, False
     if mode != "READ_ONLY":
-        return "FAIL", None, "INVALID_RO_PROBE"
+        return "FAIL", None, "INVALID_RO_PROBE", False
     try:
         report = services.ro_probe(spec, prefix, attempt)
     except (OSError, subprocess.SubprocessError, ValueError):
         report = None
     # Three checks: default_transaction_read_only = on, transaction_read_only = on, the write fails 25006.
+    # A W23_RO_PROBE_V1 report carries its checks per pool (validate_db_probe).
+    w23 = isinstance(report, dict) and report.get("probe") == "W23_RO_PROBE_V1"
     if (validate_db_probe(report, db) is not None or report.get("source") == "WAIVED"
-            or report.get("defaultTransactionReadOnly") != "on"):
-        return "FAIL", report, "INVALID_RO_PROBE"
-    return "PASS", report, None
+            or (not w23 and report.get("defaultTransactionReadOnly") != "on")):
+        return "FAIL", report, "INVALID_RO_PROBE", True
+    return "PASS", report, None, True
+
+
+def heavy_alert(cfg, code, priority, task, attempt, **detail):
+    """Append one supervisor alert row; status.py surfaces every (code, task) in it.  Never silent."""
+    _append_jsonl(pathlib.Path(cfg.state_dir) / HEAVY_ALERTS_FILE, {
+        "code": code, "priority": priority, "task": task, "attempt": pathlib.Path(attempt).name,
+        "at": core.iso(core.now_cst()), "detail": detail,
+    })
 
 
 def validate_containers(containers, prefix, writer, stop_exact):
@@ -699,11 +745,27 @@ def run(cfg, spec_sha256, *, conn=None, resume=False, dry=False, services=None, 
     if pathlib.Path(gates_file).exists() or pathlib.Path(gates_file).is_symlink():
         write_error(attempt, "D", "INVALID_GATE_FILE_REUSED")
         return 65
+    # plan-coord ruling on #245 (4): a live run without RQ_PAUSE_FILE fails closed; --dry only records it.
+    notes = []
+    if not os.environ.get("RQ_PAUSE_FILE"):
+        if not dry:
+            write_error(attempt, "D", "INVALID_PAUSE_ENV")
+            return 65
+        notes.append("NO_PAUSE_FILE")
+    task_id = os.environ.get("RQ_TASK_ID", "")
     # F2: the read-only probe is the supervisor's and runs before the gate writer and the driver.
-    probe_status, probe_report, probe_error = supervisor_ro_probe(spec, services, prefix, attempt)
+    probe_status, probe_report, probe_error, probed = supervisor_ro_probe(spec, services, prefix, attempt)
     _write_json(attempt / "ro-probe.json", {"schema": "HEAVY_RO_PROBE_V1", "status": probe_status, "report": probe_report})
     if probe_status != "NOT_APPLICABLE":
         _ledger_stage(ledger, "RO_PROBE", status=probe_status)
+    if probed:
+        # Ruling (3): probe containers are kept; too many exited ones (or an unknown count) raise an alert.
+        try:
+            kept = services.count_exited_probe_containers()
+        except (OSError, subprocess.SubprocessError, ValueError):
+            kept = None
+        if not isinstance(kept, int) or kept > RO_PROBE_KEEP_ALERT_N:
+            heavy_alert(cfg, "RQ_RO_PROBE_CONTAINERS", "P2", task_id, attempt, exited=kept, limit=RO_PROBE_KEEP_ALERT_N)
     if probe_error:
         write_error(attempt, "D", probe_error)
         return 65
@@ -725,7 +787,7 @@ def run(cfg, spec_sha256, *, conn=None, resume=False, dry=False, services=None, 
     if dry:
         services.stop_gate_writer(writer)
         _append_jsonl(attempt / "gates.jsonl", {"stage": "STOPPED", "writer_alive": services.gate_writer_alive(writer)})
-        _write_json(attempt / "result.json", {"schema": "HEAVY_DRY_RUN_V1", "status": "DRY_RUN_OK"})
+        _write_json(attempt / "result.json", {"schema": "HEAVY_DRY_RUN_V1", "status": "DRY_RUN_OK", "notes": notes})
         return 0
     driver = ((spec.get("pins") or {}).get("driver") or {}).get("path")
     env = {k: v for k, v in os.environ.items() if k in (
@@ -786,6 +848,7 @@ def watch_driver(attempt, ledger, services, cfg, prefix, handle):
     """
     watch = {"violations": [], "errors": [], "floor_tripped": False, "timed_out": False}
     pause_file = os.environ.get("RQ_PAUSE_FILE")
+    task_id = os.environ.get("RQ_TASK_ID", "")
     start = services.now_epoch()
     while True:
         rc = services.poll_driver(handle)
@@ -797,9 +860,13 @@ def watch_driver(attempt, ledger, services, cfg, prefix, handle):
                 watch["timed_out"] = True
                 _touch_pause(pause_file)
                 _ledger_stage(ledger, "DRIVER_TIMEOUT", elapsed_s=int(elapsed), timeout_s=DRIVER_TIMEOUT_S)
+                heavy_alert(cfg, "RQ_HEAVY_DRIVER_TIMEOUT", "P1", task_id, attempt, stage="TIMEOUT",
+                            elapsed_s=int(elapsed), timeout_s=DRIVER_TIMEOUT_S)
             if elapsed >= DRIVER_TIMEOUT_S + DRIVER_STOP_GRACE_S:
                 services.kill_driver(handle)
                 _ledger_stage(ledger, "DRIVER_KILLED", elapsed_s=int(elapsed))
+                heavy_alert(cfg, "RQ_HEAVY_DRIVER_TIMEOUT", "P1", task_id, attempt, stage="KILLED",
+                            elapsed_s=int(elapsed), grace_s=DRIVER_STOP_GRACE_S)
                 return None, watch
         try:
             available = services.available_bytes(cfg.lane1_path)
