@@ -3,7 +3,7 @@
  * wrb-g7b: the pinned W24 driver wrapper (LAB_DRIVER_WRAPPER_V1) and its generator tools/make-lab-driver-wrapper.js.
  * Behaviour (brief g7-b, frozen acceptance): the generated wrapper is run as the supervisor runs it (no arguments, env only) against a stub driver
  * that records its argv and env; it never touches a real driver, docker or the clock.
- * Mutants (all must die by behaviour): sha check skipped; sha check after exec; wrapper forwards its own args; wrapper drops an RQ_* variable;
+ * Mutants (all must die by behaviour): sha check skipped; driver sha check skipped (review P2-1); sha check after exec; wrapper forwards its own args; wrapper drops an RQ_* variable;
  * generator overwrites --out; wrapper writes driver-result.json on success.
  */
 const test = require('node:test');
@@ -143,6 +143,27 @@ function checks(genPath = GEN) {
     assert.equal(fs.existsSync(base['--out']), false, 'nothing written by refused runs');
   });
 
+  check('one byte changed in the driver: exit 65 WRAPPER_DRIVER_SHA_MISMATCH, driver not run', () => {
+    const w = world(genPath);
+    assert.equal(w.g.status, 0, w.g.stderr);
+    fs.appendFileSync(w.driver, '// changed\n');
+    const r = runWrapper(w);
+    assert.equal(r.status, 65, r.stderr);
+    assert.equal(fs.existsSync(w.record), false, 'driver was started');
+    assert.equal(fs.readFileSync(resultPath(w), 'utf8'), body('WRAPPER_DRIVER_SHA_MISMATCH'));
+    assert.equal(fs.statSync(resultPath(w)).mode & 0o777, 0o444);
+  });
+
+  check('driver removed: exit 65 WRAPPER_DRIVER_MISSING', () => {
+    const w = world(genPath);
+    assert.equal(w.g.status, 0, w.g.stderr);
+    fs.renameSync(w.driver, `${w.driver}.aside`);
+    const r = runWrapper(w);
+    assert.equal(r.status, 65, r.stderr);
+    assert.equal(fs.readFileSync(resultPath(w), 'utf8'), body('WRAPPER_DRIVER_MISSING'));
+    assert.equal(fs.statSync(resultPath(w)).mode & 0o777, 0o444);
+  });
+
   check('two generations from the same inputs are byte-identical', () => {
     const w = world(genPath);
     assert.equal(w.g.status, 0, w.g.stderr);
@@ -153,6 +174,7 @@ function checks(genPath = GEN) {
     assert.ok(fs.readFileSync(out2).equals(fs.readFileSync(w.out)));
     const text = fs.readFileSync(w.out, 'utf8');
     assert.ok(text.includes(`CONFIG_SHA256='${sha(fs.readFileSync(w.config))}'`));
+    assert.ok(text.includes(`DRIVER_SHA256='${sha(fs.readFileSync(w.driver))}'`));
     assert.ok(!text.includes(w.out) && !text.includes(out2), 'the wrapper does not embed its own path');
   });
   return res;
@@ -162,6 +184,7 @@ function checks(genPath = GEN) {
 const EXEC = `'exec "$NODE" "$DRIVER" --config "$CONFIG"',`;
 const MUTANTS = [
   ['SHA_CHECK_SKIPPED', [[`[ "$got" = "$CONFIG_SHA256" ] ||`, 'true ||']]],
+  ['DRIVER_SHA_CHECK_SKIPPED', [[`[ "$dgot" = "$DRIVER_SHA256" ] ||`, 'true ||']]],
   ['SHA_CHECK_AFTER_EXEC', [[`    'got=$(sha256sum < "$CONFIG") || got=',`, `    ${EXEC}\n    'got=$(sha256sum < "$CONFIG") || got=',`]]],
   ['WRAPPER_FORWARDS_ARGS', [[`'if [ "$#" -ne 0 ]; then echo "ARGS_INVALID" >&2; exit 64; fi',`, `':',`], [EXEC, `'exec "$NODE" "$DRIVER" --config "$CONFIG" "$@"',`]]],
   ['WRAPPER_DROPS_RQ_VAR', [[EXEC, `'unset RQ_RESUME; exec "$NODE" "$DRIVER" --config "$CONFIG"',`]]],
@@ -178,6 +201,8 @@ for (const name of ['good config: driver started with [driver, --config, config]
   'an extra argument: exit 64, driver not called, nothing written',
   'existing driver-result.json on a mismatch: exit 65 and the file untouched',
   'generator refuses a relative path, an existing --out and a /srv/v6-prod path',
+  'one byte changed in the driver: exit 65 WRAPPER_DRIVER_SHA_MISMATCH, driver not run',
+  'driver removed: exit 65 WRAPPER_DRIVER_MISSING',
   'two generations from the same inputs are byte-identical']) {
   test(`wrapper: ${name}`, () => {
     assert.ok(baseline, 'tools/make-lab-driver-wrapper.js is missing');
@@ -186,7 +211,7 @@ for (const name of ['good config: driver started with [driver, --config, config]
   });
 }
 
-test('mutants: all six die by behaviour', () => {
+test('mutants: all seven die by behaviour', () => {
   assert.ok(fs.existsSync(GEN), 'tools/make-lab-driver-wrapper.js is missing');
   const src = fs.readFileSync(GEN, 'utf8');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-wrap-mut-'));
