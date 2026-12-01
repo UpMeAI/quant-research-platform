@@ -17,11 +17,17 @@ const vm = require('node:vm');
 const loop = require('../services/runtime-research-loop');
 const workspace = require('../services/research-workspace');
 const k3 = require('../services/baseline-evaluation');
+const al = require('../services/alert-ledger');
 
 const CASE = k3.CASE_REF;
 const STRATEGY = k3.STRATEGY_REF;
 const PAGE = fs.readFileSync(path.join(__dirname, '..', 'apps', 'research-web', 'index.html'), 'utf8');
 const SCRIPT = PAGE.slice(PAGE.indexOf('<script>') + 8, PAGE.lastIndexOf('</script>'));
+const AL5 = path.join(__dirname, 'fixtures', 'alert-ledger', 'al5-v1');
+const AL5_FRESH = JSON.parse(fs.readFileSync(path.join(AL5, 'expected.json'), 'utf8')).cases.find((c) => c.name === 'all_resolved_fresh_none_open');
+const ALERTS_FRESH = al.readLedgerFiles({ ledger: path.join(AL5, AL5_FRESH.input.ledger), heartbeat: path.join(AL5, AL5_FRESH.input.heartbeat) }, {
+  now: AL5_FRESH.input.now, staleLimitMinutes: AL5_FRESH.input.stale_limit_minutes, historyDays: AL5_FRESH.input.history_days, expectedProducers: AL5_FRESH.input.expected_producers,
+});
 
 loop.openCase({
   case_id: CASE, strategy_ref: STRATEGY, market: 'US_EQUITY',
@@ -47,14 +53,15 @@ function runPage(hash, model) {
   const sandbox = {
     document: { getElementById: element, title: '' }, location, history,
     window: { addEventListener() {}, history },
-    fetch: async () => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(model)) }),
+    // #strategies 另读 /api/alerts（#234）：给它告警台账夹具 AL5 的 all_resolved_fresh_none_open 视图（FRESH、无未解除告警），只查工作区本身的标识
+    fetch: async (url) => ({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(String(url).startsWith('/api/alerts') ? ALERTS_FRESH : model)) }),
     requestAnimationFrame() {}, URLSearchParams, Intl, encodeURIComponent, console,
   };
   vm.createContext(sandbox);
   vm.runInContext(SCRIPT, sandbox);
   return elements;
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 /** 去掉所有 <details>（含嵌套）后剩下的就是「主内容」。 */
 function mainContent(html) {
