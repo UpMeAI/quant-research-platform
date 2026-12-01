@@ -29,7 +29,7 @@ EVENTS = ("OPEN", "SEEN", "RESOLVED")
 MIN_HISTORY_DAYS = 7
 MAX_LINE_BYTES = 16384
 
-CHECK_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,127}\Z")
+CHECK_RE = re.compile(r"^[a-z0-9][a-z0-9_.:-]{0,127}\Z")
 PRODUCER_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
 TS_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z\Z")
 AFFECTED_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
@@ -178,6 +178,19 @@ def resolve(dir, alert, producer, at=None):
     return True
 
 
+MALFORMED_CHECK = "alert_ledger.malformed"
+
+
+def malformed_alert(ledger_file, fold):
+    """The P1 (critical) data alert a producer run appends when the ledger has bad lines."""
+    return {
+        "check": MALFORMED_CHECK, "subject": ledger_file, "class": "data", "severity": "critical", "market": "MULTI",
+        "affected": {"kind": "none", "ids": []},
+        "title": "ALERT_LEDGER_MALFORMED: %d malformed line(s), first at line %d" % (fold["bad_lines"], fold["first_bad_at"]),
+        "evidence": "%s#L%d" % (ledger_file, fold["first_bad_at"]),
+    }
+
+
 def reconcile(dir, producer, check, firing=(), at=None):
     """One run of one check: fire `firing`, resolve open alerts of `check` not in it, stamp."""
     at = at or now_iso()
@@ -189,6 +202,12 @@ def reconcile(dir, producer, check, firing=(), at=None):
     if any(a["check"] != check for a in alerts):
         _invalid("firing alert of another check")
     p = ledger_paths(dir)
+    before = _fold_file(p["ledger"])
+    if before["ok"] and before["bad_lines"] > 0:
+        mal = malformed_alert(p["ledger"], before)
+        # one alert per ledger: written once when not open, never refreshed (dedup by id)
+        if alert_id(mal["check"], mal["subject"]) not in before["open"]:
+            fire(dir, mal, producer=producer, at=at)
     fired = []
     for a in alerts:
         aid = fire(dir, a, producer=producer, at=at)["id"]
@@ -257,7 +276,7 @@ def _record(e, first_seen):
 
 def _fold_file(path):
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             text = fh.read()
     except FileNotFoundError:
         return {"ok": False, "reason": "LEDGER_MISSING"}
@@ -267,13 +286,21 @@ def _fold_file(path):
     open_ = {}
     resolved = []
     ignored = 0
+    bad_lines = 0
+    first_bad_at = None
+    last_good_at = None
     for i, line in enumerate(lines):
         try:
             e = json.loads(line)
         except ValueError:
             e = None
         if not _valid_event(e):
-            return {"ok": False, "reason": "LEDGER_MALFORMED_LINE:%d" % (i + 1)}
+            # bad line: skipped and counted; the well-formed events around it fold as normal
+            bad_lines += 1
+            if first_bad_at is None:
+                first_bad_at = i + 1
+            continue
+        last_good_at = e["at"]
         cur = open_.get(e["id"])
         if e["event"] == "RESOLVED":
             if cur is None:
@@ -288,12 +315,13 @@ def _fold_file(path):
             open_[e["id"]] = _record(e, e["at"])
         elif ts_ms(e["at"]) >= ts_ms(cur["last_seen"]):
             open_[e["id"]] = _record(e, cur["first_seen"])
-    return {"ok": True, "open": open_, "resolved": resolved, "ignored": ignored, "partial_tail": partial_tail}
+    return {"ok": True, "open": open_, "resolved": resolved, "ignored": ignored, "partial_tail": partial_tail,
+            "bad_lines": bad_lines, "first_bad_at": first_bad_at, "last_good_at": last_good_at}
 
 
 def _read_stamps(path):
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             text = fh.read()
     except FileNotFoundError:
         return {"ok": False, "reason": "HEARTBEAT_MISSING"}
@@ -301,18 +329,20 @@ def _read_stamps(path):
         return {"ok": False, "reason": "HEARTBEAT_READ_ERROR"}
     lines, _ = _lines(text)
     stamps = {}
-    for i, line in enumerate(lines):
+    bad_lines = 0
+    for line in lines:
         try:
             h = json.loads(line)
         except ValueError:
             h = None
         if (not isinstance(h, dict) or h.get("schema") != HEARTBEAT_SCHEMA or not _is_str(h.get("producer"))
                 or not PRODUCER_RE.match(h["producer"]) or ts_ms(h.get("at")) is None):
-            return {"ok": False, "reason": "HEARTBEAT_MALFORMED_LINE:%d" % (i + 1)}
+            bad_lines += 1
+            continue
         prev = stamps.get(h["producer"])
         if prev is None or ts_ms(h["at"]) > ts_ms(prev):
             stamps[h["producer"]] = h["at"]
-    return {"ok": True, "stamps": stamps}
+    return {"ok": True, "stamps": stamps, "bad_lines": bad_lines}
 
 
 def _newest_first(field):
@@ -337,7 +367,7 @@ def read_ledger_files(paths, now=None, stale_limit_minutes=30, history_days=MIN_
     def unreadable(reason):
         v = dict(base)
         v.update({"status": "UNREADABLE", "reason": reason, "age_minutes": None, "stamps": None, "can_say_none": False,
-                  "open": None, "history": None, "ignored_resolves": None, "partial_tail": False})
+                  "open": None, "history": None, "ignored_resolves": None, "partial_tail": False, "degraded": None})
         return v
 
     if not os.path.exists(paths["ledger"]):
@@ -364,6 +394,13 @@ def read_ledger_files(paths, now=None, stale_limit_minutes=30, history_days=MIN_
     now_ms = ts_ms(now)
     age = max(0, (now_ms - ref_ms) // 60000)
     stale = age > stale_limit_minutes
+    if f["bad_lines"] > 0 or h["bad_lines"] > 0:
+        degraded = {"badLines": f["bad_lines"], "firstBadAt": f["first_bad_at"], "lastGoodAt": f["last_good_at"],
+                    "heartbeatBadLines": h["bad_lines"]}
+    else:
+        degraded = None
+    status = "STALE" if stale else ("DEGRADED" if degraded else "FRESH")
+    reason = {"STALE": "STALE_OVER_LIMIT", "DEGRADED": "LEDGER_MALFORMED_LINES", "FRESH": None}[status]
 
     open_list = sorted(f["open"].values(), key=_newest_first("first_seen"))
     cutoff = now_ms - history_days * 86400000
@@ -371,15 +408,16 @@ def read_ledger_files(paths, now=None, stale_limit_minutes=30, history_days=MIN_
 
     v = dict(base)
     v.update({
-        "status": "STALE" if stale else "FRESH",
-        "reason": "STALE_OVER_LIMIT" if stale else None,
+        "status": status,
+        "reason": reason,
         "age_minutes": age,
         "stamps": {k: st[k] for k in sorted(st)},
-        "can_say_none": (not stale) and len(open_list) == 0,
+        "can_say_none": status == "FRESH" and len(open_list) == 0,
         "open": open_list,
         "history": history,
         "ignored_resolves": f["ignored"],
         "partial_tail": f["partial_tail"],
+        "degraded": degraded,
     })
     return v
 
