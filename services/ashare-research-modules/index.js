@@ -93,6 +93,8 @@ function deepFreeze(value) {
 const REGISTRY = validate(JSON.parse(fs.readFileSync(FILE, 'utf8')));
 
 /** 这本 Desk 账本拆出的研究模块登记；不是登记里的上级账本返回 null。 */
-const forDeskBook = (deskBook, registry = REGISTRY) => (deskBook && registry.parent.desk_book === deskBook ? registry : null);
+// l-f2-qrp-authorities（D#4）：页面拿到的是有效登记——仍在研究的题按封存台账改写状态，过期的预计日期标逾期（./effective）。
+const forDeskBook = (deskBook, registry = REGISTRY, options = undefined) => (deskBook && registry.parent.desk_book === deskBook
+  ? require('./effective').effective(registry, options) : null);
 
 module.exports = { FILE, CONTRACT, PENDING_PREFIX, REGISTRY, validate, forDeskBook, AshareResearchModulesError };

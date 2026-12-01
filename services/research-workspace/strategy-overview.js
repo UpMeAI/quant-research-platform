@@ -96,9 +96,11 @@ function ordinaryCard(item, layerOf) {
 
 /** 预计日期：数据给日期（expected_by）或时刻（expected_end，未封存的写「估计」）；都没有写占位符。 */
 function expectedOf(item) {
-  if (DAY.test(item.expected_by || '')) return `预计 ${item.expected_by}`;
+  // l-f2（D#4）：有效登记标了 overdue（预计日期早于今天、封存台账里没有这道题）就写「已逾期」
+  const late = item.overdue ? '（已逾期）' : '';
+  if (DAY.test(item.expected_by || '')) return `预计 ${item.expected_by}${late}`;
   if (STAMP.test(item.expected_end || '')) {
-    return `预计 ${item.expected_end.slice(0, 10)} ${item.expected_end.slice(11, 16)}${item.sealed === false ? '（估计，未封存）' : ''}`;
+    return `预计 ${item.expected_end.slice(0, 10)} ${item.expected_end.slice(11, 16)}${item.sealed === false ? '（估计，未封存）' : ''}${late}`;
   }
   return `${PENDING_PREFIX}预计日期`;
 }
