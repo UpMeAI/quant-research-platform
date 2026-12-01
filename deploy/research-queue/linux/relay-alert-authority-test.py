@@ -15,6 +15,7 @@ import pathlib
 import re
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
 
@@ -245,6 +246,85 @@ class SenderGateTest(unittest.TestCase):
         self.assertEqual(self.gate.main(["run"], execv=lambda *a: None, send=boom,
                                         guard=self.guard("X")), 78)
         self.assertEqual(self.rows()[0]["ok"], False)
+
+
+class RecoveryNoDeleteTest(unittest.TestCase):
+    """Recovery = existence check + same-directory rename (AGENT_NO_DELETE_RULE addition 1).
+
+    The gate never unlinks: the episode marker (fsync'd) is renamed, in the same
+    directory, onto the gate's own output file q137-authority-mismatch.resolved-<UTC>.json,
+    and only after checking that no file exists under that name.
+    """
+    NOW = datetime(2026, 12, 8, 1, 2, 3, tzinfo=timezone.utc)
+    RESOLVED = "q137-authority-mismatch.resolved-20261208T010203Z.json"
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.state = pathlib.Path(self.td.name) / "state"
+        self.state.mkdir()
+        self.gate = load("q137_gate_recovery", "relay-alert-sender-gate.py")
+        self.marker = self.state / "q137-authority-mismatch.json"
+        self.marker.write_text('{"schema":"Q137_AUTHORITY_MISMATCH_V1"}\n')
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_gate_source_has_no_delete_call(self):
+        import ast
+        tree = ast.parse((ROOT / "relay-alert-sender-gate.py").read_text())
+        attrs = [node.func for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+        os_calls = {f.attr for f in attrs if isinstance(f.value, ast.Name) and f.value.id == "os"}
+        any_calls = {f.attr for f in attrs}
+        for name in ("unlink", "remove", "rmdir", "removedirs", "link", "replace"):
+            self.assertNotIn(name, os_calls)
+        for name in ("unlink", "rmdir", "rmtree"):
+            self.assertNotIn(name, any_calls)
+
+    def test_recovery_renames_without_any_delete(self):
+        calls = []
+        real_rename, real_fsync = os.rename, os.fsync
+
+        def rename(src, dst, *a, **k):
+            calls.append(("rename", str(src), str(dst)))
+            return real_rename(src, dst, *a, **k)
+
+        def fsync(fd):
+            calls.append(("fsync", fd))
+            return real_fsync(fd)
+
+        forbidden = AssertionError("delete call in recovery")
+        with mock.patch.object(os, "unlink", side_effect=forbidden), \
+                mock.patch.object(os, "remove", side_effect=forbidden), \
+                mock.patch.object(os, "link", side_effect=forbidden), \
+                mock.patch.object(os, "rename", side_effect=rename), \
+                mock.patch.object(os, "fsync", side_effect=fsync):
+            self.assertEqual(self.gate.handle_recovery(self.state, now=self.NOW), "RECOVERED")
+        renames = [c for c in calls if c[0] == "rename"]
+        self.assertEqual(renames, [("rename", str(self.marker), str(self.state / self.RESOLVED))])
+        first_rename = calls.index(renames[0])
+        self.assertTrue(any(c[0] == "fsync" for c in calls[:first_rename]), calls)  # fsync'd before the rename
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(json.loads((self.state / self.RESOLVED).read_text())["schema"],
+                         "Q137_AUTHORITY_MISMATCH_V1")
+
+    def test_existing_resolved_file_is_never_replaced(self):
+        taken = self.state / self.RESOLVED
+        taken.write_text("earlier episode\n")
+        self.assertEqual(self.gate.handle_recovery(self.state, now=self.NOW), "RECOVERED")
+        self.assertEqual(taken.read_text(), "earlier episode\n")
+        self.assertFalse(self.marker.exists())
+        moved = self.state / "q137-authority-mismatch.resolved-20261208T010203Z-1.json"
+        self.assertEqual(json.loads(moved.read_text())["schema"], "Q137_AUTHORITY_MISMATCH_V1")
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()),
+                         sorted([self.RESOLVED, moved.name]))
+
+    def test_install_doc_names_the_gate_output_files(self):
+        doc = (ROOT / "relay-README.ERRATUM_1.md").read_text()
+        section = doc.split("## Gate output files", 1)[1]
+        for token in ("q137-authority-mismatch.json", "q137-authority-mismatch.resolved-<UTC>.json",
+                      "messages.jsonl", "AGENT_NO_DELETE_RULE_20261201.md", "addition 1"):
+            self.assertIn(token, section)
 
 
 class WiringTest(unittest.TestCase):

@@ -77,7 +77,7 @@ test('M-2 命令行 --resume 也先过金丝雀：坏数据上续跑退出 2，�
   const sums = crypto.createHash('sha256').update(fs.readFileSync(path.join(good.dirs.holdout, 'SHA256SUMS'))).digest('hex');
   const env = { ...cleanEnv(), QRP_DATA_DIR: out };
   const first = spawnSync(process.execPath, [CLI, 'generate', '--out', out, '--lane', good.dirs.lane, '--tail', good.dirs.tail, '--seed', '3', '--cap', '2',
-    '--holdout-ref', 'synthetic:holdout', '--holdout-sha256', sums, '--min-names-per-day', '5'], { env, encoding: 'utf8' });
+    '--holdout-ref', 'synthetic:holdout', '--holdout-sha256', sums, '--min-names-per-day', '5', '--opened-at', '2026-11-20T02:00:00Z'], { env, encoding: 'utf8' }); // qrp-956: fixed open month, not the wall clock
   assert.equal(first.status, 0, first.stderr);
   const roundId = JSON.parse(first.stdout).round_id;
   const before = fs.readFileSync(path.join(out, 'research', 'mining_rounds.jsonl'), 'utf8');

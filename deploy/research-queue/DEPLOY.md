@@ -85,6 +85,7 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 | `linux/relay-compare.py` | 45fca79e7f09f0f7a0d0810172289e3230c0329558e88fa127764d60ecfe5016 |
 | `linux/relay-env.example` | 973e0099d602e78142483ef58fb6bc5e8f0dde3c5d170792da8fff2aa7bbb15e |
 | `linux/relay-forms-test.py` | 69f764240ddfe8a26c8ca7be0c1cc208a5524894c82d30d48618cb0b587ed30a |
+| `linux/relay-sums-test.py` | 274e3dfff07d218e2aa28d5bd54d8f904c83308145398b85932b476ce58418fd |
 | `linux/relay-linux.service` | f8d9b112f5753c77a1fe02b3040b0b4b55d56d7706cb663842f7e497c0cf11eb |
 | `linux/relay-linux.timer` | 5b2b17903a2d47cfabd464e156fd9caa760e458b05c8c44a7c90ae27aef54638 |
 | `linux/relay-remediation-mutants.py` | 8b46452538f2e73b61c5f4432c8446a3df943e35b13c246aec951ed23265259d |
