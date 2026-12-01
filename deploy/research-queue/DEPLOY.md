@@ -36,6 +36,8 @@ For ops-coord. Nothing here is installed by the PR. Template admission remains g
 
 `T-HEAVY-Q0-LANE-V1-LINUX` and `T-HEAVY-LAB-E2E-V1-LINUX` remain inadmissible until plan-coord adds their template pins. Their request names only a sealed `spec_sha256`; the supervisor reads `inbox/heavy-specs/<sha>.json`, verifies the bytes, pins, programmatic preconditions, binary-GiB floor and driver evidence, then `rq-complete` alone decides the `HEAVY_MATRIX`. Operators do not start drivers by hand. Before LIVE, verify `research.slice` exposes `AllowedCPUs=0-7,16-23`, the rootless Docker socket is passed through the configured allowlist, and a queue-claimed `heavy-run --dry` returns `DRY_RUN_OK`.
 
+Pre-LIVE (wrb-g7b): the pinned `T-HEAVY-LAB-E2E-V1-LINUX` driver is the wrapper generated on the research host by `node tools/make-lab-driver-wrapper.js --config <abs config> --node <abs node> --qrp <abs QRP checkout> --out <abs new file>` (see `docs/contracts/RESEARCH_LAB_E2E_V1.md`, "Pinned driver wrapper"). Record the sha256 it prints as the new host driver sha of AQ_HEAVY_RUN_TEMPLATES_V1_FREEZE_1 §3.3, check `sha256sum` of the file equals it, then run the queue-claimed `heavy-run --dry` → `DRY_RUN_OK`. LIVE stays held for plan-coord's go.
+
 ## File sha256 (must match after install)
 
 | File | sha256 |
