@@ -69,6 +69,14 @@ function buildServices(config, job, { run = dockerRun } = {}) {
   return { experiment, k2: { register } };
 }
 
+/** F4: a mounted path that exists on this host must be its own real path (no symlink into a holdout or out of the lane). */
+function realPathRefusal(paths) {
+  for (const p of paths) {
+    if (typeof p === 'string' && fs.existsSync(p) && fs.realpathSync(p) !== p) return `PATH_NOT_REAL:${p}`;
+  }
+  return null;
+}
+
 function writeResult(attemptDir, exit, done, job, reason) {
   const body = { exit, sessions_done: done, sessions_total: SESSIONS_TOTAL, last_date: job && typeof job.as_of === 'string' ? job.as_of.slice(0, 10) : null, reason };
   const p = path.join(attemptDir, 'driver-result.json');
@@ -96,6 +104,8 @@ function main(argv, env = process.env, deps = {}) {
     if (!isObj(config) || config.schema !== 'LAB_E2E_DRIVER_CONFIG_V1' || !isObj(config.container) || typeof config.trl_inbox !== 'string') throw new DriverStop(64, 'CONFIG_INVALID:schema');
     job = JSON.parse(readPinned(config.job, 'job').toString('utf8'));
     try { launch.containerSpec(specOf(config, job)); } catch (e) { throw new DriverStop(64, e.message || e.code); } // HR-25: refused before any step
+    const notReal = realPathRefusal([config.container.lane_copy, config.container.val_tail, config.container.out_dir]);
+    if (notReal) throw new DriverStop(64, notReal);
     let services = {};
     if (!deps.lab) {
       readPinned(config.services_module, 'services_module');
@@ -125,5 +135,5 @@ function main(argv, env = process.env, deps = {}) {
   }
 }
 
-module.exports = { SESSIONS_TOTAL, buildServices, main };
+module.exports = { SESSIONS_TOTAL, buildServices, realPathRefusal, main };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
