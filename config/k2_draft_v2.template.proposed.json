@@ -31,6 +31,12 @@
     },
     "drawdown": {
       "policy_zh": "引用已签回撤、亏损预算和尾部风险约束，不复制已有数值"
+    },
+    "research_economics": {
+      "power_at_verdict": 0.0,
+      "expected_verdict_date": "YYYY-MM-DD",
+      "edge_lifetime": "写预计的 Alpha 生命周期与依据（只记录，不设闸）",
+      "opportunity_cost": "写研究机会成本：占用的机器、时长与被推后的题（只记录，不设闸）"
     }
   }
 }
