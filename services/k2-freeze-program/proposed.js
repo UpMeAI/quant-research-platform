@@ -69,7 +69,39 @@ function validateFields(draft) {
   return codes;
 }
 
+/**
+ * k2-template-power-fields (Owner ruling 78b35aa7 item 3): RECORDING ONLY. Never returns a reason code and never refuses a draft; the
+ * validation report carries what was given. MISSING (absent), UNKNOWN (explicit null), MALFORMED (wrong shape; the value is not copied, so
+ * free text that could forge a token never reaches the report) and RECORDED stay distinct.
+ */
+const RECORDED_KEYS = Object.freeze([...(schema.doc.recorded_keys || [])]);
+const ECON = schema.doc.fields.research_economics;
+const ECON_KEYS = Object.freeze([...ECON.keys]);
+const econValid = {
+  power_at_verdict: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1,
+  expected_verdict_date: (v) => typeof v === 'string' && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)),
+  edge_lifetime: (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 400 && !FORBIDDEN_TEXT.test(v),
+  opportunity_cost: (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 400 && !FORBIDDEN_TEXT.test(v),
+};
+const NULLABLE = new Set(['power_at_verdict', 'expected_verdict_date']);
+
+function recordEconomics(draft) {
+  const block = isObj(draft) ? draft.research_economics : undefined;
+  const fields = {};
+  const given = isObj(block);
+  for (const key of ECON_KEYS) {
+    if (!given || !(key in block)) fields[key] = { state: 'MISSING', value: null };
+    else if (block[key] === null && NULLABLE.has(key)) fields[key] = { state: 'UNKNOWN', value: null };
+    else if (econValid[key](block[key])) fields[key] = { state: 'RECORDED', value: block[key] };
+    else fields[key] = { state: 'MALFORMED', value: null };
+  }
+  const states = ECON_KEYS.map((k) => fields[k].state);
+  const state = !given ? 'MISSING' : states.every((s) => s === 'RECORDED') ? 'RECORDED' : 'PARTIAL';
+  return { record_only: ECON.record_only === true, gate: ECON.gate, state, fields,
+    extra_keys: given ? Object.keys(block).filter((k) => !ECON_KEYS.includes(k)).sort() : [], basis: ECON.basis };
+}
+
 module.exports = {
-  DRAFT_SCHEMA, NEW_KEYS, LAYER_CODES, READING_CLASSES, SCHEMA_FILE, TEMPLATE_FILE,
+  DRAFT_SCHEMA, NEW_KEYS, RECORDED_KEYS, ECON_KEYS, recordEconomics, LAYER_CODES, READING_CLASSES, SCHEMA_FILE, TEMPLATE_FILE,
   SCHEMA_SHA256: schema.sha256, TEMPLATE_SHA256: template.sha256, SCHEMA: schema.doc, TEMPLATE: template.doc, validateFields,
 };
