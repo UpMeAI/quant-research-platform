@@ -309,6 +309,121 @@ class Amendment6Test(unittest.TestCase):
             self.assertEqual(tools.authority_rollback(authority, "abc123"), "ROLLED_BACK")
             self.assertEqual(json.loads(authority.read_text())["mode"], "NO_EGRESS")
 
+    # --- q137-ob4d-state-check: promotion after natural agent cycles -------------
+    def _handoff_fixture(self, root):
+        """Handoff as the runbook does it: final-reconcile from the snapshot, then the
+        NO_EGRESS authority hashes the reconciled agent-state.json."""
+        tools = load("q137_runtime_ob4d", "relay-alert-runtime-tools.py")
+        snapshot = root / "final-snapshot.json"
+        snapshot.write_text(json.dumps({
+            "schema": "Q137_FINAL_STATE_SNAPSHOT_V1",
+            "capturedAt": datetime.now(timezone.utc).isoformat(),
+            "macSenderAbsent": True, "capturedAfterBootout": True,
+            "macBootoutReadbackSha256": "d" * 64, "transportReceiptSha256": "e" * 64,
+            "agentState": tools.empty_agent_state()}) + "\n")
+        snapshot.chmod(0o600)
+        state_dir = root / "kayla-alerts"
+        self.assertEqual(tools.final_reconcile(str(snapshot), str(state_dir)), "CREATED")
+        state = state_dir / "agent-state.json"
+        live, manifest, dry, env = root / "live.json", root / "manifest.json", root / "dry.json", root / "env"
+        for path, value in ((dry, {"dry": True}), (live, {"dry": False}), (manifest, {"manifest": 1})):
+            path.write_text(json.dumps(value) + "\n"); path.chmod(0o600)
+        env.write_text("SAFE=1\n"); env.chmod(0o600)
+        release = root / "release.json"
+        tools.marker_create(release, {
+            "schema": "Q137_RELEASE_READY_V1", "manifestSha256": tools.sha256_file(manifest),
+            "dryRunConfigSha256": tools.sha256_file(dry), "liveConfigSha256": tools.sha256_file(live),
+            "envSha256": tools.sha256_file(env)})
+        readback = root / "readback.json"
+        tools.marker_create(readback, {"schema": "Q137_SENDER_READBACK_V1", "macSenders": 0,
+                                       "linuxSenders": 1, "agentTimerEnabled": True})
+        authority = root / "authority.json"
+        tools.marker_create(authority, tools._authority_document("NO_EGRESS", state, readback))
+        handoff_sha = json.loads(authority.read_text())["finalStateSha256"]
+        return tools, snapshot, state, readback, release, live, authority, handoff_sha
+
+    @staticmethod
+    def _agent_cycle(state):
+        """What every canonical agent run does (agent.py run_once -> Engine.finish ->
+        write_json_atomic): runs += 1, lastRunAt, sourceAt, rewritten in place."""
+        doc = json.loads(state.read_text())
+        doc["runs"] += 1
+        doc["lastRunAt"] = datetime.now(timezone.utc).isoformat()
+        doc["sourceAt"]["meta"] = doc["lastRunAt"]
+        tmp = state.with_name(".agent-state.tmp")
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+        os.replace(tmp, state)
+
+    def test_ob4d_promotion_survives_agent_cycles_with_handoff_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            tools, snapshot, state, readback, release, live, authority, handoff_sha = self._handoff_fixture(root)
+            self._agent_cycle(state); self._agent_cycle(state)
+            self.assertNotEqual(tools.sha256_file(state), handoff_sha)
+            # The whole-file comparison alone still refuses (unchanged behaviour without the snapshot).
+            with self.assertRaisesRegex(ValueError, "FINAL_STATE_CHANGED"):
+                tools.authority_promote(authority, state, readback, release, live, "ab01")
+            self.assertEqual(json.loads(authority.read_text())["mode"], "NO_EGRESS")
+            self.assertEqual(tools.authority_promote(
+                authority, state, readback, release, live, "ab02", handoff_snapshot=snapshot), "PROMOTED")
+            promoted = json.loads(authority.read_text())
+            self.assertEqual(promoted["mode"], "LIVE")
+            self.assertEqual(promoted["finalStateSha256"], handoff_sha)
+            guard = load("q137_guard_ob4d", "relay-alert-guard.py")
+            self.assertEqual(guard.validate_documents(json.loads(release.read_text()), promoted), "LIVE")
+            self.assertEqual(tools.authority_rollback(authority, "ab02"), "ROLLED_BACK")
+            self.assertEqual(json.loads(authority.read_text())["mode"], "NO_EGRESS")
+
+    def test_ob4d_promotion_cli_takes_handoff_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            tools, snapshot, state, readback, release, live, authority, _ = self._handoff_fixture(root)
+            self._agent_cycle(state)
+            with mock.patch("sys.stdout"):
+                self.assertEqual(tools.main([
+                    "sender-authority-promote", str(authority), str(state), str(readback), str(release),
+                    str(live), "--suffix", "ab03", "--handoff-snapshot", str(snapshot)]), 0)
+            self.assertEqual(json.loads(authority.read_text())["mode"], "LIVE")
+
+    def test_ob4d_promotion_still_refuses_a_real_state_change(self):
+        def other_snapshot(root, tools):
+            other = root / "other-snapshot.json"
+            agent_state = tools.empty_agent_state(); agent_state["runs"] = 5
+            doc = json.loads((root / "final-snapshot.json").read_text()); doc["agentState"] = agent_state
+            other.write_text(json.dumps(doc) + "\n"); other.chmod(0o600)
+            return other
+        def re_reconciled(state):
+            marker = state.with_name(".q137-final-reconcile")
+            marker.write_text("f" * 64 + "\n")
+        def wiped(state):
+            marker = state.with_name(".q137-final-reconcile")
+            marker.rename(state.with_name("marker.aside"))
+        def corrupt(state):
+            state.write_text('{"schema":"ALERT_AGENT_STATE_V1","runs":"x"}\n')
+        cases = {"different handoff snapshot": "snapshot", "state dir re-reconciled": re_reconciled,
+                 "state dir wiped (no reconcile marker)": wiped, "agent state no longer valid": corrupt}
+        for name, change in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as td:
+                root = pathlib.Path(td)
+                tools, snapshot, state, readback, release, live, authority, _ = self._handoff_fixture(root)
+                self._agent_cycle(state)
+                if change == "snapshot":
+                    snapshot = other_snapshot(root, tools)
+                else:
+                    change(state)
+                before = authority.read_bytes()
+                with self.assertRaisesRegex(ValueError, "FINAL_STATE_CHANGED"):
+                    tools.authority_promote(authority, state, readback, release, live, "ab04",
+                                            handoff_snapshot=snapshot)
+                self.assertEqual(authority.read_bytes(), before)
+                self.assertFalse(authority.with_name("authority.json.retired-ab04").exists())
+
+    def test_runbook_promotion_passes_the_handoff_snapshot(self):
+        text = (ROOT / "relay-alert-runbook.md").read_text()
+        section = text.split("## Deterministic LIVE promotion", 1)[1].split("## Rollback", 1)[0]
+        self.assertIn('test -n "$FINAL_STATE_SNAPSHOT"; test -f "$FINAL_STATE_SNAPSHOT"', section)
+        self.assertIn('--handoff-snapshot "$FINAL_STATE_SNAPSHOT"', section)
+
     def test_runbook_serializes_quiesce_reconcile_publish_promote_and_exact_readbacks(self):
         text = (ROOT / "relay-alert-runbook.md").read_text()
         quiesce = text.index("stop kayla-alert-agent.timer")
