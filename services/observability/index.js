@@ -99,7 +99,7 @@ async function operationalHealth(marketId, o = {}) {
       market: marketId, runtime_id: null, business_date: today,
       adapter: adapterFacts(adapter, dataFreshness, { research_only: caps.research_only === true }),
       data_freshness: dataFreshness,
-      problems: freshnessProblem ? [freshnessProblem] : [],
+      problems: [], // 研究专用适配器：运行问题不适用；数据新鲜度只体现在 adapter.health_status（D#18）
       verdict: 'NO_RUNTIME_BOUND',
       verdictCn: '研究专用适配器,没有绑定 Runtime —— 发布漂移、激活队列等运行事实不适用',
     };
