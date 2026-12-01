@@ -9,7 +9,8 @@ from . import core, pause
 STUCK_LEASE_S = 1800
 READY_SLA_S = 24 * 3600
 CONSUMER_DOWN_S = 15 * 60
-ONCE_CODES = ("RQ_CREDENTIAL", "RQ_SAFETY_STOP", "RQ_BLOCKED_DETERMINISTIC")
+ONCE_CODES = ("RQ_CREDENTIAL", "RQ_SAFETY_STOP", "RQ_BLOCKED_DETERMINISTIC", "RQ_HEAVY_DRIVER_TIMEOUT", "RQ_RO_PROBE_CONTAINERS")
+HEAVY_ALERTS_FILE = "heavy-alerts.jsonl"  # written by rq.heavy.heavy_alert (same name as heavy.HEAVY_ALERTS_FILE)
 
 
 def touch_consumer_heartbeat(cfg, now):
@@ -68,6 +69,19 @@ def _alerts(conn, cfg, now, counts):
             age = None
     if age is None or age > CONSUMER_DOWN_S:
         add("RQ_CONSUMER_DOWN", "P1", age_s=age, reason="NO_HEARTBEAT" if age is None else "STALE")
+    # Heavy supervisor alerts (driver timeout/kill, kept probe containers): one alert per (code, task).
+    heavy_log = cfg.state_dir / HEAVY_ALERTS_FILE
+    if heavy_log.exists():
+        grouped = {}
+        for line in heavy_log.read_text().splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                row = {"code": "RQ_HEAVY_ALERT_UNREADABLE", "priority": "P1", "task": ""}
+            key = (row.get("code"), row.get("task") or "")
+            grouped.setdefault(key, {"priority": row.get("priority") or "P1", "rows": []})["rows"].append(row)
+        for (code, task), g in sorted(grouped.items(), key=lambda kv: (str(kv[0][0]), kv[0][1])):
+            add(code, g["priority"], [task] if task else [], heavy=g["rows"][-1])
     return out
 
 

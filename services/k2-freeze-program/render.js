@@ -92,6 +92,11 @@ function renderK2(draft, { priorTableSha256 }) {
     for (const stage of ['development', 'validation', 'final_test', 'forward']) L(`- In-sample / OOS ${stage}：${draft.evaluation_boundaries[stage].from} 至 ${draft.evaluation_boundaries[stage].to}`);
     L(`- Costs：${draft.costs.assumptions_zh}`);
     L(`- Drawdown：${draft.drawdown.policy_zh}`);
+    if ('research_economics' in draft) { // k2-template-power-fields (78b35aa7 item 3): record only; drafts without the block render byte-identically
+      const r = require('./proposed').recordEconomics(draft);
+      const show = (k) => (r.fields[k].state === 'RECORDED' ? String(r.fields[k].value) : r.fields[k].state);
+      L(`- 研究经济性（只记录，不设闸）：判定时功效 ${show('power_at_verdict')}；预计判定日 ${show('expected_verdict_date')}；Alpha 生命周期 ${show('edge_lifetime')}；研究机会成本 ${show('opportunity_cost')}`);
+    }
     L();
   }
   L('## 2 臂');
@@ -140,6 +145,8 @@ function renderReport({ draft, draftSha256, k2Sha256, k2FrozenAt, results, progr
   return prettyJson({ schema: 'K2_PREREG_VALIDATION_REPORT_V1', program: 'K2_FREEZE_PROGRAM_V1', program_sha256: programSha256, rf1118: { path: rf1118.FREEZE.path, sha256: rf1118.FREEZE.sha256 },
     template_library_sha256: libSha256, draft_id: draft.draft_id, draft_sha256: draftSha256, k2_sha256: k2Sha256, k2_frozen_at: k2FrozenAt, market: draft.market,
     promotion_terms_sha256: promotionTermsSha256, robustness_declaration_sha256: robustnessDeclarationSha256,
+    // k2-template-power-fields: proposed-v2 reports record the four fields (record only); K2_DRAFT_V1 reports are byte-unchanged
+    ...(draft.schema === 'K2_DRAFT_V2_PROPOSED' ? { research_economics: require('./proposed').recordEconomics(draft) } : {}),
     results: results.map(({ v, name, state, codes, reason }) => ({ v, name, state, codes: codes || [], ...(reason ? { reason } : {}) })), all_pass: results.every((r) => r.state === 'PASS' || r.state === 'NOT_APPLICABLE') });
 }
 
