@@ -99,14 +99,14 @@ test('R_US_ENTRY_TOUCH_1 的真实冻结附注 NOTE_1：三个记号钉在 1.11.
     assert.deepEqual(r.registry, { commit: registry.commit, registry_version: '1.13.0', registry_sha256: FIXTURE_SHA });
   });
 
-test('真实情况：R_US_ENTRY_TOUCH_1 NOTE_1 的三个 1.11.0 记号对真钉着的 1.23.0（KG ba257bed，config/dataset-registry，不经夹具）→ 通过，pin_check HISTORY_UNCHANGED；钉在 1.13.0、1.14.0 的同样记号也过',
+test('真实情况：R_US_ENTRY_TOUCH_1 NOTE_1 的三个 1.11.0 记号对真钉着的 1.23.1（KG a5c95ec6，config/dataset-registry，不经夹具）→ 通过，pin_check HISTORY_UNCHANGED；钉在 1.13.0、1.14.0 的同样记号也过',
   { skip: fs.existsSync(NOTE) ? false : `协调会话目录里没有 ${path.basename(NOTE)}（QRP_COORDINATOR_DIR=${COORDINATOR_DIR}）` }, () => {
     const bytes = fs.readFileSync(NOTE);
     assert.equal(sha(bytes), NOTE_SHA);
     const registry = datasetRegistry.pinned();
     const history = datasetRegistry.history();
     assert.deepEqual([registry.commit, registry.registry_version, registry.registry_sha256],
-      ['ba257bedee71cdc33c427c6837025d32e1bdf657', '1.23.0', '64c8671e79eb5a8c7855a0d7a1e014e7a5f7f9b3a835a4d64dd3bf086919008f']);
+      ['a5c95ec6ecd30d9c985004406970d4cd21975ad9', '1.23.1', '0c7942488ba92d582de4ba6ba64b8c0f3e1818fe719b1866028bce4d8cd1fa8d']);
     assert.notEqual(registry.registry_sha256, FIXTURE_SHA); // 不是修正之前的夹具
     const k2 = Buffer.from('# R_US_ENTRY_TOUCH_1_K2_V1（合成的 K2 正文；记号只在冻结附注里）\n');
     const r = gate.check({ id: 'US-R-ENTRY-TOUCH-1', kind: 'RESULT', sealed_on: '2026-11-20', k2: { sha256: sha(k2) }, k2_frozen_at: '2026-11-17T10:00:00+08:00',
@@ -117,8 +117,8 @@ test('真实情况：R_US_ENTRY_TOUCH_1 NOTE_1 的三个 1.11.0 记号对真钉�
       ['SMARTFLOW_US_1M', '1.11.0', OLD.registry_sha256, 'BAR_CLOSE', 'HISTORY_UNCHANGED', 'CHECKED', 'NOT_APPLICABLE_PRE_FIELD', 'NOT_APPLICABLE_PRE_FIELD'],
       ['L1_RISK_BUDGET_BANDS', '1.11.0', OLD.registry_sha256, 'OBSERVED_AT', 'HISTORY_UNCHANGED', 'CHECKED', 'NOT_APPLICABLE_PRE_FIELD', 'NOT_APPLICABLE_PRE_FIELD'],
     ]);
-    assert.deepEqual(r.registry, { commit: registry.commit, registry_version: '1.23.0', registry_sha256: registry.registry_sha256 });
-    // 1.11.0、1.13.0、1.14.0 到 1.23.0 之间这三个数据集的一致性字段都没变
+    assert.deepEqual(r.registry, { commit: registry.commit, registry_version: '1.23.1', registry_sha256: registry.registry_sha256 });
+    // 1.11.0、1.13.0、1.14.0 到 1.23.1 之间这三个数据集的一致性字段都没变
     for (const v of [`1.11.0#${OLD.registry_sha256}`, '1.13.0#1e32a26ca509d5dd82ad6123665ed8bb13495fd1f832b78d29b70f5450f8d94d', '1.14.0#c5aabf570888b15eb6cb3f24e40e6e9364bbb0024bd8a217e9f8918b5775f209']) {
       const old = history.get(v);
       for (const id of ['ALPACA_1M_HISTORY', 'SMARTFLOW_US_1M', 'L1_RISK_BUDGET_BANDS']) assert.deepEqual(datasetRegistry.changedFields(old.datasets.get(id), registry.datasets.get(id)), [], `${v}:${id}`);

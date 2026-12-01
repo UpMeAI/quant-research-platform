@@ -30,8 +30,8 @@ function direct(lines, registry = REG) {
 }
 const tok = (head, tail) => `\`DATA:${head}${V}|${tail}\``;
 
-test('钉着的是 1.23.0（1.14.0 起的历史时钟原样带着）；三个数据集有历史时钟：BASIC 是 rule，BARS 与 CN_MARKET_PSYCHOLOGY 按序列', () => {
-  assert.deepEqual([REG.commit, REG.registry_version], ['ba257bedee71cdc33c427c6837025d32e1bdf657', '1.23.0']);
+test('钉着的是 1.23.1（1.14.0 起的历史时钟原样带着）；三个数据集有历史时钟：BASIC 是 rule，BARS 与 CN_MARKET_PSYCHOLOGY 按序列', () => {
+  assert.deepEqual([REG.commit, REG.registry_version], ['a5c95ec6ecd30d9c985004406970d4cd21975ad9', '1.23.1']);
   assert.equal(REG.datasets.get('V6_CN_STOCK_DAILY_BASIC').pitHistoricalClock.rule, 'CLOSE_DATED_NEXT_OPEN_USABLE');
   assert.deepEqual(REG.datasets.get('V6_CN_STOCK_DAILY_BARS').pitHistoricalClock.bySeries, { daily: 'BAR_CLOSE', adj_factor: 'CLOSE_DATED_NEXT_OPEN_USABLE' });
   assert.ok(REG.pit_semantics.includes('CLOSE_DATED_NEXT_OPEN_USABLE') && REG.pit_semantics.includes('NEXT_DAY_0000_CST'));
@@ -140,9 +140,9 @@ test('1.20.0 的 V6_CN_PARKING_ETF_HISTORY（R-XM-1，KG #371 在 1.15.0 登记�
   const r = direct([t('fund_daily', 'BAR_CLOSE'), t('fund_adj', 'CLOSE_DATED_NEXT_OPEN_USABLE'), t('fund_nav', 'ANNOUNCEMENT_NEXT_OPEN')]);
   assert.equal(r.state, 'PASS');
   assert.deepEqual(r.data_inputs.map((d) => [d.series, d.registry_version, d.pin_check, d.pit_check, d.hist_check, d.basis_check, d.vendor_check]), [
-    ['fund_daily', '1.23.0', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH'],
-    ['fund_adj', '1.23.0', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH'],
-    ['fund_nav', '1.23.0', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH']]);
+    ['fund_daily', '1.23.1', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH'],
+    ['fund_adj', '1.23.1', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH'],
+    ['fund_nav', '1.23.1', 'CURRENT', 'CHECKED', 'CHECKED', 'CHECKED', 'MATCH']]);
   refuses(() => direct([t(null, 'BAR_CLOSE')]), 'SERIES_REQUIRED', 'pitHistoricalClock');
   refuses(() => direct([t('fund_adj', 'BAR_CLOSE')]), 'HIST_CLOCK_MISMATCH', 'BAR_CLOSE≠CLOSE_DATED_NEXT_OPEN_USABLE');
   refuses(() => direct([t('fund_daily', 'BAR_CLOSE').replace('|BASIS=PRICE/RAW', '')]), 'PRICE_BASIS_MISSING');
