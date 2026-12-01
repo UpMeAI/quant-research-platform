@@ -22,23 +22,27 @@ RO_ENV = "PGOPTIONS=-c default_transaction_read_only=on"
 PROBE_OK = {"role": "ashare", "source": "ROLE_DEFAULT", "defaultTransactionReadOnly": "on",
             "transactionReadOnly": True, "writeAttemptSqlstate": "25006"}
 WAIVER = {"reason": "NOTE_2 frozen waiver", "pinRecordSha256": "c" * 64}
-# plan-coord ruling on #245 (2): the probe argv comes from the g7-a host services provider, versioned, with its sha.
-PLAN = {"argv": ["node", "/app/ro-probe.js"], "provider": "g7a-ro-probe-v1", "provider_sha256": "d" * 64}
-ABSENT = object()
+# Ruling on #245 item (2) as re-ruled: the probe argv stays spec.db.probe.argv; validate_db_probe also accepts
+# W23_RO_PROBE_V1.  The fixture is a byte copy of the real 11-24 W23 record (Linux q0 evidence, read-only):
+# /srv/research-lane/v6q0/io/q0-runs/p2lx-w23-a1/DB_RO_MODE.json
+W23_FIXTURE = ROOT / "tests/research_queue/fixtures/w23-db-ro-mode-p2lx-w23-a1-20261124.json"
+W23_FIXTURE_SHA = "1fdd8e042f73d9e9a2dc0597efbc29bb549c953cb11c13aa96f391911279ad57"
+# Real negative control: byte copy of q0-w23ro-reh-b.out (tree with readOnly:false, exit 1, pass false) from the
+# 11-23 rehearsal evidence w23ro-probe-rehearsal-20261123 (SHA256SUMS 29cebac6).
+W23_REH_B = ROOT / "tests/research_queue/fixtures/w23ro-probe-rehearsal-20261123-reh-b.out"
+W23_REH_B_SHA = "e3f8c6553cbdcf796c2d57555195be92ac08b9cd52cd0ca46868f2174cb489e8"
 
 
 class WatchServices(th.LifecycleServices):
     """Driver that stays running for `polls` polls, with scripted df readings and container listings."""
     def __init__(self, attempt, now_epoch, *, exit_code=0, reason="DONE", polls=0, df=None,
-                 containers=None, probe=PROBE_OK, plan=PLAN, exited_probes=0):
+                 containers=None, probe=PROBE_OK, exited_probes=0):
         super().__init__(attempt, now_epoch, exit_code=exit_code, reason=reason)
         self.polls_left = polls
         self.df = list(df or [])
         self.containers = list(containers or [])
         self.probe = probe
-        self.plan = plan
         self.exited_probes = exited_probes
-        self.probe_plans = []
         self.sleeps = []
         self.stopped = []
         self.killed = []
@@ -51,14 +55,8 @@ class WatchServices(th.LifecycleServices):
         self.sleeps.append(seconds)
         self.now_epoch_value += seconds
 
-    def ro_probe_plan(self, _spec):
-        if self.plan is ABSENT:
-            raise AttributeError("no g7-a probe provider")
-        return self.plan
-
-    def ro_probe(self, spec, prefix, attempt, plan):
+    def ro_probe(self, *_args):
         self.events.append(("ro-probe", None))
-        self.probe_plans.append(plan)
         if isinstance(self.probe, Exception):
             raise self.probe
         return self.probe
@@ -256,7 +254,7 @@ class HeavyWatchAndProbe(Base):
         self.assertNotIn("timeout=None", src)
         self.assertFalse(hasattr(heavy.DefaultServices, "run_driver"))
         for name in ("start_driver", "poll_driver", "kill_driver", "inspect_containers", "ro_probe",
-                     "ro_probe_plan", "count_exited_probe_containers"):
+                     "count_exited_probe_containers"):
             self.assertTrue(callable(getattr(heavy.DefaultServices, name, None)), name)
 
     # ---------- plan-coord ruling on #245 ----------
@@ -282,30 +280,70 @@ class HeavyWatchAndProbe(Base):
         codes = [a["code"] for a in status._alerts(self.conn, self.cfg, self.t0, {})]
         self.assertIn("RQ_HEAVY_DRIVER_TIMEOUT", codes)
 
-    def test_r2_probe_argv_comes_from_the_versioned_services_provider_and_its_sha_is_recorded(self):
-        rc, svc, task_dir, attempt = self.go(db="READ_ONLY")
-        self.assertEqual(rc, 0)
-        self.assertEqual(svc.probe_plans, [PLAN])
-        ro = json.loads((attempt / "ro-probe.json").read_text())
-        self.assertEqual((ro["provider"], ro["provider_sha256"]), (PLAN["provider"], PLAN["provider_sha256"]))
-        row = [r for r in self.ledger_rows(task_dir) if r["stage"] == "RO_PROBE"][0]
-        self.assertEqual(row["detail"]["provider_sha256"], PLAN["provider_sha256"])
+    # ---------- item (2) as re-ruled: W23_RO_PROBE_V1 ----------
 
-    def test_r2_absent_or_invalid_provider_fails_closed_and_never_probes(self):
-        cases = (ABSENT, None, dict(PLAN, provider_sha256="nope"), dict(PLAN, argv=[]), dict(PLAN, argv="node x"),
-                 dict(PLAN, provider=""))
-        for i, plan in enumerate(cases):
-            with self.subTest(i=i):
-                self.reset_runs("r2-%d" % i)
-                rc, svc, _, attempt = self.go(db="READ_ONLY", plan=plan)
-                self.assertEqual((rc, self.error(attempt)), (65, {"class": "D", "code": "INVALID_RO_PROBE"}))
-                self.assertEqual(svc.probe_plans, [])
+    def w23(self):
+        raw = W23_FIXTURE.read_bytes()
+        self.assertEqual(th.h(raw), W23_FIXTURE_SHA)
+        return json.loads(raw)["probe"]
+
+    def test_r2_probe_argv_stays_in_the_spec(self):
+        src = inspect.getsource(heavy.DefaultServices.ro_probe)
+        self.assertIn('get("probe")', src)
+        self.assertFalse(hasattr(heavy.DefaultServices, "ro_probe_plan"))
+
+    def test_r2_real_1124_w23_output_passes(self):
+        self.assertIsNone(heavy.validate_db_probe(self.w23(), {"mode": "READ_ONLY"}))
+        rc, _, _, attempt = self.go(db="READ_ONLY", probe=self.w23())
+        self.assertEqual(rc, 0)
+        ro = json.loads((attempt / "ro-probe.json").read_text())
+        self.assertEqual((ro["status"], ro["report"]["probe"]), ("PASS", "W23_RO_PROBE_V1"))
+
+    def test_r2_real_rehearsal_pool_off_output_fails(self):
+        raw = W23_REH_B.read_bytes()
+        self.assertEqual(th.h(raw), W23_REH_B_SHA)
+        p = json.loads(raw)
+        self.assertEqual((p["probe"], p["pass"], len(p["pools"])), ("W23_RO_PROBE_V1", False, 12))
+        self.assertEqual(heavy.validate_db_probe(p, {"mode": "READ_ONLY"}), "DB_NOT_READ_ONLY")
+        rc, svc, _, attempt = self.go(db="READ_ONLY", probe=p)
+        self.assertEqual((rc, self.error(attempt)["code"]), (65, "INVALID_RO_PROBE"))
+        self.assertFalse(self.driver_called(svc))
+
+    def test_r2_w23_with_one_pool_off_or_failed_fails(self):
+        for i, (field, value) in enumerate((("transactionReadOnly", "off"), ("pass", False))):
+            with self.subTest(field=field):
+                p = self.w23()
+                p["pools"][3][field] = value
+                self.assertEqual(heavy.validate_db_probe(p, {"mode": "READ_ONLY"}), "DB_NOT_READ_ONLY")
+                self.reset_runs("off-%d" % i)
+                rc, svc, _, attempt = self.go(db="READ_ONLY", probe=p)
+                self.assertEqual((rc, self.error(attempt)["code"]), (65, "INVALID_RO_PROBE"))
                 self.assertFalse(self.driver_called(svc))
 
-    def test_r2_no_template_probe_field_and_default_services_without_provider_has_no_plan(self):
-        src = inspect.getsource(heavy)
-        self.assertNotIn('get("probe")', src)
-        self.assertIsNone(heavy.DefaultServices().ro_probe_plan(th.spec(self.root, db="READ_ONLY")))
+    def test_r2_w23_without_write_evidence_fails(self):
+        variants = []
+        p = self.w23()
+        for pool in p["pools"]:
+            pool.pop("writeAttempt")
+        variants.append(p)
+        p = self.w23()
+        p["pools"][0]["writeAttempt"]["sqlstate"] = "42501"
+        variants.append(p)
+        p = self.w23()
+        p["pools"][5]["writeAttempt"]["result"] = "ACCEPTED"
+        variants.append(p)
+        for i, p in enumerate(variants):
+            with self.subTest(i=i):
+                self.assertEqual(heavy.validate_db_probe(p, {"mode": "READ_ONLY"}), "DB_NOT_READ_ONLY")
+                self.reset_runs("w23-%d" % i)
+                rc, svc, _, attempt = self.go(db="READ_ONLY", probe=p)
+                self.assertEqual((rc, self.error(attempt)["code"]), (65, "INVALID_RO_PROBE"))
+                self.assertFalse(self.driver_called(svc))
+
+    def test_r2_w23_pass_false_or_no_pools_fails(self):
+        for patch in ({"pass": False}, {"pools": []}, {"pools": None}):
+            p = dict(self.w23(), **patch)
+            self.assertEqual(heavy.validate_db_probe(p, {"mode": "READ_ONLY"}), "DB_NOT_READ_ONLY")
 
     def test_r3_probe_containers_are_labelled_kept_and_counted(self):
         src = inspect.getsource(heavy.DefaultServices.ro_probe)
