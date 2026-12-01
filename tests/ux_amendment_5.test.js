@@ -93,7 +93,7 @@ const cmpBlock = (card, key) => {
   const next = card.indexOf('data-cmp-block="', start + 10);
   return card.slice(start, next === -1 ? undefined : next);
 };
-// 页面的格式化（与 index.html 的 pct／pctM／num 相同）：只用于写出期望值
+// 页面的格式化（与 index.html 的 pct（含 sign='minus'）／num 相同）：只用于写出期望值
 const pct1 = (value) => `${(value * 100).toFixed(1)}%`;
 const pctSigned = (value) => `${value < 0 ? '−' : ''}${(Math.abs(value) * 100).toFixed(1)}%`;
 
@@ -377,12 +377,13 @@ test('E8 真实 Q3（本机有封存文件时）：重复 1000 次；Q3a 样本�
 test('F3 页面不重算：半凯利算式只格式化文件里的 p_ci 下沿、b_ci 下沿与 f_star；页面脚本里没有凯利、样本量或区间的计算', () => {
   const formula = SCRIPT.slice(SCRIPT.indexOf('function kellyFormula'), SCRIPT.indexOf('\n}', SCRIPT.indexOf('function kellyFormula')));
   assert.ok(formula.length > 100);
-  // 只出现 pct／num／pctM 的格式化与 f_star 和 0 的比较；没有对 p、b 的四则运算
+  // 只出现 pct／num（含 sign='minus'） 的格式化与 f_star 和 0 的比较；没有对 p、b 的四则运算
   assert.doesNotMatch(formula, /d\.(?:p|b|p_ci|b_ci|f_star|f_half)(?:\.\w+)?\s*[-+*/](?!>)/);
   assert.doesNotMatch(formula, /[-+*/]\s*d\.(?:p|b|p_ci|b_ci|f_star|f_half)\b/);
   assert.match(formula, /pct\(d\.p_ci\.lo,1\)/);
   assert.match(formula, /num\(d\.b_ci\.lo\)/);
-  assert.match(formula, /pctM\(d\.f_star,1\)/);
+  // l-f11-tech-details（审计 20261130 F11／L14）：pctM 并入唯一的百分比函数 pct，带 − 的写法是 sign='minus'，输出不变
+  assert.match(formula, /pct\(d\.f_star,1,'minus'\)/);
   // 整个页面脚本：没有开方、对数、正态分位数或所需样本量（区间与样本量都只能来自结果文件）
   assert.doesNotMatch(SCRIPT, /Math\.(?:sqrt|log|exp|pow)\b|1\.96|所需样本/);
 });
