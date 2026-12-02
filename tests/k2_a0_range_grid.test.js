@@ -49,7 +49,7 @@ function sealedDir({ days, fnB = rangeFn(100, 4, 1), fnE = rangeFn(50, 2, 2), ma
   fs.writeFileSync(path.join(dir, 'MANIFEST.json'), JSON.stringify({ files: manifest === 'array' ? Object.entries(entries).map(([file, e]) => ({ file, ...e })) : entries }));
   return { dir, lastOpen: T0 + (days * 96 - 1) * BAR };
 }
-const fomcFile = (meetings) => { const f = path.join(tmp(), 'fomc.json'); fs.writeFileSync(f, JSON.stringify({ contract: 'FOMC_CALENDAR_V1', version: 1, meetings: meetings.map((m) => (typeof m === 'string' ? { date: m, scheduled: true } : m)) })); return f; };
+const fomcFile = (meetings) => { const f = path.join(tmp(), 'fomc.json'); fs.writeFileSync(f, JSON.stringify({ version: 1, meetings: meetings.map((m) => (typeof m === 'string' ? { date: m, scheduled: true } : m)) })); return f; };
 const kOf = (days, fn, opts) => D.parseKlines(Buffer.from(csvOf(days, fn, opts)), { name: 'fx' });
 const prep = (days, fn, opts) => E.prepare({ ...kOf(days, fn, opts), sym: 'X' });
 
@@ -510,7 +510,7 @@ test('E7 ADDENDUM_1 s2: an unscheduled meeting stops at the first 15m open at or
 
 test('I1 FOMC table: decision days, cancelled meeting dropped, unscheduled needs announcedAt (else REFUSED), sha pin, contract', () => {
   const mk = (j) => { const f = path.join(tmp(), 't.json'); fs.writeFileSync(f, JSON.stringify(j)); return f; };
-  const base = { contract: 'FOMC_CALENDAR_V1', meetings: [
+  const base = { version: 1, meetings: [
     { date: '2020-01-29', scheduled: true },
     { date: '2020-03-03', scheduled: false, announcedAt: '2020-03-03T15:00:00.000Z' },
     { date: '2020-03-15', scheduled: false, announcedAt: '2020-03-15T21:00:00.000Z' },
@@ -525,14 +525,14 @@ test('I1 FOMC table: decision days, cancelled meeting dropped, unscheduled needs
   assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 29), f.routine), true); assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 30), f.routine), false);
   const bad = JSON.parse(JSON.stringify(base)); delete bad.meetings[1].announcedAt;
   assert.throws(() => D.loadFomc(mk(bad)), { code: 'FOMC_UNSCHEDULED_NO_ANNOUNCEDAT' });
-  assert.throws(() => D.loadFomc(mk({ ...base, contract: 'X' })), { code: 'FOMC_CONTRACT' });
+  assert.throws(() => D.loadFomc(mk({ version: 1, meetings: [] })), { code: 'FOMC_CONTRACT' });
   assert.throws(() => D.loadFomc(mk(base), { pinSha256: '0'.repeat(64) }), { code: 'FOMC_SHA_MISMATCH' });
   const ok = D.loadFomc(mk(base), { pinSha256: sha(fs.readFileSync(mk(base))) }); assert.equal(ok.pinned, true);
   assert.equal(D.FOMC_TABLE_SHA256, '7d83a98510c92f70372fd68b6f0d5bba675545b235c7fd343b44708c6e1e7230');
 });
 
 test('I2 FOMC supplement (2019-12-11): named file with source and pinned sha; unverified -> no grid before the table start and the IS window starts there; verified -> from 2019-12-01', () => {
-  const tbl = path.join(tmp(), 't.json'); fs.writeFileSync(tbl, JSON.stringify({ contract: 'FOMC_CALENDAR_V1', meetings: [{ date: '2020-01-29', scheduled: true }] }));
+  const tbl = path.join(tmp(), 't.json'); fs.writeFileSync(tbl, JSON.stringify({ version: 1, meetings: [{ date: '2020-01-29', scheduled: true }] }));
   const sup = path.join(tmp(), 's.json'); const stext = JSON.stringify({ source: 'https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm', meetings: [{ date: '2019-12-11', scheduled: true }] });
   fs.writeFileSync(sup, stext); const ssha = sha(Buffer.from(stext));
   assert.throws(() => D.loadFomc(tbl, { supplementFile: sup }), { code: 'FOMC_SUPPLEMENT_UNPINNED' });

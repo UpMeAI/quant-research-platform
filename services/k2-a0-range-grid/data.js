@@ -194,7 +194,7 @@ function aggregate(k, periodMs) {
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * FOMC table (AMENDMENT_2 ADDENDUM_1): smartflow trading-system-v2/config/fomc_calendar_v1.json, contract FOMC_CALENDAR_V1, `date` = decision day,
+ * FOMC table (AMENDMENT_2 ADDENDUM_1): the smartflow repository FOMC table (pinned by sha256, 7d83a985...; this module reads a pinned copy and produces nothing), `date` = decision day,
  * unscheduled meetings count from `announcedAt` (missing -> REFUSED), a cancelled meeting counts until `cancelledAt`. The table starts 2020-01-29: a
  * named supplement file {source, meetings: [{date, scheduled?, announcedAt?}]} with its own pinned sha256 adds the 2019-12-11 meeting.
  * Returns {routine: [decision day ms], unscheduled: [announcedAt ms], sha256, pinned, first_meeting, supplement, no_start_before}.
@@ -206,7 +206,7 @@ function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha
   if (pinSha256 && pinSha256 !== sha) throw new RefusalError('FOMC_SHA_MISMATCH', `want ${pinSha256} got ${sha}`);
   let t;
   try { t = JSON.parse(buf.toString('utf8')); } catch (e) { throw new RefusalError('FOMC_NOT_JSON', file); }
-  if (!t || t.contract !== 'FOMC_CALENDAR_V1' || !Array.isArray(t.meetings) || t.meetings.length === 0) throw new RefusalError('FOMC_CONTRACT', file);
+  if (!t || !Array.isArray(t.meetings) || t.meetings.length === 0) throw new RefusalError('FOMC_CONTRACT', file);
   const day = (s) => { const ms = Date.parse(`${s}T00:00:00Z`); if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s)) || !Number.isFinite(ms)) throw new RefusalError('FOMC_BAD_DATE', String(s)); return ms; };
   const routine = []; const unscheduled = []; const DAYMS = 86400000;
   const take = (m) => {
