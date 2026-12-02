@@ -453,6 +453,7 @@ const hkSentence = (items, suffix = '') => `HK 上已在跑 ${items.length} 条�
 
 async function readModel({
   caseRef = null, strategyRef = null, diagnostic: suppliedDiagnostic, baseline: suppliedBaseline, comparison: suppliedComparison,
+  now = () => new Date().toISOString(),
 } = {}) {
   const loop = runtimeResearchLoop.readModel();
   const casesById = new Map(loop.cases.map((item) => [item.case_id, item]));
@@ -460,7 +461,8 @@ async function readModel({
   const stableAsOf = requestedCase?.data_quality?.known_at
     || loop.cases.map((item) => item.data_quality?.known_at).filter(Boolean).sort().at(-1)
     || new Date().toISOString();
-  const directory = deskStrategyDirectory.readModel({ cases: loop.cases, asOf: stableAsOf });
+  // L-F2 D#12（plan-coord 12-02 裁定 (a)）：策略目录按今天评估，不按最新案例日期（stableAsOf 只管案例）。
+  const directory = deskStrategyDirectory.readModel({ cases: loop.cases, asOf: now() });
   // 有 desk 研究队列来的回链时才读 desk 的研究队列（现读最新一份，读不出来当作没有）
   const deskEntries = loop.cases.some((item) => (item.links || []).some((link) => deskRouting.deskOriginOf(link)))
     ? deskRouting.newestQueueEntries() : null;
