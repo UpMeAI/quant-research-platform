@@ -293,3 +293,63 @@ test('remediation CNA-R8: accumulated output bytes stop before another provider 
   assert.strictEqual(r.stop.reason, 'BOUNDS_EXCEEDED');
   assert.strictEqual(h.calls.length, 1);
 });
+
+test('remediation CNA-R3: output, ledger and job positions reject symlink, FIFO and wrong file type', async () => {
+  const d = tmp(); const tf = tokenFile(d); const env = { TUSHARE_TOKEN_FILE: tf };
+  const realOut = path.join(d, 'real-out'); fs.mkdirSync(realOut, { mode: 0o700 });
+  const linkedOut = path.join(d, 'linked-out'); fs.symlinkSync(realOut, linkedOut);
+  await assert.rejects(reader.run({ env, out: linkedOut, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }), /symbolic link/);
+  const fifoOut = path.join(d, 'fifo-out'); execFileSync('mkfifo', [fifoOut]);
+  await assert.rejects(reader.run({ env, out: fifoOut, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }));
+  const fileOut = path.join(d, 'file-out'); fs.writeFileSync(fileOut, 'x', { mode: 0o600 });
+  await assert.rejects(reader.run({ env, out: fileOut, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }));
+
+  for (const type of ['symlink', 'fifo', 'directory']) {
+    const out = path.join(d, `ledger-${type}`); fs.mkdirSync(out, { mode: 0o700 }); const ledger = path.join(out, 'ledger.jsonl');
+    if (type === 'symlink') { const target = path.join(d, 'ledger-target'); fs.writeFileSync(target, '', { mode: 0o600 }); fs.symlinkSync(target, ledger); }
+    if (type === 'fifo') execFileSync('mkfifo', [ledger]);
+    if (type === 'directory') fs.mkdirSync(ledger, { mode: 0o700 });
+    await assert.rejects(reader.run({ env, out, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }), /ledger/);
+  }
+
+  for (const type of ['symlink', 'fifo', 'directory']) {
+    const out = path.join(d, `job-${type}`); const ep = path.join(out, 'daily_basic'); fs.mkdirSync(ep, { recursive: true, mode: 0o700 }); const job = path.join(ep, '20261124.json');
+    if (type === 'symlink') { const target = path.join(d, 'job-target'); fs.writeFileSync(target, JSON.stringify(envelope('daily_basic', '20261124')), { mode: 0o600 }); fs.symlinkSync(target, job); }
+    if (type === 'fifo') execFileSync('mkfifo', [job]);
+    if (type === 'directory') fs.mkdirSync(job, { mode: 0o700 });
+    const h = stub([ok()]);
+    const result = await reader.run({ env, out, endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
+    assert.strictEqual(result.stop.reason, 'LOCAL_DATA_ERROR'); assert.strictEqual(h.calls.length, 0);
+  }
+});
+
+test('remediation CNA-R4: exclusive publication failure removes only its temp and stops closed', async () => {
+  const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out'); const original = fs.linkSync;
+  fs.linkSync = () => { const e = new Error('simulated target race'); e.code = 'EEXIST'; throw e; };
+  let result;
+  try { result = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }); }
+  finally { fs.linkSync = original; }
+  assert.strictEqual(result.stop.reason, 'LOCAL_DATA_ERROR');
+  const names = fs.readdirSync(path.join(out, 'daily_basic'));
+  assert.deepStrictEqual(names.filter((name) => name.includes('.tmp-')), []);
+  assert.strictEqual(fs.existsSync(path.join(out, 'daily_basic', '20261124.json')), false);
+});
+
+test('remediation CNA-R4/R5: failure after publication leaves a valid orphan which the next run recovers', async () => {
+  const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out'); const original = fs.fsyncSync;
+  fs.fsyncSync = (fd) => {
+    if (fs.fstatSync(fd).isDirectory()) { const e = new Error('simulated directory fsync failure'); e.code = 'EIO'; throw e; }
+    return original(fd);
+  };
+  let first;
+  try { first = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }); }
+  finally { fs.fsyncSync = original; }
+  assert.strictEqual(first.stop.reason, 'LOCAL_DATA_ERROR');
+  assert.strictEqual(fs.existsSync(path.join(out, 'daily_basic', '20261124.json')), true);
+  assert.deepStrictEqual(fs.readdirSync(path.join(out, 'daily_basic')).filter((name) => name.includes('.tmp-')), []);
+  const h = stub([ok()]);
+  const second = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(second.status, 'COMPLETE'); assert.strictEqual(h.calls.length, 0);
+  const records = fs.readFileSync(path.join(out, 'ledger.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.ok(records.some((record) => record.kind === 'CALL' && record.status === 'RECOVERED_FILE' && /^[a-f0-9]{64}$/.test(record.sha256)));
+});
