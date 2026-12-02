@@ -169,7 +169,8 @@ test('S6b same ledger with rounds 2 and 3 terminal: December rounds 1 and 2 open
 
 test('S7 fail closed: no segment for the market; unregistered window already in the ledger; a backdated November round after R2 rounds exist', () => {
   freshData();
-  for (const mk of ['US', 'CRYPTO']) assert.throws(() => openAuto('2026-12-01T02:00:00Z', mk), code(/MINE_ROUND_HOLDOUT_SEGMENT_UNSELECTABLE/), mk);
+  assert.throws(() => openAuto('2026-12-01T02:00:00Z', 'US'), code(/MINE_ROUND_HOLDOUT_SEGMENT_UNSELECTABLE/), 'US');
+  assert.throws(() => openAuto('2026-12-01T02:00:00Z', 'CRYPTO'), code(/MINE_SPACE_MARKET_CRYPTO_NOT_OPEN/), 'CRYPTO: 加密不开挖掘轮（A3），先于留出段选择就拒');
   assert.equal(rounds.roundsOf('US').length + rounds.roundsOf('CRYPTO').length, 0);
   freshData();
   openWindow('2026-06-02T02:00:00Z', { from: '2026-03-01', to: '2026-05-29' }); // a window the registry does not know

@@ -3846,7 +3846,7 @@
       "definition_zh": "取 Yahoo ^VIX 日线(range 5d)最后一个收盘价 lastVix；signals.vixHigh = lastVix > 25(阈值 CFG.vixCautious，默认25，env US_V5_REGIME_VIX_CAUTIOUS)；读取失败则 vixHigh=false 且记 raw.vixError。是三信号(spyBelowEma/vixHigh/tnxSpike)之一，>=2 个触发 → regime=risk_off",
       "formula": "CF:smartflow:trading-system-v2/src/services/us-market-regime.js#computeRegime",
       "inputs": [
-        "YAHOO_CHART:^VIX"
+        "YAHOO_CHART:VIX_INDEX"
       ],
       "pit_available_at": "Live: last available Yahoo daily close at read time (may be the forming current-session value; no explicit publication-date field). Research replay (backtest-us-v5-inverse-leg.js regimeBefore) uses the FRED VIXCLS value of the session strictly before the signal day.",
       "origin": "LEGACY_DATA",
@@ -3991,7 +3991,7 @@
       "definition_zh": "取 Yahoo ^TNX(10Y 国债收益率) 日线 range 2mo；若最后值>20 视为旧版x10 编码除以10；spike = 最新值 - 29个交易日前的值；signals.tnxSpike = spike >= 0.5 个百分点(env US_V5_REGIME_TNX_SPIKE_PCT，默认0.5)。只有10Y，代码中无2Y/收益率曲线/FRED 实盘读取。读取失败则 tnxSpike=false 且记 raw.tnxError。是三信号之一",
       "formula": "CF:smartflow:trading-system-v2/src/services/us-market-regime.js#computeRegime",
       "inputs": [
-        "YAHOO_CHART:^TNX"
+        "YAHOO_CHART:TNX_10Y_INDEX"
       ],
       "pit_available_at": "Live: last Yahoo daily close at read time. Research replay (regimeBefore) uses FRED DGS10 values of the session strictly before the signal day (before(dgs10, day), index ti, ti-29). UNKNOWN vintage handling in live path.",
       "origin": "LEGACY_DATA",

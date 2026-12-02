@@ -186,6 +186,8 @@ function checkSegmentUsable(entry, prior, market) {
  *   holdout?: { from, to }（不给 = 登记表按开轮月份选段，生产路径；给 = 旧路径，合成市场与测试）, cap?: ≤ 200, openedAt?, rulings: [{ path, sha256 }], selection_rule: VALIDATION_SELECTION_V1 }（后两项协调会话裁定 R1.2，每份清单必带）
  */
 function openRound(o = {}) {
+  // A3（FACTOR_LIBRARY_ROLES_REGIME_V1，11-30 裁定）：挖掘沙箱不开加密（RF1116 §7，品种太少）；与 parseSpace 同一个码，先于市场枚举检查，不写任何轮次
+  need(o.market !== 'CRYPTO', 'MINE_SPACE_MARKET_CRYPTO_NOT_OPEN', 'CRYPTO');
   need(MARKETS.includes(o.market), 'MINE_ROUND_MARKET_INVALID', o.market);
   need(isObj(o.space) && isText(o.space.space_ref) && SHA64.test(o.space.sha256 || '') && isObj(o.space.freeze) && isText(o.space.freeze.path) && SHA64.test(o.space.freeze.sha256 || ''),
     'MINE_ROUND_SPACE_NOT_FROZEN');

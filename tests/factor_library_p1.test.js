@@ -237,13 +237,13 @@ test('源文件核对（兄弟仓在本机时）：新绑定（部署提交）�
 
 // ── 校验器：新字段 ────────────────────────────────────────────────────────────
 
-test('校验器：use_refs 的绑定要带整数行号；LEGACY_DATA 条目要有 real_use 与 use_evidence（P1 起）', () => {
+test('校验器：use_refs 的绑定行号要是整数；real_use 必须一行；verdict 必须是带 state 与说明的对象', () => {
   const d = clone(RAW);
   byId(d, 'CN_A.MOM.RS60_MARKET_PCT').use_refs[0].line = 'x';
   refuses(d, /^FACTOR_LIBRARY_SOURCE/);
   const e = clone(RAW);
-  delete byId(e, LEGACY_DATA[0].factor_id).real_use;
-  refuses(e, /^FACTOR_LIBRARY_(REAL_USE|MISSING|FIELD)/);
+  byId(e, LEGACY_DATA[0].factor_id).real_use = 'two\nlines';
+  refuses(e, /^FACTOR_LIBRARY_REAL_USE/);
   const g = clone(RAW);
   byId(g, 'CN_A.MOM.RS60_MARKET_PCT').verdict = 'ok';
   refuses(g, /^FACTOR_LIBRARY_FIELD/);

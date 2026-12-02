@@ -79,6 +79,8 @@ const SIGNATURE_PATH = /\.signed(\.[0-9a-f]{8})?\.md$/;
 const validSignatureRecord = (r) => isObjectLike(r) && typeof r.path === 'string' && !r.path.startsWith('/') && !r.path.includes('..') && SIGNATURE_PATH.test(r.path) && /^[0-9a-f]{64}$/.test(r.sha256 || '');
 const isObjectLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ROLE_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'pit_status']);
+/** P1：F1 四个条目（以及迁移时发现与预期有差别的条目）的结论。 */
+const VERDICT_STATES = Object.freeze(['CONFIRMED', 'CONFIRMED_WITH_DIFFERENCE']);
 
 const ORIGINS = Object.freeze(['LEGACY_RULE', 'HUMAN', 'AI_MINED_LLM', 'AI_MINED_GP', 'LEGACY_DATA']);
 const STATUSES = Object.freeze(['LIVE_IN_RULE', 'RESEARCH', 'CANDIDATE', 'RETIRED']);
@@ -141,6 +143,9 @@ function validateBinding(b, where) {
   need(SHA64.test(b.sha256 || ''), 'FACTOR_LIBRARY_SOURCE', `${where}.sha256`);
   need(BINDING_ROLES.includes(b.role), 'FACTOR_LIBRARY_SOURCE', `${where}.role:${b.role}`);
   need(b.entry === null || isText(b.entry), 'FACTOR_LIBRARY_SOURCE', `${where}.entry`);
+  // P1：部署提交上的绑定带行号（片段必须落在这一行）；老绑定没有 line，照旧
+  need(b.line === undefined || (Number.isInteger(b.line) && b.line > 0), 'FACTOR_LIBRARY_SOURCE', `${where}.line`);
+  need(b.note === undefined || isText(b.note), 'FACTOR_LIBRARY_SOURCE', `${where}.note`);
   validateExtract(b.extract, where);
 }
 
@@ -248,6 +253,11 @@ function validateEntry(f, where, known) {
   }
   validateRoles(f, where);
   f.code_refs.forEach((b, i) => validateBinding(b, `${where}.code_refs[${i}]`));
+  // P1（FACTOR_LIBRARY_ROLES_REGIME_V1 A2 迁移、A5 补登记）：真实用途的证据绑定（部署提交上的 file:line）与 F1 结论
+  if (f.use_refs !== undefined) { need(Array.isArray(f.use_refs), 'FACTOR_LIBRARY_SOURCE', `${where}.use_refs`); f.use_refs.forEach((b, i) => validateBinding(b, `${where}.use_refs[${i}]`)); }
+  if (f.real_use !== undefined) need(oneLine(f.real_use), 'FACTOR_LIBRARY_REAL_USE', where);
+  if (f.use_evidence !== undefined) need(oneLine(f.use_evidence), 'FACTOR_LIBRARY_REAL_USE', `${where}.use_evidence`);
+  if (f.verdict !== undefined) need(VERDICT_STATES.includes(f.verdict.state) && oneLine(f.verdict.expected_zh) && oneLine(f.verdict.actual_zh), 'FACTOR_LIBRARY_VERDICT', where);
   need(f.rule_ref === null || (isObject(f.rule_ref) && isText(f.rule_ref.key) && isText(f.rule_ref.version) && isText(f.rule_ref.authority_state)), 'FACTOR_LIBRARY_FIELD', `${where}.rule_ref`);
   f.unverified.forEach((u, i) => need(isObject(u) && isText(u.field) && oneLine(u.reason_zh), 'FACTOR_LIBRARY_FIELD', `${where}.unverified[${i}]`));
 }
@@ -311,13 +321,15 @@ const ENTRY_KEYS = Object.freeze(['factor_id', 'market', 'universe', 'layer', 'c
   'horizon', 'economic_logic_zh', 'origin', 'mining', 'status', 'mechanism_id', 'rule_ref', 'weight_in_rule', 'composite', 'correlation', 'dedupe', 'evidence',
   'source', 'code_refs', 'unverified']);
 /** 旧字段按固定顺序、缺的写 null（保持已提交字节不变）；P0 新增字段（使用、范围、一致性、方向、下限、PIT 状态）只在条目里有时才写出。 */
-const ROLE_ENTRY_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'direction', 'capFloor', 'pit_status']);
+const ROLE_ENTRY_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'conformance_ref', 'direction', 'capFloor', 'pit_status', 'pit_evidence', 'class_note_zh', 'real_use', 'use_evidence', 'verdict', 'use_refs']);
 const ordered = (entry) => Object.fromEntries([...ENTRY_KEYS.map((k) => [k, entry[k] === undefined ? null : entry[k]]), ...ROLE_ENTRY_KEYS.filter((k) => entry[k] !== undefined).map((k) => [k, entry[k]])]);
 
 /** 按 legacy.js 构建因子库对象（确定的：同样的代码给同样的对象）。 */
 function build() {
   const factors = legacy.FACTORS.map((f) => ordered(clone(f)));
   const repos = [legacy.V6, legacy.SF].map((r) => ({ repo: r.repo, commit: r.commit, root_env: REPO_ROOTS[r.repo].env }));
+  // P1：真实用途与 A5 读数绑定的是部署版提交（V6 6c38002a、smartflow d8baa7c0），与 P0 的钉版并列
+  repos.push(...legacy.DEPLOYED_PINS.map((r) => ({ repo: r.repo, commit: r.commit, root_env: REPO_ROOTS[r.repo].env, role: 'P1_DEPLOYED' })));
   return validate({
     schema: SCHEMA,
     _comment: '由 services/factor-library 写出（node services/factor-library/build.js --write），不要手改；改动写在 services/factor-library/legacy.js',
@@ -341,7 +353,7 @@ const bytes = (doc) => Buffer.from(`${JSON.stringify(doc, null, 2)}\n`);
 /** 因子库里的每一条源文件绑定（source 与 code_refs），附所属因子。 */
 function bindingsOf(doc = library()) {
   const out = [];
-  for (const f of doc.factors) for (const b of [f.source, ...f.code_refs]) if (b) out.push({ factor_id: f.factor_id, ...b });
+  for (const f of doc.factors) for (const b of [f.source, ...f.code_refs, ...(f.use_refs || [])]) if (b) out.push({ factor_id: f.factor_id, ...b });
   return out;
 }
 
@@ -384,6 +396,12 @@ function verifyBinding(binding, options = {}) {
   const problems = [];
   const actual = sha256(got.bytes);
   if (actual !== binding.sha256) problems.push({ kind: 'SHA256', expected: binding.sha256, actual });
+  if (Number.isInteger(binding.line)) {
+    // P1：带行号的绑定，第一段 TEXT 片段必须落在这一行（行号对不上 = LINE_MISMATCH）
+    const first = (binding.extract || []).find((x) => x.kind === 'TEXT');
+    const lineText = got.bytes.toString('utf8').split('\n')[binding.line - 1];
+    if (first && (lineText === undefined || !lineText.includes(first.contains))) problems.push({ kind: 'LINE_MISMATCH', line: binding.line, contains: first.contains });
+  }
   let json;
   for (const x of binding.extract || []) {
     if (x.kind === 'TEXT') {
@@ -401,8 +419,8 @@ function verifyBinding(binding, options = {}) {
 /** 核对全部绑定。 */
 const verifySources = (doc = library(), options = {}) => bindingsOf(doc).map((b) => verifyBinding(b, options));
 
-/** §4 第 7 项的「现有账本」：库里同市场、状态 LIVE_IN_RULE 的因子（P0 的读法，冻结时可改）。 */
-const bookFactorIds = (doc, market) => doc.factors.filter((f) => f.market === market && f.status === 'LIVE_IN_RULE').map((f) => f.factor_id).sort();
+/** §4 第 7 项的「现有账本」：库里同市场、状态 LIVE_IN_RULE 的因子、且在选股层的因子（P1：风控层读数 RISK_LAYER_STATE 不是股票截面因子，不进账本与 G-MINE 比较集）。 */
+const bookFactorIds = (doc, market) => doc.factors.filter((f) => f.market === market && f.status === 'LIVE_IN_RULE' && f.layer === 'SELECTION_CROSS_SECTION').map((f) => f.factor_id).sort();
 
 /**
  * G-MINE 第 7、8 项的比较集（协调会话裁定 R1 修订 3，R1.9，5f0d0328）：只和覆盖全部股票截面的同市场 LIVE_IN_RULE 因子比。

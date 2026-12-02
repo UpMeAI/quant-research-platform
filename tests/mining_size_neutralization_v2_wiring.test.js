@@ -58,7 +58,7 @@ test('N4 逐候选记录按轮的版本读门槛文件：V2 的轮读 v2（FREEZ
   const b = records.recordGateResult({ round_id: v1.r.round_id, candidate_id: v1.id, candidate: { holdout: { neutralization: { version: 'LINEAR_RAW_V1' } } } });
   assert.deepEqual([b.thresholds_file.path, b.thresholds_used.size_exposure_abs_max], ['config/mining_gate_thresholds.v1.json', undefined]);
   rounds.closeRound(v1.r.round_id);
-  const v1b = openedRound('CRYPTO', '2027-03-04T02:00:00Z', { scoring_neutralization: 'LINEAR_RAW_V1' });
+  const v1b = openedRound('CN_A', '2027-03-04T02:00:00Z', { scoring_neutralization: 'LINEAR_RAW_V1' });
   assert.throws(() => records.recordGateResult({ round_id: v1b.r.round_id, candidate_id: v1b.id, candidate: { holdout: { neutralization: { version: 'RANK_GAUSS_V2' } } } }), /MINE_GATE_RECORD_NEUTRALIZATION_MISMATCH/);
 });
 

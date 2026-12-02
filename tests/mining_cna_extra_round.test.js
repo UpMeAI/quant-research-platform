@@ -84,7 +84,7 @@ test('E2 12 月仍是 2 轮；11-30 24:00 CST 之前算 11 月、之后算 12 �
 });
 
 test('E3 别的市场 2026-11 仍是 2 轮', () => {
-  for (const market of ['US', 'CRYPTO']) {
+  for (const market of ['US']) { // 加密不开挖掘轮（A3，MINE_SPACE_MARKET_CRYPTO_NOT_OPEN）
     freshData();
     const a = open(market, '2026-11-18T05:49:16+08:00', H1); const b = open(market, '2026-11-19T05:49:16+08:00', H2);
     failEval(a); failEval(b);

@@ -356,6 +356,7 @@ const SCHEMAS = Object.freeze({
     horizon: 'o', economic_logic_zh: 's', origin: 's', mining: 'o?', status: 's', mechanism_id: 's?', rule_ref: 'o?', weight_in_rule: 'o?', composite: 'o?',
     correlation: 'o', dedupe: 'o', evidence: 'o', source: 'o?', code_refs: 'a', unverified: 'a',
     use: 's~', input_scope: 's~', conformance: 's~', pit_status: 's~', direction: '*~', capFloor: '*~', signature_record: '*~',
+    conformance_ref: 's~', pit_evidence: 's~', real_use: 's~', use_evidence: 's~', verdict: 'o~', use_refs: 'a~', class_note_zh: 's~',
   },
   MINING_SPACE_V1: {
     _doc: '研究框架修订 2026-11-16 §3.2（RF1116，签字 fd22876f / 39f8c17c）—— 每轮开跑前冻结的挖掘搜索空间：已登记的读数（各写 PIT 可得时刻）、白名单算子的子集（每个都要有 role FEATURE、三项 PASS 的因果证据）、常数网格、回看窗口（≤ 250）、持有期、记号 ≤ 20、嵌套 ≤ 5；冻结页写出清单 sha256，台账行与轮次清单引用它（services/mining-sandbox/space.js）',

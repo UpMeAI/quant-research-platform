@@ -79,11 +79,18 @@ test('开过留出段的候选只要有一个没有 G-MINE 记录 → 不许关�
 
 test('暂停只看记录：连续 3 轮记录里 0 个过 → 暂停；同样 3 轮里有 1 个记录过 → 不暂停', () => {
   records.internals.withGate(fakeGate, () => {
-    for (const [i, m] of ['2027-03', '2027-04', '2027-05'].entries()) {
-      const { r, ids } = scoredRound('CRYPTO', `${m}-02T02:00:00Z`);
+    // 加密的挖掘沙箱不开（A3），这个场景改在 CN_A 上演：先一轮有 1 个过的（把前面 CN_A 轮的失败连续计数清掉），再连续 3 轮 0 个过
+    {
+      const { r, ids } = scoredRound('CN_A', '2027-07-02T02:00:00Z');
+      ids.forEach((id, j) => records.recordGateResult({ round_id: r.round_id, candidate_id: id, candidate: { passing: j === 0 } }));
+      rounds.closeRound(r.round_id);
+      assert.equal(rounds.pauseState('CN_A').paused, false);
+    }
+    for (const [i, m] of ['2027-08', '2027-09', '2027-10'].entries()) {
+      const { r, ids } = scoredRound('CN_A', `${m}-02T02:00:00Z`);
       for (const id of ids) records.recordGateResult({ round_id: r.round_id, candidate_id: id, candidate: { passing: false } });
       rounds.closeRound(r.round_id);
-      assert.equal(rounds.pauseState('CRYPTO').paused, i === 2);
+      assert.equal(rounds.pauseState('CN_A').paused, i === 2);
     }
     // US：第二个 US 轮（上一条测试里开的）先记完、关掉；再两轮，其中一轮有 1 个过
     const prior = rounds.roundsOf('US').at(-1);
@@ -96,7 +103,7 @@ test('暂停只看记录：连续 3 轮记录里 0 个过 → 暂停；同样 3 
   });
   assert.deepEqual(rounds.roundsOf('US').filter((r) => r.status === 'CLOSED').map((r) => r.gmine_passes), [0, 0, 1]);
   assert.equal(rounds.pauseState('US').paused, false);
-  assert.equal(rounds.pauseState('CRYPTO').paused, true);
+  assert.equal(rounds.pauseState('CN_A').paused, true);
 });
 
 // ── 协调会话 2026-11-17 的补充（同裁定 3 一类）：门槛只从钉在 QRP git 里的文件读，不收调用方给的 ─────────────

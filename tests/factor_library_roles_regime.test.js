@@ -158,14 +158,14 @@ const legacyWith = (patch, id = LEGACY_ID) => { const d = clone(RAW); Object.ass
 
 test('已有条目：带 conformance = NONCONFORMING_D4 的旧规则条目不被拒，即使它的 (class, layer, use, scope) 不在清单里', () => {
   const e = RAW.factors.find((f) => f.factor_id === LEGACY_ID);
-  assert.ok(e && e.origin === 'LEGACY_RULE' && e.class === 'SENTIMENT', '夹具前提：主库里有这条旧规则 SENTIMENT 条目');
+  assert.ok(e && e.origin === 'LEGACY_RULE', '夹具前提：主库里有这条旧规则条目（P1 起它的类是 EARNINGS_REVISION、真实用途 RANK、NONCONFORMING_D4；下面把它改成 SENTIMENT 来演示「不在清单里的格子」）');
   assert.equal(allowed('SELECTION_CROSS_SECTION', 'SENTIMENT', 'RANK', 'SECURITY'), false);
-  accepts(legacyWith({ use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' }));
-  accepts(legacyWith({ use: 'GATE_EXCLUDE_ONLY', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' }));
+  accepts(legacyWith({ class: 'SENTIMENT', use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' }));
+  accepts(legacyWith({ class: 'SENTIMENT', use: 'GATE_EXCLUDE_ONLY', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' }));
   // 同一条目声明 CONFORMING 却不在清单里 → 拒绝（标签不能撒谎）
-  refuses(legacyWith({ use: 'RANK', input_scope: 'SECURITY', conformance: 'CONFORMING', pit_status: 'HISTORICAL' }), /FACTOR_LIBRARY_MATRIX/);
+  refuses(legacyWith({ class: 'SENTIMENT', use: 'RANK', input_scope: 'SECURITY', conformance: 'CONFORMING', pit_status: 'HISTORICAL' }), /FACTOR_LIBRARY_MATRIX/);
   // 列举的是 FACTOR_LIBRARY_CONFORMANCE 的格式，D 号任意
-  accepts(legacyWith({ use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D12', pit_status: 'HISTORICAL' }));
+  accepts(legacyWith({ class: 'SENTIMENT', use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D12', pit_status: 'HISTORICAL' }));
 });
 
 test('已有条目：A2 迁移说明里的另外三条（QUALITY、VALUATION_GATE_INV、STOCK_BOOK_V4）同样可带 NONCONFORMING_D#', () => {
@@ -181,20 +181,27 @@ test('新条目不能靠 NONCONFORMING_<D#> 绕过清单：非旧规则 / 旧数
   }
 });
 
-test('主库原有 16 条旧规则条目：现在不带新字段也能通过（P1 才迁移），清单可数；每条填上 NONCONFORMING_D# 后同样通过', () => {
+const ROLE_FIELDS = ['use', 'input_scope', 'conformance', 'conformance_ref', 'direction', 'capFloor', 'pit_status', 'pit_evidence', 'real_use', 'use_evidence', 'verdict', 'use_refs', 'class_note_zh'];
+const ORIGINAL_IDS = RAW.factors.filter((f) => f.origin === 'LEGACY_RULE').map((f) => f.factor_id);
+
+test('P1 之后主库没有未迁移的旧规则条目（16 条都迁了）；校验器仍接受 P0 的「未迁移」形状（兼容），填上 NONCONFORMING_D# 后同样通过', () => {
   accepts(RAW);
-  const pending = lib.unmigrated(RAW);
-  assert.equal(pending.length, RAW.factors.length, '主库上每一条都还没迁移');
-  assert.deepEqual(pending, RAW.factors.map((f) => f.factor_id).sort());
+  assert.equal(ORIGINAL_IDS.length, 16);
+  assert.deepEqual(lib.unmigrated(RAW), []);
+  const stripped = clone(RAW);
+  for (const f of stripped.factors.filter((x) => x.origin === 'LEGACY_RULE')) for (const k of ROLE_FIELDS) delete f[k];
+  accepts(stripped);
+  assert.deepEqual(lib.unmigrated(stripped), [...ORIGINAL_IDS].sort(), '去掉角色字段后 16 条回到未迁移');
   const filled = clone(RAW);
-  for (const f of filled.factors) Object.assign(f, { use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' });
+  for (const f of filled.factors.filter((x) => x.origin === 'LEGACY_RULE')) Object.assign(f, { use: 'RANK', input_scope: 'SECURITY', conformance: 'NONCONFORMING_D4', pit_status: 'HISTORICAL' });
   accepts(filled);
-  assert.deepEqual(lib.unmigrated(filled), []);
 });
 
-test('P0 不改主库字节：提交的文件仍等于 build() 的输出，条目里没有新字段', () => {
-  assert.equal(Buffer.compare(fs.readFileSync(lib.FILE), lib.bytes(lib.build())), 0);
-  for (const f of RAW.factors) for (const k of ['use', 'input_scope', 'conformance', 'direction', 'capFloor', 'pit_status']) assert.equal(Object.prototype.hasOwnProperty.call(f, k), false, `${f.factor_id}.${k}`);
+test('P1 不改 P0 的钉版绑定：16 条旧规则条目的 source / code_refs 仍是 P0 钉住的提交（Ashare-V6 83ab3af1、smartflow 3b25fb61），真实用途另绑部署版（use_refs）', () => {
+  for (const f of RAW.factors.filter((x) => x.origin === 'LEGACY_RULE')) {
+    for (const b of [f.source, ...f.code_refs]) assert.ok(b.commit.startsWith(b.repo === 'smartflow' ? '3b25fb61' : '83ab3af1'), f.factor_id);
+    for (const b of f.use_refs) assert.ok(b.commit.startsWith(b.repo === 'smartflow' ? 'd8baa7c0' : '6c38002a'), f.factor_id);
+  }
 });
 
 // ── A3 / A5：加密、旧数据 ────────────────────────────────────────────────────

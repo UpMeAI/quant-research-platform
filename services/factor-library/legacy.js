@@ -380,4 +380,47 @@ const NOT_REGISTERED = Object.freeze([
     reason_zh: '只在影子臂里的候选 F（industryMedianRs20Pct），没有签署记录用它' },
 ]);
 
-module.exports = { V6, SF, REGISTERED_AT, REGISTERED_BY, FACTORS, NOT_REGISTERED };
+// ── P1（FACTOR_LIBRARY_ROLES_REGIME_V1 §5 P1；签字文本 1896eb5a）：已有条目迁移与 A5 旧读数补登记 ─────────────────────────────
+// 数据在 p1-registrations.json（由取证脚本从部署版源文件逐行取出，每条绑定带 repo、40 位提交、path、sha256、行号、片段）。
+// 部署版：Ashare-V6 6c38002a（r14，2026-12-01 16:37 CST 部署）；smartflow d8baa7c0（HK HEAD，2026-12-02 12:56 CST 只读核对）。
+// 只写代码在这两个提交上实际做的事，不写「应该是什么」（FL-6：生产仓库一字不改）。
+const P1 = require('./p1-registrations.json');
+const V6_DEPLOYED = Object.freeze({ repo: 'ashare-v6', commit: P1.deployed['ashare-v6'].commit });
+const SF_DEPLOYED = Object.freeze({ repo: 'smartflow', commit: P1.deployed.smartflow.commit });
+const DEPLOYED_PINS = Object.freeze([V6_DEPLOYED, SF_DEPLOYED]);
+
+const PIT_EVIDENCE_V6_LIVE_WINDOW = 'QRP dataset registry 1.23.1 entry V6_CN_LIVE_RULE_FACTOR_VALUES: V6 stores the value per business date with its own OBSERVED_AT instant (feature_record.first_available_at, valuation_gate_assessment.first_available_at, generated_at of the shadow tables); live window only, rows start between 2026-08-26 and 2026-10-08 by table (expected from code and docs, not queried); no replay history of this producer';
+const deepFreezeAll = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreezeAll); Object.freeze(v); } return v; };
+
+/** 已有 16 条：按部署版代码里的真实用途登记 use、input_scope、conformance、pit_status（+ 证据、结论）；类别标签只改 patch 里写的。 */
+const MIGRATION_KEYS = Object.freeze(['use', 'input_scope', 'conformance', 'conformance_ref', 'pit_status', 'pit_evidence', 'real_use', 'use_evidence', 'verdict', 'use_refs']);
+const migrate = (f) => {
+  const m = P1.migration.find((x) => x.factor_id === f.factor_id);
+  if (!m) throw new Error(`P1 migration missing for ${f.factor_id}`);
+  const out = { ...f, ...(m.patch || {}) };
+  for (const k of MIGRATION_KEYS) if (m[k] !== undefined) out[k] = m[k];
+  if (out.pit_status === 'HISTORICAL' && out.pit_evidence === undefined) out.pit_evidence = PIT_EVIDENCE_V6_LIVE_WINDOW;
+  return deepFreezeAll(out);
+};
+const MIGRATED = Object.freeze(FACTORS.map(migrate));
+if (P1.migration.length !== FACTORS.length) throw new Error('P1 migration entries do not match the 16 original factors');
+
+/** A5：origin = LEGACY_DATA；只登记、不判定、不改用途（use 是登记的角色，real_use 才是代码现在做的事）。 */
+const DATA_HORIZON = NO_HORIZON('A5 只登记读数：代码没有给持有期');
+const dataEntry = (a) => deepFreezeAll({
+  factor_id: a.factor_id, market: a.market, universe: a.universe, layer: a.layer, class: a.class, class_reason_zh: null,
+  definition_zh: a.definition_zh, formula: a.formula, inputs: a.inputs, pit_available_at: a.pit_available_at, horizon: DATA_HORIZON,
+  economic_logic_zh: 'A5 只登记读数、不判定：源码没有写经济逻辑，这里不补写',
+  origin: 'LEGACY_DATA', mining: null, status: a.status, mechanism_id: null, rule_ref: a.rule_ref, weight_in_rule: null, composite: null,
+  correlation: NOT_COMPUTED, dedupe: BASELINE, evidence: NOT_REJUDGED, source: a.source, code_refs: [],
+  unverified: [{ field: 'economic_logic_zh', reason_zh: 'A5 只登记、不判定、不改用途；源码没有写经济逻辑，不补写' }, ...(a.caveats ? [{ field: 'p1_caveats', reason_zh: a.caveats }] : [])],
+  use: a.use, input_scope: a.input_scope, conformance: a.conformance, ...(a.conformance_ref ? { conformance_ref: a.conformance_ref } : {}),
+  direction: a.direction, capFloor: a.capFloor, pit_status: a.pit_status, ...(a.pit_evidence ? { pit_evidence: a.pit_evidence } : {}),
+  ...(a.class_note_zh ? { class_note_zh: a.class_note_zh } : {}), real_use: a.real_use, use_evidence: a.use_evidence, use_refs: a.use_refs,
+});
+const DATA_FACTORS = Object.freeze(P1.a5.map(dataEntry));
+
+/** 列举到、但不登记的读数（含找不到的：reason_zh 以 NOT FOUND 开头），写明理由。 */
+const P1_NOT_REGISTERED = Object.freeze(P1.not_registered.map((n) => Object.freeze({ ...n })));
+
+module.exports = { V6, SF, V6_DEPLOYED, SF_DEPLOYED, DEPLOYED_PINS, REGISTERED_AT, REGISTERED_BY, FACTORS: Object.freeze([...MIGRATED, ...DATA_FACTORS]), ORIGINAL_FACTORS: FACTORS, NOT_REGISTERED: Object.freeze([...NOT_REGISTERED, ...P1_NOT_REGISTERED]) };

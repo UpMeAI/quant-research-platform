@@ -96,7 +96,7 @@ test('O4 (d) 2027-01: the limit is back to 2 (the exception does not roll over)'
 });
 
 test('O5 (e) other markets are not affected: the 3rd unclosed US / CRYPTO round in 2026-12 is refused at 2', () => {
-  for (const market of ['US', 'CRYPTO']) {
+  for (const market of ['US']) { // 加密不开挖掘轮（A3，MINE_SPACE_MARKET_CRYPTO_NOT_OPEN）
     freshData();
     openWindow('2026-12-01T10:00:00+08:00', { from: '2026-06-01', to: '2026-08-31' }, market);
     openWindow('2026-12-02T10:00:00+08:00', { from: '2026-09-01', to: '2026-11-30' }, market);

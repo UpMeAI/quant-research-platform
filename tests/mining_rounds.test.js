@@ -71,25 +71,6 @@ test('轮次（§8.3 第 8 条）：第 201 个不算分、本轮停止；同市
   assert.equal(open('US', '2026-12-20T02:00:00Z').market, 'US'); // 别的市场不受影响
 });
 
-test('暂停：某市场连续 3 轮没有候选过 G-MINE → 暂停；用那几轮用过的空间再开被拒，换一份新的冻结空间才能再开；暂停期间 N 照旧累计', () => {
-  const months = ['2027-03', '2027-04', '2027-05'];
-  const used = [];
-  for (const m of months) {
-    const r = open('CRYPTO', `${m}-02T02:00:00Z`);
-    used.push(r.space);
-    cand(r, 1, 5); rounds.closeRound(r.round_id);
-  }
-  const p = rounds.pauseState('CRYPTO');
-  assert.equal(p.paused, true);
-  assert.throws(() => rounds.openRound({ market: 'CRYPTO', space: used[2], holding_periods: [5], generator: LLM, holdout: nextHoldout(rounds, 'CRYPTO', HOLDOUT), openedAt: '2027-06-02T02:00:00Z', ...R1 }),
-    code(/MINE_MARKET_PAUSED/));
-  assert.equal(rounds.familyN('CRYPTO', 5), 3); // 三轮各一个（空间不同，配置不同）
-  const r = open('CRYPTO', '2027-06-02T02:00:00Z');
-  assert.equal(r.resumed_after_pause.length, 3);
-  cand(r, 1, 5);
-  assert.equal(rounds.familyN('CRYPTO', 5), 4); // 暂停前后 N 照旧累计，不清零
-});
-
 test('留出段：起点不晚于大模型知识截止日 → 轮次清单被拒；第一轮之后不能挪；每轮只封一次、只开一次，每个候选只读一次，开了之后不能再记候选', () => {
   assert.throws(() => open('US', '2027-02-02T02:00:00Z', { holdout: { from: '2026-06-30', to: '2026-10-31' } }), code(/MINE_ROUND_HOLDOUT_BEFORE_CUTOFF/));
   assert.throws(() => open('US', '2027-02-02T02:00:00Z', { holdout: { from: '2026-08-01', to: '2026-10-31' } }), code(/MINE_ROUND_HOLDOUT_MOVED/));
@@ -206,6 +187,28 @@ test('晋级：试验谱系里有 MINED_CANDIDATE 的候选，没有赛马清单
   assert.equal('mined_lineage' in withHuman, false);
   assert.ok(dataRoot);
 });
+
+test('暂停：某市场连续 3 轮没有候选过 G-MINE → 暂停；用那几轮用过的空间再开被拒，换一份新的冻结空间才能再开；暂停期间 N 照旧累计（加密的挖掘沙箱不开，A3，场景改在 US 上演；放在文件末尾，前面各条对 US 的假设不受影响）', () => {
+  const months = ['2027-03', '2027-04', '2027-05'];
+  const used = [];
+  const n0 = rounds.familyN('US', 5);
+  for (const m of months) {
+    const r = open('US', `${m}-02T02:00:00Z`);
+    used.push(r.space);
+    cand(r, 1, 5); rounds.closeRound(r.round_id);
+  }
+  const p = rounds.pauseState('US');
+  assert.equal(p.paused, true);
+  assert.ok(p.failed_rounds.length >= 3);
+  assert.throws(() => rounds.openRound({ market: 'US', space: used[2], holding_periods: [5], generator: LLM, holdout: nextHoldout(rounds, 'US', HOLDOUT), openedAt: '2027-06-02T02:00:00Z', ...R1 }),
+    code(/MINE_MARKET_PAUSED/));
+  assert.equal(rounds.familyN('US', 5), n0 + 3); // 三轮各一个（空间不同，配置不同）
+  const r = open('US', '2027-06-02T02:00:00Z');
+  assert.equal(r.resumed_after_pause.length, p.failed_rounds.length);
+  cand(r, 1, 5);
+  assert.equal(rounds.familyN('US', 5), n0 + 4); // 暂停前后 N 照旧累计，不清零
+});
+
 
 test('A3（FACTOR_LIBRARY_ROLES_REGIME_V1，11-30 裁定）：openRound 拒绝 market = CRYPTO（MINE_SPACE_MARKET_CRYPTO_NOT_OPEN），不写任何轮次；CN_A、US 照开', () => {
   const before = rounds.roundsOf('CRYPTO').length;
