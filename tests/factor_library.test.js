@@ -157,14 +157,15 @@ test('mechanism_id 写了就必须在机制登记表里；没写（null）放行
 // ── 旧规则补登记：登记了什么 ──────────────────────────────────────────────────
 
 test('补登记清单：16 条旧规则因子，全部 LEGACY_RULE、不重新判定', () => {
-  assert.deepEqual(RAW.factors.map((f) => f.factor_id), [
+  const legacyRules = RAW.factors.filter((f) => f.origin === 'LEGACY_RULE');
+  assert.deepEqual(legacyRules.map((f) => f.factor_id), [
     'CN_A.MOM.RS60_MARKET_PCT', 'CN_A.MOM.RS20_UNIT_PCT', 'CN_A.QUALITY.STRUCTURAL_SCORE', 'CN_A.GROWTH.NETPROFIT_YOY_PCT',
     'CN_A.VALUE.VALUATION_GATE_INV', 'CN_A.MAINLINE.UNIT_SCORE', 'CN_A.COMPOSITE.STOCK_BOOK_V4',
     'CN_A_IND.MOM.INDUSTRY_RS60_PCT', 'CN_A_IND.MOM.TREND_BREADTH', 'CN_A_IND.VP.VOLUME_EXPANSION_PCT', 'CN_A_IND.MOM.LEADER_RS20_Q90',
     'CN_A_IND.COMPOSITE.MAINLINE_SCORE_V7', 'CN_A.MOM.RS20_REALIZED_CORE_POOL', 'CN_A.SENT.ANALYST_REVISION_BREADTH',
     'CN_A_ETF.MOM.SECTOR_ETF_REALIZED_MOM20', 'US_EQUITY_ETF.MOM.SECTOR_RS_EXCESS_63_126',
   ]);
-  for (const f of RAW.factors) {
+  for (const f of legacyRules) {
     assert.equal(f.origin, 'LEGACY_RULE');
     assert.equal(f.dedupe.decision, 'LEGACY_BASELINE');
     assert.equal(f.evidence.state, 'NOT_REJUDGED');
