@@ -122,6 +122,9 @@ const views = {
 
   /** 业务与数据告警(#strategies 告警区):告警台账读取器视图原样返回;查询串一律忽略。 */
   alerts: () => alertsView(),
+
+  /** 告警检查代码 → 中文标题（al-alert-titles-zh）：唯一来源文件与它的 sha256，原样返回；Desk 按同一 sha 引入。 */
+  'alert-titles': () => require('../../services/alert-titles').view(),
 };
 
 /**
