@@ -33,8 +33,8 @@ const ASSUMPTIONS = {
   grid_spacing: 'n = floor(width / (S x ATR4H at start)); the realised spacing is width / n so the grid covers the range exactly; the spacing is never below 3 x one-side cost x mid price (the 2x stress keeps the base-cost geometry)',
   stop_line: 'the stop line is range lower edge - 1 x ATR(1D) (or upper edge + 1 x ATR(1D)) with the ATR(1D) read at grid start, so the sizing worst case and the stop coincide',
   one_direction_per_bar: 'a 15m bar fills in one direction only: the side whose next order is nearer to the bar open (ties: buys); all crossed levels of that side fill, at their order prices',
-  initial_inventory: 'cells whose midpoint is above the range midpoint hold inventory bought at the first 15m open of the grid; the others carry buy orders',
-  fomc_day: 'every ISO date in the FOMC table is a meeting day M; the grid stops at the first bar of day M-1 (00:00 UTC) and no grid starts on days M-1 and M',
+  initial_inventory: 'AMENDMENT_3 s1: a range opens a grid only at the first 15m bar of its day whose open is within the range midpoint +- one realised spacing; cells whose midpoint is above the range midpoint hold inventory bought at that open; a range with no such open is not opened (counted)',
+  fomc_day: 'ADDENDUM_1: routine meetings (all, as two-day meetings): stop at the first bar of decision day - 2 (00:00 UTC), no start on decision day - 2 .. decision day; unscheduled: first 15m open at or after announcedAt; a meeting cancelled before its stop point is dropped',
   data_gap: 'DATA_RULES_AMENDMENT_1 s3: a hole in the 15m klines (153 missing bars, 15 holes) is never filled, interpolated or stitched; no new grid in a day covered by a hole; an open grid stays open and its orders are judged on the first bar after the hole, downside (adverse) side first; windows count the bars actually available',
   short_bars: 'DATA_RULES_AMENDMENT_1 s2: usable time of a bar = max(stored close_time, open + 900000 ms - 1 ms), the later; aggregated bars are available at the UTC period end',
   restart: 'a new grid never starts at the open where the previous one stopped; the earliest restart is the next UTC day',
@@ -137,7 +137,8 @@ function labelDays(P, { N, X, A, touches = FIXED.touches }) {
       for (let w = d - N; w < d; w += 1) { if (daily.h[w] > H0) H0 = daily.h[w]; if (daily.l[w] < L0) L0 = daily.l[w]; }
       if (daily.c[d] > H0) breakouts.push([d, 'UP']); else if (daily.c[d] < L0) breakouts.push([d, 'DOWN']);
     }
-    if (d < N - 1 || !Number.isFinite(ind.adx[d]) || !Number.isFinite(ind.ema50[d])) { code[d] = LABEL.UNKNOWN; continue; }
+    // F10: the RANGE rule (freeze 2.1 items 1-3) uses width, ADX and touches only: no EMA50 warm-up for RANGE; EMA50 is needed for the trend labels only
+    if (d < N - 1 || !Number.isFinite(ind.adx[d])) { code[d] = LABEL.UNKNOWN; continue; }
     let H = -Infinity; let L = Infinity;
     for (let w = d - N + 1; w <= d; w += 1) { if (daily.h[w] > H) H = daily.h[w]; if (daily.l[w] < L) L = daily.l[w]; }
     const W = H - L; const mid = (H + L) / 2;
@@ -146,7 +147,8 @@ function labelDays(P, { N, X, A, touches = FIXED.touches }) {
     for (let w = d - N + 1; w <= d; w += 1) { upFlags.push(daily.h[w] >= upZone); loFlags.push(daily.l[w] <= loZone); }
     const isRange = W / mid <= X && ind.adx[d] < A && episodes(upFlags) >= touches && episodes(loFlags) >= touches;
     if (isRange) { code[d] = LABEL.RANGE; hi[d] = H; lo[d] = L; continue; }
-    if (ind.adx[d] >= A && daily.c[d] > ind.ema50[d]) code[d] = LABEL.TREND_UP;
+    if (!Number.isFinite(ind.ema50[d])) code[d] = LABEL.UNKNOWN;
+    else if (ind.adx[d] >= A && daily.c[d] > ind.ema50[d]) code[d] = LABEL.TREND_UP;
     else if (ind.adx[d] >= A && daily.c[d] < ind.ema50[d]) code[d] = LABEL.TREND_DOWN;
     else code[d] = LABEL.UNKNOWN;
   }
@@ -176,6 +178,8 @@ function fomcBlackout(dayStart, fomcDays) {
  * Simulate one parameter combination on one symbol.
  * opts: {capital, feeSide (the cost actually paid), risk (150.75 x m), fomcDays [decision days, ms], fomcUnscheduled [announcedAt, ms], noStartBefore [ms],
  *   stopMode ('TOUCH' default: intraday touch, AMENDMENT_2 s1; 'DAILY_CLOSE' = the literal freeze reading, sensitivity only), keepFills}
+ * Opening (AMENDMENT_3 s1): a range, valid for the UTC day it takes effect, opens a grid at the first 15m bar whose open is within the range midpoint
+ * +- one realised grid spacing; the half position is bought at that open. A range with no such open is not opened (skipped.unopened_range).
  * Returns {eq: Float64Array per daily bar (USDT), inMarket, grids: [...], skipped: {...}}.
  */
 function simulate(P, labels, S, opts) {
@@ -185,8 +189,9 @@ function simulate(P, labels, S, opts) {
   const baseFee = FIXED.feeSide;
   const nd = daily.n;
   const eq = new Float64Array(nd); const inMarket = new Uint8Array(nd);
-  const grids = []; const skipped = { too_narrow: 0, price_outside: 0, no_atr: 0, no_cash: 0, fomc: 0, gap_day: 0, before_start: 0 };
+  const grids = []; const skipped = { too_narrow: 0, no_atr: 0, no_cash: 0, fomc: 0, gap_day: 0, before_start: 0, unopened_range: 0 };
   let cash = K; let act = null;
+  const unschedHit = (i) => { const prevT = i > 0 ? k.t[i - 1] : -Infinity; const a = unsch.find((x) => x > prevT); return a !== undefined && a <= k.t[i]; };
 
   const closeGrid = (px, idx, reason, d) => {
     cash += act.units * px * (1 - fee);
@@ -202,19 +207,18 @@ function simulate(P, labels, S, opts) {
   for (let d = 0; d < nd; d += 1) {
     const i0 = daily.first[d];
     const iEnd = d + 1 < nd ? daily.first[d + 1] - 1 : k.n - 1;
-    let stoppedNow = false;
+    let stoppedNow = false; let range = null;
     // DATA_RULES_AMENDMENT_1 s3: a hole is never filled or stitched; an open grid stays open and its orders are judged on the first bar after the hole
-    let afterGap = i0 > 0 && k.t[i0] - k.t[i0 - 1] !== BAR_MS;
+    const afterGap = i0 > 0 && k.t[i0] - k.t[i0 - 1] !== BAR_MS;
     if (act && afterGap) act.rec.gap_crossings += 1;
     const gapDay = daily.count[d] < DAY_MS / BAR_MS || afterGap;
     if (d >= 1) {
-      const known = true; // windows count the bars actually available: the previous available day is day d - 1
-      const lab = known ? labels.code[d - 1] : LABEL.UNKNOWN;
+      const lab = labels.code[d - 1]; // windows count the bars actually available: the previous available day is day d - 1
       if (act) {
         let reason = null;
         if (act.pending) reason = act.pending; // a touch on the last bar of the previous day: sell at this open
-        else if (!touch && known && daily.c[d - 1] < act.stopLo) reason = 'BREAKOUT_DOWN';
-        else if (!touch && known && daily.c[d - 1] > act.stopHi) reason = 'BREAKOUT_UP';
+        else if (!touch && daily.c[d - 1] < act.stopLo) reason = 'BREAKOUT_DOWN';
+        else if (!touch && daily.c[d - 1] > act.stopHi) reason = 'BREAKOUT_UP';
         else if (fomcBlackout(daily.t[d], fomcDays)) reason = 'FOMC';
         else if (lab !== LABEL.RANGE) reason = 'LABEL_END';
         if (reason) { closeGrid(k.o[i0], i0, reason, d); stoppedNow = true; }
@@ -223,15 +227,24 @@ function simulate(P, labels, S, opts) {
         if (daily.t[d] < noStartBefore) skipped.before_start += 1;
         else if (fomcBlackout(daily.t[d], fomcDays)) skipped.fomc += 1;
         else if (gapDay) skipped.gap_day += 1; // amendment s3: no new cycle in a day covered by a hole
-        else act = tryStart(d, i0);
+        else range = prepareRange(d);
       }
     }
-    if (act) {
-      inMarket[d] = 1;
-      const g = act;
+    if (act) inMarket[d] = 1;
+    if (act || range) {
       for (let i = i0; i <= iEnd; i += 1) {
-        if (g.pending) { closeGrid(k.o[i], i, g.pending, d); break; }
-        { const prevT = i > 0 ? k.t[i - 1] : -Infinity; const a = unsch.find((x) => x > prevT); if (a !== undefined && a <= k.t[i]) { closeGrid(k.o[i], i, 'FOMC_UNSCHEDULED', d); break; } }
+        if (act) {
+          if (act.pending) { closeGrid(k.o[i], i, act.pending, d); break; }
+          if (unschedHit(i)) { closeGrid(k.o[i], i, 'FOMC_UNSCHEDULED', d); break; }
+        } else {
+          if (unschedHit(i)) break; // the range is void from the announcement on
+          if (Math.abs(k.o[i] - range.mid) > range.gs) continue; // AMENDMENT_3 s1: open only within mid +- one realised spacing
+          act = openGrid(range, d, i);
+          range = null;
+          if (!act) break;
+          inMarket[d] = 1;
+        }
+        const g = act;
         const gapBefore = i > i0 && k.t[i] - k.t[i - 1] !== BAR_MS;
         if (gapBefore) g.rec.gap_crossings += 1;
         const O = k.o[i]; const Hh = k.h[i]; const Ll = k.l[i];
@@ -250,8 +263,9 @@ function simulate(P, labels, S, opts) {
         if (worst > g.rec.worst) g.rec.worst = worst;
         if (stopDown) g.pending = 'STOP_TOUCH_DOWN'; else if (stopUp) g.pending = 'STOP_TOUCH_UP'; // sell all at the next 15m open
       }
-      eq[d] = cash + g.units * k.c[iEnd];
-    } else eq[d] = cash;
+      if (range) skipped.unopened_range += 1; // the range never got an open within mid +- one spacing
+    }
+    eq[d] = cash + (act ? act.units * k.c[iEnd] : 0);
   }
   if (act) {
     const last = k.n - 1; const dl = nd - 1;
@@ -275,7 +289,8 @@ function simulate(P, labels, S, opts) {
     }
   }
 
-  function tryStart(d, i0) {
+  // the geometry of the day's range (no price needed): window extremes of day d-1, 10% inset, spacing, cells
+  function prepareRange(d) {
     const w = d - 1;
     const H = labels.hi[w]; const L = labels.lo[w];
     const a4 = ind.atr4h[h4AtDay[d]]; const a1 = ind.atr1d[w];
@@ -286,10 +301,15 @@ function simulate(P, labels, S, opts) {
     const n = Math.floor(width / g0);
     if (n < 2) { skipped.too_narrow += 1; return null; }
     const gs = width / n;
-    const p0 = k.o[i0];
-    if (p0 < lo || p0 > hi) { skipped.price_outside += 1; return null; }
     const Lv = new Array(n + 1); for (let j = 0; j <= n; j += 1) Lv[j] = lo + j * gs;
     let m = 0; for (let j = 0; j < n; j += 1) { if (lo + (j + 0.5) * gs <= mid) m += 1; }
+    return { lo, hi, mid, gs, n, m, Lv, a4, a1 };
+  }
+
+  // open the grid at bar i: the half position is bought at that open
+  function openGrid(R, d, i) {
+    const p0 = k.o[i];
+    const { lo, hi, n, m, gs, Lv, a4, a1 } = R;
     const entries = []; for (let j = 0; j < n; j += 1) entries.push(j < m ? Lv[j] : p0);
     const pStop = lo - FIXED.stopAtr1d * a1;
     const qRisk = riskQty(entries, pStop, risk, baseFee);
@@ -300,9 +320,9 @@ function simulate(P, labels, S, opts) {
     const cash0 = cash;
     const units = q * (n - m);
     cash -= units * p0 * (1 + fee);
-    const rec = { start_ts: k.t[i0], start_day: d, lo, hi, n, spacing: gs, q, q_risk: qRisk, q_cap: qCap, p0, atr4h: a4, atr1d: a1, p_stop: pStop,
+    const rec = { start_ts: k.t[i], start_day: d, lo, hi, n, spacing: gs, q, q_risk: qRisk, q_cap: qCap, p0, atr4h: a4, atr1d: a1, p_stop: pStop,
       risk, cash0, max_cost: q * sum(entries), buys: 0, sells: 0, gap_crossings: 0, initial_units: units, worst: 0 };
-    const fills = opts.keepFills ? [[k.t[i0], 'B', p0, units, 'INIT']] : null;
+    const fills = opts.keepFills ? [[k.t[i], 'B', p0, units, 'INIT']] : null;
     return { rec, L: Lv, n, m, q, units, fills, stopLo: lo - FIXED.stopAtr1d * a1, stopHi: hi + FIXED.stopAtr1d * a1 };
   }
 }

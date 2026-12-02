@@ -206,7 +206,8 @@ function decide({ selectedOos, dsrValue, pboValue, lines, minOosGrids = MIN_OOS_
   };
   if (!lines || lines.state === 'BLOCKED') {
     return { verdict: 'BLOCKED', verdict_zh: '风险否决未判定', reasons: ['G-LINES BLOCKED (risk veto undecided): ' + ((lines && lines.reason) || 'no lines reading')], checks,
-      verdict_if_lines_pass: wouldBe(), verdict_if_lines_pass_non_decisional: true };
+      // while BLOCKED no output carries a decision verdict (AMENDMENT_3 s3): the "would be" reading uses English tokens and is non-decisional
+      would_be_non_decisional: { DO: 'WOULD_BE_DO', DONT: 'WOULD_BE_DONT', PAUSE: 'WOULD_BE_PAUSE' }[{ '做': 'DO', '不做': 'DONT', '暂停': 'PAUSE' }[wouldBe()]] };
   }
   if (lines.state === 'FAILED') {
     return { verdict: '不做', reasons: ['RISK_VETO ' + (lines.detail || 'H1 or H2 failed')], checks, veto: true, verdict_if_lines_pass: wouldBe() };

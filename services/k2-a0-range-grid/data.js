@@ -32,6 +32,10 @@ class RefusalError extends Error {
   }
 }
 
+// F7 (AMENDMENT_3 s4): the registered seal of the dataset (MANIFEST.json and the two CSVs), DATA_RULES_AMENDMENT_1
+const DATASET_PINS = { manifest_sha256: 'c13356301cf0ca57efb29d7ee84cbd0a5e9c2eaf4086863e26beb523325c671a',
+  files: { 'btcusdt_15m_raw.csv': '939e42880978bbcd3a2343b8d3fa242d1f84ab1cc17393a141187bbf467e4b2b', 'ethusdt_15m_raw.csv': '563050fa5b466f5949e0484eb250d1233745ada638eec5668935ba7c1d0959b0' } };
+
 const sha256Buf = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const csvName = (sym) => `${sym.toLowerCase()}_15m_raw.csv`;
 
@@ -97,6 +101,11 @@ function verifySealed(dir, { symbols = SYMBOLS } = {}) {
     files[name] = got;
   }
   return { files, manifest_sha256: sha256Buf(manBuf), sums_sha256: sha256Buf(sumsBuf), manifest, entries, symbols };
+}
+
+function checkDatasetPins(seal) {
+  if (seal.manifest_sha256 !== DATASET_PINS.manifest_sha256) throw new RefusalError('DATASET_NOT_PINNED', `MANIFEST.json ${seal.manifest_sha256}`);
+  for (const [n, h] of Object.entries(DATASET_PINS.files)) if (seal.files[n] !== h) throw new RefusalError('DATASET_NOT_PINNED', `${n} ${seal.files[n]}`);
 }
 
 /**
@@ -199,8 +208,9 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
  * named supplement file {source, meetings: [{date, scheduled?, announcedAt?}]} with its own pinned sha256 adds the 2019-12-11 meeting.
  * Returns {routine: [decision day ms], unscheduled: [announcedAt ms], sha256, pinned, first_meeting, supplement, no_start_before}.
  */
+const SUPPLEMENT_DATE = '2019-12-11';
 const FOMC_TABLE_SHA256 = '7d83a98510c92f70372fd68b6f0d5bba675545b235c7fd343b44708c6e1e7230';
-function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha256 = null, supplementVerified = null } = {}) {
+function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha256 = null, supplementVerified = null, supplementRecordFile = null } = {}) {
   const buf = fs.readFileSync(file);
   const sha = sha256Buf(buf);
   if (pinSha256 && pinSha256 !== sha) throw new RefusalError('FOMC_SHA_MISMATCH', `want ${pinSha256} got ${sha}`);
@@ -228,8 +238,20 @@ function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha
     if (supplementSha256 !== ssha) throw new RefusalError('FOMC_SUPPLEMENT_SHA_MISMATCH', `want ${supplementSha256} got ${ssha}`);
     let s; try { s = JSON.parse(sb.toString('utf8')); } catch (e) { throw new RefusalError('FOMC_SUPPLEMENT_NOT_JSON'); }
     if (!s || typeof s.source !== 'string' || !s.source || !Array.isArray(s.meetings) || !s.meetings.length) throw new RefusalError('FOMC_SUPPLEMENT_CONTRACT');
+    // F6: the supplement adds the 2019-12-11 meeting and nothing else
+    for (const m of s.meetings) { if (m.date !== SUPPLEMENT_DATE || m.scheduled === false || m.cancelledAt) throw new RefusalError('FOMC_SUPPLEMENT_ROW', JSON.stringify(m)); }
     for (const m of s.meetings) take(m);
-    supplement = { source: s.source, sha256: ssha, meetings: s.meetings.map((m) => m.date), verified: supplementVerified || null };
+    // F3: one exact token binds the supplement sha256 and the verification record sha256; anything else is a refusal (an unverified supplement passes no token)
+    let verified = null;
+    if (supplementVerified !== null && supplementVerified !== undefined) {
+      const mt = /^FOMC_SUPPLEMENT_VERIFIED supplement=([0-9a-f]{64}) record=([0-9a-f]{64})$/.exec(String(supplementVerified));
+      if (!mt) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'not the exact token');
+      if (mt[1] !== ssha) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'supplement sha256 differs');
+      if (!supplementRecordFile) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'the verification record file is missing');
+      if (sha256Buf(fs.readFileSync(supplementRecordFile)) !== mt[2]) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'record sha256 differs');
+      verified = { token: String(supplementVerified), record_sha256: mt[2] };
+    }
+    supplement = { source: s.source, sha256: ssha, meetings: s.meetings.map((m) => m.date), verified };
   }
   routine.sort((a, b) => a - b); unscheduled.sort((a, b) => a - b);
   // ADDENDUM_1 s3: without a verified supplement the table start (2020-01-29) is the earliest start of any grid and of the in-sample window
@@ -237,5 +259,5 @@ function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha
   return { routine: [...new Set(routine)], unscheduled, sha256: sha, pinned: !!pinSha256, first_meeting: first, supplement, no_start_before: noStartBefore, days: routine.map(isoDay) };
 }
 
-module.exports = { FOMC_TABLE_SHA256, FREEZE_PAGE_SHA256, BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
+module.exports = { DATASET_PINS, checkDatasetPins, FOMC_TABLE_SHA256, FREEZE_PAGE_SHA256, BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
   verifySealed, parseKlines, loadSymbol, aggregate, loadFomc, isoDay };
