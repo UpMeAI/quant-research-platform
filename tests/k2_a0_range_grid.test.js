@@ -426,21 +426,51 @@ test('A4 real klines have bars that closed early (exchange halts): close_time in
   }
 });
 
-test('E5 a hole in the klines: no fill across it, an open grid is sold at the first open after the hole (DATA_GAP), no restart in that bar; the hole is never filled', () => {
-  const lines = csvOf(40, oscFn, { wick: 0.15, seed: 3 }).trim().split('\n');
-  const cut = 1 + 96 * 25 + 30; // drop 20 bars in the middle of day 25
-  lines.splice(cut, 20);
-  const k = D.parseKlines(Buffer.from(`${lines.join('\n')}\n`));
-  assert.equal(k.gaps, 1); assert.equal(k.gapBars, 20); assert.equal(k.n, 40 * 96 - 20);
+test('E5 DATA_RULES_AMENDMENT_1 s3: holes are not filled or stitched; no new grid in a day covered by a hole; an open grid stays open, its orders are judged on the first bar after the hole, adverse side first', () => {
+  const holeAt = (day, bar, n, mut) => {
+    const lines = csvOf(40, oscFn, { wick: 0.15, seed: 3 }).trim().split('\n');
+    const idx = 1 + 96 * day + bar; lines.splice(idx, n);
+    if (mut) { const f = lines[idx].split(','); mut(f); lines[idx] = f.join(','); }
+    return D.parseKlines(Buffer.from(`${lines.join('\n')}\n`));
+  };
+  // (a) hole inside an open grid; the first bar after it is wide enough to touch both the next buy and the next sell
+  const k = holeAt(25, 30, 20, (f) => { f[2] = '125.00000000'; f[3] = '75.00000000'; });
+  assert.equal(k.gaps, 1); assert.equal(k.gapBars, 20); assert.equal(k.n, 40 * 96 - 20); assert.deepEqual(k.holes, [[k.t[96 * 25 + 29], 20]]);
   const P = E.prepare({ ...k, sym: 'X' });
   const sim = E.simulate(P, rangeLabels(P, 16, 38), 1.0, SIM);
   const g = sim.grids[0];
-  assert.equal(g.reason, 'DATA_GAP');
-  const sale = g.fills[g.fills.length - 1];
-  assert.equal(sale[0], k.t[96 * 25 + 30]); assert.equal(sale[2], k.o[96 * 25 + 30]);
-  assert.ok(g.fills.every((f) => f[0] < k.t[96 * 25 + 29] + BAR || f === sale), 'no fill inside or across the hole');
-  assert.ok(sim.grids.every((x) => x.start_ts % DAY === 0), 'grids only start at a day open');
-  assert.equal(sim.grids[1].start_day, 26, 'restart on the next UTC day');
-  assert.match(E.ASSUMPTIONS.data_gap, /DATA_GAP/);
+  assert.notEqual(g.reason, 'DATA_GAP'); assert.equal(g.gap_crossings, 1, 'the grid stays open across the hole');
+  const afterHole = k.t[96 * 25 + 30];
+  const atBar = g.fills.filter((f) => f[0] === afterHole);
+  assert.ok(atBar.length > 0 && atBar.every((f) => f[1] === 'B'), 'adverse (downside) side first on the first bar after the hole');
+  assert.ok(g.fills.every((f) => f[0] <= k.t[96 * 25 + 29] || f[0] >= afterHole), 'no fill on a missing bar');
+  assert.ok(sim.eq.every(Number.isFinite), 'nothing interpolated');
+  // (b) hole in the day a grid would start: no new cycle that day, start on the next day
+  const k2 = holeAt(17, 50, 10);
+  const P2 = E.prepare({ ...k2, sym: 'X' });
+  const s2 = E.simulate(P2, rangeLabels(P2, 16, 38), 1.0, SIM);
+  assert.equal(s2.grids[0].start_day, 18); assert.equal(s2.skipped.gap_day, 1);
+  // windows count the bars actually available: a missing bar does not shift or fill the daily series
+  const d2 = D.aggregate(k2, DAY); assert.equal(d2.count[17], 86); assert.equal(d2.n, 40);
+  assert.match(E.ASSUMPTIONS.data_gap, /AMENDMENT_1 s3/);
   close(E.recomputeGrid(g.fills, 0.001).pnl, g.pnl, 1e-8);
+});
+
+test('A5 DATA_RULES_AMENDMENT_1 s2 and s1: usable time of a short bar = max(stored close, open + 15m - 1); parity line and gap counts in the result headers', () => {
+  const lines = csvOf(3, rangeFn(100, 4, 9)).trim().split('\n');
+  const f = lines[5].split(','); f[6] = String(Number(f[0]) + 332286); lines[5] = f.join(',');
+  const g = lines[6].split(','); g[6] = String(Number(g[0]) + BAR - 1); lines[6] = g.join(',');
+  const k = D.parseKlines(Buffer.from(`${lines.join('\n')}\n`));
+  assert.equal(k.usableAt[4], k.t[4] + BAR - 1, 'a short bar is usable only at the nominal 15m close, the later of the two');
+  assert.ok(k.usableAt[4] > k.t[4] + 332286 - 1 || k.usableAt[4] >= k.t[4] + 332286);
+  for (let i = 0; i < k.n; i += 1) assert.ok(k.usableAt[i] >= k.t[i] + BAR - 1);
+  const sd = sealedDir({ days: 330 }); const out = path.join(tmp(), 'o');
+  runOnce(sd, out, 'A', { parity: 'PARITY: 12/12 identical (test)' });
+  const seal = JSON.parse(fs.readFileSync(path.join(out, 'data_seal.json'), 'utf8')); assert.equal(seal.source_parity, 'PARITY: 12/12 identical (test)');
+  const dec = JSON.parse(fs.readFileSync(path.join(out, 'decision.json'), 'utf8'));
+  assert.equal(dec.source_parity, 'PARITY: 12/12 identical (test)'); assert.equal(dec.data_gaps.BTCUSDT.gaps, 0);
+  const res = JSON.parse(fs.readFileSync(path.join(out, 'results_BTCUSDT.json'), 'utf8'));
+  assert.ok('grids_across_gap' in res.results[0].readings.gap);
+  const out2 = path.join(tmp(), 'o2'); runOnce(sd, out2, 'B');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out2, 'data_seal.json'), 'utf8')).source_parity, 'NOT_CHECKED');
 });
