@@ -114,7 +114,23 @@ test('risk_basis_source is required and fallback is NONE or file+sha', () => {
   let doc = copy(); delete doc.modules[0].risk_basis_source; refuses(doc, 'LIFECYCLE_FIELD');
   doc = copy(); doc.modules[0].fallback = { file: 'x.md' }; refuses(doc, 'LIFECYCLE_FALLBACK');
   doc = copy(); doc.modules[0].fallback = 'previous'; refuses(doc, 'LIFECYCLE_FALLBACK');
-  doc = copy(); doc.modules[0].fallback = { file: 'x.md', sha: 'e142f593256c' }; assert.doesNotThrow(() => lc.validate(doc));
+  doc = copy(); doc.modules[0].fallback = { file: 'x.md', sha: 'a'.repeat(64) }; assert.doesNotThrow(() => lc.validate(doc));
+});
+
+// plan-coord ruling 2026-12-02 13:5x CST: a fallback is a SIGNED version cited by file and FULL sha (64 hex), or NONE.
+test('a non-NONE fallback with a 12-hex or other short sha is REFUSED; missing sha is refused; 64 hex passes', () => {
+  for (const sha of ['e142f593256c', 'a'.repeat(8), 'a'.repeat(63), 'a'.repeat(65), 'G'.repeat(64), undefined]) {
+    const doc = copy(); doc.modules[0].fallback = { file: 'x.md', sha }; refuses(doc, 'LIFECYCLE_FALLBACK');
+  }
+  const ok = copy(); ok.modules[0].fallback = { file: 'x.md', sha: 'b'.repeat(64) }; assert.doesNotThrow(() => lc.validate(ok));
+});
+
+test('registry data: every fallback is NONE or file + full 64-hex sha; C17.NON_MAJOR is NONE with the v1 reference as an unverified candidate in its note', () => {
+  for (const m of RAW.modules) assert.ok(m.fallback === 'NONE' || /^[0-9a-f]{64}$/.test(m.fallback.sha), m.module_id);
+  const nm = firstWhere(RAW, (m) => m.module_id === 'C17.NON_MAJOR');
+  assert.equal(nm.fallback, 'NONE');
+  assert.match(nm.risk_basis_note, /Unverified candidate fallback/);
+  assert.match(nm.risk_basis_note, /603 USDT/);
 });
 
 test('history is required and each entry names a state, a trigger and an evidence sha', () => {
