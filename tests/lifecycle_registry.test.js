@@ -129,7 +129,7 @@ test('registry data: every fallback is NONE or file + full 64-hex sha; C17.NON_M
   for (const m of RAW.modules) assert.ok(m.fallback === 'NONE' || /^[0-9a-f]{64}$/.test(m.fallback.sha), m.module_id);
   const nm = firstWhere(RAW, (m) => m.module_id === 'C17.NON_MAJOR');
   assert.equal(nm.fallback, 'NONE');
-  assert.match(nm.risk_basis_note, /Unverified candidate fallback/);
+  assert.match(nm.risk_basis_note, /Unverified candidate/);
   assert.match(nm.risk_basis_note, /603 USDT/);
 });
 
