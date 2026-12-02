@@ -96,7 +96,7 @@ test('A2 REFUSAL: tampered CSV, missing SHA256SUMS or MANIFEST, manifest sha mis
   assert.throws(() => D.parseKlines(Buffer.from([lines[0], lines[1].split(',').slice(0, 11).join(','), ...lines.slice(2)].join('\n'))), { code: 'CSV_FIELD_COUNT' });
   // a short file under the default (frozen) window is refused by the runner too
   const sd = sealedDir({ days: 5 });
-  assert.throws(() => R.runPass({ dataDir: sd.dir, outDir: path.join(tmp(), 'o'), pass: 'A', fomcFile: fomcFile(['2020-01-29']) }), { code: 'RANGE_END' });
+  assert.throws(() => R.runPass({ dataDir: sd.dir, outDir: path.join(tmp(), 'o'), pass: 'A', fomcFile: fomcFile(['2020-01-29']), testMode: true }), { code: 'RANGE_END' });
 });
 
 test('A3 PIT aggregation: 4H and 1D bars are available only at their period end; OHLC aggregate correctly; gaps are counted', () => {
@@ -180,7 +180,7 @@ test('D1 PIT: changing bars after day D changes no label and no equity up to D-1
   assert.deepEqual(Array.from(lab3.code), Array.from(lab.code.slice(0, 100)));
   assert.deepEqual(Array.from(sim3.eq.slice(0, 99)), Array.from(full.eq.slice(0, 99)));
   // a grid only starts on a day after a RANGE label, and its first fill is at that day's first open
-  for (const g of full.grids) { assert.equal(lab.code[g.start_day - 1], E.LABEL.RANGE); assert.equal(g.start_ts, P.daily.t[g.start_day]); }
+  for (const g of full.grids) { assert.equal(lab.code[g.start_day - 1], E.LABEL.RANGE); assert.ok(g.start_ts >= P.daily.t[g.start_day] && g.start_ts < P.daily.t[g.start_day] + DAY); assert.ok(Math.abs(g.p0 - (g.lo + g.hi) / 2) <= g.spacing + 1e-9, 'opened within mid +- one spacing'); }
 });
 
 // ---------------------------------------------------------------- the grid: hand-built scenario
@@ -319,7 +319,7 @@ test('G1 decision rule exactly as frozen: veto first, 做, 不做 (powered only)
   const dec = (o, lines = ok, dsrValue = 0.97, pboValue = 0.3) => T.decide({ selectedOos: o, dsrValue, pboValue, lines }).verdict;
   assert.equal(dec(good), '做');
   assert.equal(dec(good, { state: 'BLOCKED', reason: 'x' }), 'BLOCKED');
-  assert.equal(T.decide({ selectedOos: good, dsrValue: 0.97, pboValue: 0.3, lines: { state: 'BLOCKED', reason: 'x' } }).verdict_if_lines_pass, '做');
+  assert.equal(T.decide({ selectedOos: good, dsrValue: 0.97, pboValue: 0.3, lines: { state: 'BLOCKED', reason: 'x' } }).would_be_non_decisional, 'WOULD_BE_DO');
   assert.equal(dec(good, { state: 'FAILED', detail: 'H1' }), '不做'); // risk veto
   assert.equal(T.decide({ selectedOos: good, dsrValue: 0.97, pboValue: 0.3, lines: { state: 'FAILED' } }).veto, true);
   assert.equal(dec(good, ok, 0.949), '暂停'); assert.equal(dec(good, ok, 0.95), '做');
@@ -349,7 +349,7 @@ test('G2 lines gate: BLOCKED unless a c17-n4-lines.js result for an A0 compositi
 // ---------------------------------------------------------------- runner end to end on a synthetic series
 const SPLITS = { isEnd: Date.UTC(2020, 7, 31), oosStart: Date.UTC(2020, 8, 1) };
 function runOnce(sd, out, pass, extra = {}) {
-  return R.runPass({ dataDir: sd.dir, outDir: out, pass, fomcFile: fomcFile(['2019-12-11', { date: '2020-03-03', scheduled: false, announcedAt: '2020-03-03T15:00:00.000Z' }, '2020-03-18']), expectLastOpen: sd.lastOpen, splits: SPLITS, ...extra });
+  return R.runPass({ dataDir: sd.dir, outDir: out, pass, testMode: true, fomcFile: fomcFile(['2019-12-11', { date: '2020-03-03', scheduled: false, announcedAt: '2020-03-03T15:00:00.000Z' }, '2020-03-18']), expectLastOpen: sd.lastOpen, splits: SPLITS, ...extra });
 }
 
 test('H1 end to end on synthetic series: pass A and pass B are byte-identical (G-AB), deterministic, resumable, writes only under --out, verdict BLOCKED on lines', () => {
@@ -367,7 +367,7 @@ test('H1 end to end on synthetic series: pass A and pass B are byte-identical (G
   const dec = JSON.parse(fs.readFileSync(path.join(A, 'decision.json'), 'utf8'));
   assert.equal(dec.family_n, 261); assert.equal(dec.oos_reuse, true);
   assert.equal(dec.decision.verdict, 'BLOCKED'); assert.match(dec.decision.reasons[0], /G-LINES BLOCKED/);
-  assert.ok(['做', '不做', '暂停'].includes(dec.decision.verdict_if_lines_pass));
+  assert.match(dec.decision.would_be_non_decisional, /^WOULD_BE_(DO|DONT|PAUSE)$/);
   assert.equal(dec.dsr.N, 261); assert.equal(dec.pbo.combos, 12870); assert.equal(dec.is_scores.length, 81);
   assert.equal(dec.assumptions.fee_side.includes('ASSUMPTION'), true);
   const res = JSON.parse(fs.readFileSync(path.join(A, 'results_BTCUSDT.json'), 'utf8'));
@@ -385,7 +385,7 @@ test('H1 end to end on synthetic series: pass A and pass B are byte-identical (G
   assert.ok(ra && rb);
 });
 
-test('H2 end to end: refusal on tampered data writes no result; a lines result for an A0 composition lifts BLOCKED; veto reads 不做', () => {
+test('H2 end to end: refusal on tampered data writes no result; a hand-written lines file CANNOT lift BLOCKED (the decision run refuses to read it); BLOCKED output carries no verdict', () => {
   const sd = sealedDir({ days: 60 }); const out = path.join(tmp(), 'o');
   fs.appendFileSync(path.join(sd.dir, 'btcusdt_15m_raw.csv'), '');
   const p = path.join(sd.dir, 'ethusdt_15m_raw.csv'); fs.writeFileSync(`${p}.new`, fs.readFileSync(p, 'utf8').replace('10.00000000', '11.00000000')); fs.renameSync(p, `${p}.aside`); fs.renameSync(`${p}.new`, p);
@@ -394,10 +394,11 @@ test('H2 end to end: refusal on tampered data writes no result; a lines result f
   // the veto and the lift: run on clean data with a lines file
   const ok = sealedDir({ days: 330 });
   const mk = (h) => { const f = path.join(tmp(), 'l.json'); fs.writeFileSync(f, JSON.stringify({ kind: 'C17_N4_LINES_V1', state: 'REPORT', comp: 'k2a0-x', gates: { 'G-INPUT': { state: 'PASSED' }, 'G-K': { state: 'PASSED' }, 'G-AB': { state: 'PASSED' } }, h1: { p: h }, h2: { p7: 0.01, p30: 0.01 } })); return f; };
-  const veto = runOnce(ok, path.join(tmp(), 'v'), 'A', { linesFile: mk(0.07) });
-  assert.equal(veto.decision.decision.verdict, '不做'); assert.equal(veto.decision.decision.veto, true);
-  const lifted = runOnce(ok, path.join(tmp(), 'l'), 'B', { linesFile: mk(0.03) });
-  assert.ok(['做', '不做', '暂停'].includes(lifted.decision.decision.verdict)); assert.equal(lifted.decision.lines.state, 'PASSED');
+  for (const h of [0.07, 0.03]) assert.throws(() => runOnce(ok, path.join(tmp(), `v${h}`), 'A', { linesFile: mk(h) }), { code: 'LINES_FILE_NOT_ALLOWED' });
+  const out2 = path.join(tmp(), 'b'); const blocked = runOnce(ok, out2, 'A');
+  assert.equal(blocked.decision.decision.verdict, 'BLOCKED'); assert.equal(blocked.decision.lines.state, 'BLOCKED');
+  for (const f of fs.readdirSync(out2).filter((x) => x.endsWith('.json') && x !== 'RUN_META.A.json')) { const txt = fs.readFileSync(path.join(out2, f), 'utf8'); assert.ok(!/做/.test(txt), `${f} carries a verdict character while BLOCKED`); }
+  assert.equal(blocked.decision.decision.would_be_non_decisional.startsWith('WOULD_BE_'), true);
   // pass label
   assert.throws(() => runOnce(ok, path.join(tmp(), 'x'), 'C'), /PASS_MUST_BE_A_OR_B/);
   // a decision run is the two frozen symbols (81 x 2 trials)
@@ -406,7 +407,7 @@ test('H2 end to end: refusal on tampered data writes no result; a lines result f
 
 test('H3 smoke slice: no verdict, no selection; timing meta only', () => {
   const sd = sealedDir({ days: 60 }); const out = path.join(tmp(), 'o');
-  const r = R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', fomcFile: fomcFile(['2020-01-29']), expectLastOpen: sd.lastOpen,
+  const r = R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', testMode: true, fomcFile: fomcFile(['2020-01-29']), expectLastOpen: sd.lastOpen,
     slice: { from: T0 + 10 * DAY, to: T0 + 40 * DAY } });
   assert.equal(r.smoke, true); assert.equal(r.decision, null);
   assert.ok(fs.existsSync(path.join(out, 'SMOKE.json'))); assert.ok(!fs.existsSync(path.join(out, 'decision.json')));
@@ -537,18 +538,22 @@ test('I2 FOMC supplement (2019-12-11): named file with source and pinned sha; un
   fs.writeFileSync(sup, stext); const ssha = sha(Buffer.from(stext));
   assert.throws(() => D.loadFomc(tbl, { supplementFile: sup }), { code: 'FOMC_SUPPLEMENT_UNPINNED' });
   assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: '1'.repeat(64) }), { code: 'FOMC_SUPPLEMENT_SHA_MISMATCH' });
+  const rec = path.join(tmp(), 'rec.txt'); fs.writeFileSync(rec, 'ops-coord verification record'); const rsha = sha(fs.readFileSync(rec)); const tok = `FOMC_SUPPLEMENT_VERIFIED supplement=${ssha} record=${rsha}`;
   const unv = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha });
   assert.ok(unv.routine.includes(Date.UTC(2019, 11, 11))); assert.equal(unv.supplement.sha256, ssha); assert.equal(unv.supplement.verified, null);
   assert.equal(unv.no_start_before, Date.UTC(2020, 0, 29));
-  const ver = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: 'ops-coord 12-05: matches the Fed calendar' });
-  assert.equal(ver.no_start_before, 0);
+  const ver = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok, supplementRecordFile: rec });
+  assert.equal(ver.no_start_before, 0); assert.equal(ver.supplement.verified.record_sha256, rsha);
+  for (const bad of ['未能核对: Fed page unreachable', 'MISMATCH: 2019-12-11 not listed', 'ops-coord 12-05: matches the Fed calendar', '', `${tok} `, tok.replace('supplement=', 'supplement=0')]) assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: bad, supplementRecordFile: rec }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, bad);
+  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, 'record file missing');
+  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok.replace(/record=[0-9a-f]{64}/, `record=${'0'.repeat(64)}`), supplementRecordFile: rec }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, 'record sha differs');
   // the IS window follows
   const dayT = Array.from({ length: 120 }, (_, i) => T0 + i * DAY);
   const r = T.splitRanges(dayT, { isEnd: T0 + 100 * DAY, oosStart: T0 + 101 * DAY, isStart: Date.UTC(2020, 0, 29) });
   assert.equal(dayT[r.IS[0]], Date.UTC(2020, 0, 29)); assert.equal(T.splitRanges(dayT, { isEnd: T0 + 100 * DAY, oosStart: T0 + 101 * DAY, isStart: 0 }).IS[0], 0);
   // end to end: the unverified run records it in data_seal and starts no grid before 2020-01-29
   const sd = sealedDir({ days: 330 }); const out = path.join(tmp(), 'o');
-  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', fomcFile: tbl, fomcSupplement: sup, fomcSupplementSha256: ssha, expectLastOpen: sd.lastOpen, splits: SPLITS });
+  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', testMode: true, fomcFile: tbl, fomcSupplement: sup, fomcSupplementSha256: ssha, expectLastOpen: sd.lastOpen, splits: SPLITS });
   const seal = JSON.parse(fs.readFileSync(path.join(out, 'data_seal.json'), 'utf8'));
   assert.equal(seal.fomc.no_start_before, '2020-01-29'); assert.equal(seal.fomc.supplement.sha256, ssha); assert.equal(seal.fomc.sha256, sha(fs.readFileSync(tbl)));
   assert.match(seal.stop_rule, /intraday touch/);
@@ -557,7 +562,7 @@ test('I2 FOMC supplement (2019-12-11): named file with source and pinned sha; un
 test('I3 results carry the amendment readings: stop rule, daily-close sensitivity (non-decisional), deployed-capital comparator (report only), risk overshoot, would-be verdict marked non-decisional', () => {
   const sd = sealedDir({ days: 330 }); const out = path.join(tmp(), 'o');
   const f = fomcFile(['2019-12-11', '2020-03-18']);
-  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', fomcFile: f, expectLastOpen: sd.lastOpen, splits: SPLITS });
+  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', testMode: true, fomcFile: f, expectLastOpen: sd.lastOpen, splits: SPLITS });
   const res = JSON.parse(fs.readFileSync(path.join(out, 'results_BTCUSDT.json'), 'utf8'));
   const rd = res.results.find((x) => x.readings.periods.FULL.grids > 0).readings;
   assert.equal(rd.sensitivity_daily_close.non_decisional, true); assert.ok(rd.sensitivity_daily_close.periods.FULL);
@@ -565,7 +570,120 @@ test('I3 results carry the amendment readings: stop rule, daily-close sensitivit
   assert.ok('loss_over_risk' in rd.risk);
   assert.ok(!Object.keys(rd.stop_reasons).some((x) => x.startsWith('BREAKOUT_')), 'the decisional stop is the intraday touch');
   const dec = JSON.parse(fs.readFileSync(path.join(out, 'decision.json'), 'utf8'));
-  assert.equal(dec.decision.verdict_zh, '风险否决未判定'); assert.equal(dec.decision.verdict_if_lines_pass_non_decisional, true);
+  assert.equal(dec.decision.verdict_zh, '风险否决未判定'); assert.match(dec.decision.would_be_non_decisional, /^WOULD_BE_/);
   assert.ok(dec.risk_readings_selected.BTCUSDT); assert.equal(dec.powered_min_oos_grids, 30); assert.equal(T.MIN_OOS_GRIDS, 30);
   assert.match(dec.stop_rule, /intraday touch/);
+});
+
+// ---------------------------------------------------------------- review fixes (F1-F12) and AMENDMENT_3
+test('J1 AMENDMENT_3 s1 (F4): a range opens only at a 15m open within the midpoint +- one realised spacing; bar by bar; unopened ranges are counted', () => {
+  // day 17 (the first day with a RANGE label): price sits at 106, far from the mid (100); a grid opens at the first bar whose open is near 100
+  const fn = (i) => (i < 96 * 17 + 48 ? 106 : 100); // bar 49 is the first bar whose open (the previous close) is 100
+  const P = scenarioP(40, fn); const lab = rangeLabels(P, 16, 38);
+  const sim = E.simulate(P, lab, 1.0, SIM);
+  const g = sim.grids[0];
+  assert.equal(g.start_day, 17); assert.equal(g.start_ts, P.k.t[96 * 17 + 49], 'opened at the first bar whose open is within mid +- spacing, not at the day open');
+  assert.equal(g.p0, P.k.o[96 * 17 + 49]); assert.ok(Math.abs(g.p0 - 100) <= g.spacing + 1e-9);
+  assert.equal(sim.skipped.unopened_range, 0);
+  // a day on which price never comes to the middle: no grid, counted
+  const away = (i) => (i < 96 * 18 ? 106 : 100);
+  const P2 = scenarioP(40, away); const s2 = E.simulate(P2, rangeLabels(P2, 16, 38), 1.0, SIM);
+  assert.equal(s2.skipped.unopened_range, 1, 'day 17 never came to the middle: not opened, counted'); assert.equal(s2.grids[0].start_day, 18); assert.equal(s2.grids[0].start_ts, P2.k.t[96 * 18 + 1]);
+  // no built-in first-bar round trip: no sale below the entry price on the opening bar
+  for (const x of sim.grids) for (const f of x.fills) if (f[0] === x.start_ts && f[1] === 'S' && !f[4]) assert.ok(f[2] >= x.p0 - 1e-9, 'sale below the opening price');
+  // the old behaviour (open at the day open wherever it is) would have opened at 106: never
+  assert.ok(sim.grids.every((x) => Math.abs(x.p0 - (x.lo + x.hi) / 2) <= x.spacing + 1e-9));
+});
+
+test('J2 AMENDMENT_3 s2 (F8): selection score = IS net return / max(IS max drawdown, 1% of K); no completed IS grid scores 0; ties go to the lowest index', () => {
+  assert.equal(R.isScore({ grids: 0, grid_ret: 0.5, grid_max_dd: 0 }), 0); assert.equal(R.isScore(null), 0);
+  close(R.isScore({ grids: 2, grid_ret: 0.001, grid_max_dd: 0 }), 0.1, 1e-12); close(R.isScore({ grids: 2, grid_ret: 0.001, grid_max_dd: 0.004 }), 0.1, 1e-12);
+  close(R.isScore({ grids: 5, grid_ret: 0.03, grid_max_dd: 0.02 }), 1.5, 1e-12);
+  assert.equal(R.argmaxLowest([0.1, 0.3, 0.3, 0.2]), 1); assert.equal(R.argmaxLowest([0, 0, 0]), 0);
+  // a 2-grid zero-drawdown group no longer beats a group that actually traded
+  assert.ok(R.isScore({ grids: 2, grid_ret: 0.001, grid_max_dd: 0 }) < R.isScore({ grids: 40, grid_ret: 0.05, grid_max_dd: 0.02 }));
+});
+
+test('J3 F1/AMENDMENT_3 s3: while BLOCKED nothing in the outputs can carry a verdict and no file lifts it; the pure decide() reading is English and non-decisional', () => {
+  const sym = (ret, hold, stress, grids) => ({ grid_ret: ret, hold_ret: hold, stress_ret: stress, grids });
+  const d = T.decide({ selectedOos: { BTCUSDT: sym(0.2, 0.1, 0.1, 40), ETHUSDT: sym(0.3, 0.2, 0.15, 40) }, dsrValue: 0.97, pboValue: 0.3, lines: { state: 'BLOCKED', reason: 'x' } });
+  assert.equal(d.verdict, 'BLOCKED'); assert.equal(d.would_be_non_decisional, 'WOULD_BE_DO'); assert.ok(!/做/.test(JSON.stringify(d)));
+  const dn = T.decide({ selectedOos: { BTCUSDT: sym(-0.2, 0.1, -0.1, 40), ETHUSDT: sym(-0.3, 0.2, -0.15, 40) }, dsrValue: 0.2, pboValue: 0.9, lines: { state: 'BLOCKED', reason: 'x' } });
+  assert.equal(dn.would_be_non_decisional, 'WOULD_BE_DONT'); assert.ok(!/做/.test(JSON.stringify(dn)));
+});
+
+test('J4 F2/F11/F7: a decision run refuses another FOMC table or an empty pin, K / m overrides, and a dataset that is not the registered seal', () => {
+  const sd = sealedDir({ days: 60 }); const base = { dataDir: sd.dir, outDir: path.join(tmp(), 'o'), pass: 'A', fomcFile: fomcFile(['2020-01-29']), expectLastOpen: sd.lastOpen };
+  assert.throws(() => R.runPass({ ...base }), { code: 'FOMC_NOT_PINNED_TABLE' });
+  assert.throws(() => R.runPass({ ...base, fomcSha256: '' }), { code: 'FOMC_NOT_PINNED_TABLE' });
+  assert.throws(() => R.runPass({ ...base, fomcSha256: '1'.repeat(64) }), { code: 'FOMC_SHA_MISMATCH' });
+  assert.throws(() => R.runPass({ ...base, fomcSha256: D.FOMC_TABLE_SHA256 }), { code: 'FOMC_SHA_MISMATCH' }, 'the right pin on another file mismatches');
+  assert.throws(() => R.runPass({ ...base, capital: 5000 }), { code: 'DECISION_RUN_OVERRIDE' });
+  assert.throws(() => R.runPass({ ...base, m: 2 }), { code: 'DECISION_RUN_OVERRIDE' });
+  const seal = D.verifySealed(sd.dir);
+  assert.throws(() => D.checkDatasetPins(seal), { code: 'DATASET_NOT_PINNED' });
+  assert.equal(D.DATASET_PINS.manifest_sha256, 'c13356301cf0ca57efb29d7ee84cbd0a5e9c2eaf4086863e26beb523325c671a');
+  assert.equal(D.DATASET_PINS.files['btcusdt_15m_raw.csv'], '939e42880978bbcd3a2343b8d3fa242d1f84ab1cc17393a141187bbf467e4b2b');
+  assert.equal(D.DATASET_PINS.files['ethusdt_15m_raw.csv'], '563050fa5b466f5949e0484eb250d1233745ada638eec5668935ba7c1d0959b0');
+  assert.doesNotThrow(() => D.checkDatasetPins({ manifest_sha256: D.DATASET_PINS.manifest_sha256, files: D.DATASET_PINS.files }));
+  assert.throws(() => D.checkDatasetPins({ manifest_sha256: D.DATASET_PINS.manifest_sha256, files: { ...D.DATASET_PINS.files, 'ethusdt_15m_raw.csv': '0'.repeat(64) } }), { code: 'DATASET_NOT_PINNED' });
+  // smoke may override K (it never yields a verdict)
+  assert.doesNotThrow(() => R.runPass({ ...base, testMode: true, outDir: path.join(tmp(), 's'), capital: 5000, slice: { from: T0, to: T0 + 40 * DAY } }));
+});
+
+test('J5 F6: the supplement adds only the 2019-12-11 meeting', () => {
+  const tbl = fomcFile(['2020-01-29']);
+  const mk = (rows) => { const f = path.join(tmp(), 's.json'); const t = JSON.stringify({ source: 'fed', meetings: rows }); fs.writeFileSync(f, t); return [f, sha(Buffer.from(t))]; };
+  for (const row of [{ date: '2024-06-12', scheduled: true }, { date: '2020-01-29', scheduled: true }, { date: '2019-12-11', scheduled: false, announcedAt: '2019-12-11T10:00:00Z' }, { date: '2019-12-11', scheduled: true, cancelledAt: '2019-12-10T00:00:00Z' }]) {
+    const [f, h] = mk([row]); assert.throws(() => D.loadFomc(tbl, { supplementFile: f, supplementSha256: h }), { code: 'FOMC_SUPPLEMENT_ROW' }, JSON.stringify(row));
+  }
+  const [f, h] = mk([{ date: '2019-12-11', scheduled: true }]); assert.ok(D.loadFomc(tbl, { supplementFile: f, supplementSha256: h }).routine.includes(Date.UTC(2019, 11, 11)));
+});
+
+test('J6 F9: the pooled DSR/PBO series start at the first in-effect IS day', () => {
+  const mkSym = () => ({ day_ms: Array.from({ length: 10 }, (_, i) => T0 + i * DAY), results: [{}], daily_equity: [Array.from({ length: 10 }, (_, i) => 10000 + i * 10)] });
+  const per = { BTCUSDT: mkSym(), ETHUSDT: mkSym() };
+  assert.equal(R.pooledReturns(per, 10000).series[0].length, 9);
+  const cut = R.pooledReturns(per, 10000, T0 + 4 * DAY);
+  assert.equal(cut.days.length, 6); assert.equal(cut.series[0].length, 5); assert.equal(cut.days[0], T0 + 4 * DAY);
+  close(cut.series[0][0], 10 / 10000, 1e-15);
+});
+
+test('J7 F10: RANGE does not wait for the 50-day EMA warm-up (the RANGE rule does not use EMA50); the trend labels still do', () => {
+  const P = prep(120, rangeFn(100, 4, 5)); const lab = E.labelDays(P, { N: 20, X: 0.16, A: 25 });
+  const firstRange = lab.code.findIndex((c) => c === E.LABEL.RANGE);
+  assert.ok(firstRange >= 27 && firstRange < 49, `first RANGE day ${firstRange} (ADX warm-up 27, EMA50 warm-up 49)`);
+  assert.ok(lab.code.slice(0, 49).every((c) => c === E.LABEL.UNKNOWN || c === E.LABEL.RANGE), 'no trend label before the EMA50 exists');
+});
+
+test('J8 F12: a result written by another build is never resumed (engine version in SPEC and in the resume key)', () => {
+  assert.match(R.ENGINE_VERSION, /^[0-9a-f]{64}$/); assert.equal(R.SPEC.engine_version, R.ENGINE_VERSION);
+  const sd = sealedDir({ days: 330 }); const A = path.join(tmp(), 'A'); runOnce(sd, A, 'A');
+  const res = JSON.parse(fs.readFileSync(path.join(A, 'results_BTCUSDT.json'), 'utf8')); assert.equal(res.spec.engine_version, R.ENGINE_VERSION);
+  const B = path.join(tmp(), 'B'); fs.mkdirSync(B);
+  fs.writeFileSync(path.join(B, 'results_BTCUSDT.json'), `${JSON.stringify({ ...res, spec: { ...res.spec, engine_version: 'f'.repeat(64) } }, null, 1)}\n`);
+  assert.throws(() => runOnce(sd, B, 'A'), /OUTPUT_EXISTS_DIFFERENT/, 'not resumed from the other build: recomputed, and the different file is never overwritten');
+});
+
+test('K1 mutation guard (review spot-check): ATR(1D) and ATR(4H) at the start are read from completed periods, never from the start day', () => {
+  const k = kOf(40, oscFn, { wick: 0.15, seed: 3 });
+  const run = (mut) => {
+    const kk = { ...k, h: k.h.slice(), l: k.l.slice(), c: k.c.slice(), o: k.o.slice() }; if (mut) mut(kk);
+    const P = E.prepare({ ...kk, sym: 'X' }); return E.simulate(P, rangeLabels(P, 16, 38), 1.0, SIM).grids[0];
+  };
+  const g0 = run(null); const D0 = g0.start_day;
+  const g1 = run((kk) => { const a = D0 * 96; const z = a + 95; kk.h[z] *= 1.6; kk.l[z] *= 0.6; kk.c[z] *= 1.2; for (let i = a; i < a + 16; i += 1) { kk.h[i] *= 1.3; kk.l[i] *= 0.7; } });
+  assert.equal(g1.start_day, D0);
+  for (const f of ['atr1d', 'atr4h', 'p_stop', 'spacing', 'n', 'lo', 'hi']) assert.equal(g1[f], g0[f], f);
+});
+
+test('K2 mutation guard: the power threshold is exactly 30 per symbol (29 -> 暂停, 30 -> 不做) and the cancelled-after-the-stop-point branch keeps the meeting', () => {
+  const neg = (g) => ({ BTCUSDT: { grid_ret: -0.05, hold_ret: 0.1, stress_ret: -0.06, grids: g }, ETHUSDT: { grid_ret: -0.02, hold_ret: 0.1, stress_ret: -0.03, grids: g } });
+  const dec = (g) => T.decide({ selectedOos: neg(g), dsrValue: 0.2, pboValue: 0.9, lines: { state: 'PASSED' } }).verdict;
+  assert.equal(dec(29), '暂停'); assert.equal(dec(30), '不做'); assert.equal(T.MIN_OOS_GRIDS, 30);
+  assert.equal(T.decide({ selectedOos: { BTCUSDT: { grid_ret: -0.05, hold_ret: 0.1, stress_ret: -0.06, grids: 30 }, ETHUSDT: { grid_ret: -0.02, hold_ret: 0.1, stress_ret: -0.03, grids: 29 } }, dsrValue: 0.2, pboValue: 0.9, lines: { state: 'PASSED' } }).verdict, '暂停', 'both symbols need 30');
+  const f = path.join(tmp(), 't.json');
+  fs.writeFileSync(f, JSON.stringify({ meetings: [{ date: '2020-06-10', scheduled: true, cancelledAt: '2020-06-09T12:00:00.000Z' }, { date: '2020-07-29', scheduled: true, cancelledAt: '2020-07-20T00:00:00.000Z' }, { date: '2020-09-16', scheduled: true }] }));
+  const t = D.loadFomc(f);
+  assert.deepEqual(t.routine, [Date.UTC(2020, 5, 10), Date.UTC(2020, 8, 16)], 'cancelled after its stop point (06-08 00:00): kept; cancelled before it (07-27 00:00 > 07-20): dropped');
 });
