@@ -1,0 +1,1354 @@
+{
+  "contract": "LIFECYCLE_REGISTRY_V1",
+  "contract_ref": {
+    "file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+    "sha256": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2"
+  },
+  "_comment": "P0 back-registration (STRATEGY_LIFECYCLE_V1 sec 6). Data only: nothing reads this file in production (P2). Every multiplier is 1.0 (LC-2). risk_basis values are copied from RISK_BASIS_PROD_20261202.md (sha256 c4a3ed14...), gathered read-only by ops-coord, with the strict reading ruled by plan-coord 2026-12-02 13:26 CST. UNKNOWN_PENDING_OPS_READ is accepted only for state SHADOW. C17.TREND_4H is the spec's example id, not a deployed module, and is not registered.",
+  "risk_basis_table": {
+    "file": "artifacts/coordinator/strategy-lifecycle-p0/RISK_BASIS_PROD_20261202.md",
+    "sha256": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b",
+    "clock": "2026-12-02 13:23 CST"
+  },
+  "monitor_inputs": {
+    "_comment": "The only readings the monitor may use are the module's own fills and profit and loss (STRATEGY_LIFECYCLE_V1 sec 2, layer 3). LC-7.",
+    "allowed": [
+      "module_fills",
+      "module_pnl",
+      "module_equity_curve"
+    ]
+  },
+  "modules": [
+    {
+      "module_id": "C17.BTC_ETH",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "maxLossPerTradeUsdt 150.75 USDT x m x d (m=min(2,max(1,equity/3000)), d=de-risk fraction)",
+      "risk_basis_source": "smartflow-HK config/production-parameter-versions.json:189 (C17_V2_4000USDT.maxLossPerTradeUsdt v2); env KELLY_CAP_M_C17_V2=0.43 ecosystem.config.js:412",
+      "risk_basis_note": "Book E_max has no signed number (l1_risk_budget_emax_v1.json:44-58 CODE_REACHABLE_AT_EQUITY). TREND_4H is a spec example, not a deployed id.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.NON_MAJOR",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/C17_NM_SELECTION_K2_V1_FREEZE_1.md",
+            "sha256": "7ee0dabfee705248f6f72e7946e6863f72c519c8a4a678e6b772499f0c22d208",
+            "reason": "Frozen K2 on non-major selection for the C17 non-major channel; no per-trade R distribution read.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "combined initial-risk cap 452.25 USDT x m (15% of 3000); max 3 non-major names; per-trade 150.75 USDT",
+      "risk_basis_source": "smartflow-HK config/production-parameter-versions.json:257 (nonMajorCombinedRiskCapUsdt v2=452.25), :200 (nonMajorMax v2=3)",
+      "risk_basis_note": "Module-level signed cap inside a multi-module book (A13 / A18 C18.3 (i)). Fallback is NONE: no signed previous version is cited. Unverified candidate: the superseded parameter version v1 (nonMajorCombinedRiskCapUsdt 603 USDT) in smartflow-HK config/production-parameter-versions.json:257; the 12-hex e142f593256c is the sha of the CURRENT parameter file that holds v2 (452.25), not of v1, and v1 is not shown to be a signed version.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "QUICK_SHOT.V3",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/QS_KELLY_DECAY_K2_V1_FREEZE_1.md",
+            "sha256": "fe9448ef54d8d30f54940d5bf037b7fcd9a8b5ef22eb0032806e0339f649568c",
+            "reason": "Frozen K2 on the Kelly reading decay of Quick Shot; a single-point decay test, not a per-trade baseline.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "capital 1000 USDT; E_max 12000 USDT FIXED; margin 10 USDT x 24 per position, SL 3%, TP 8%, loss cap = margin",
+      "risk_basis_source": "smartflow-HK config/l1_risk_budget_emax_v1.json:59-73 (eMax :65); config/production-parameter-versions.json:86,:400; env KELLY_CAP_M_QS_V3=0.12",
+      "risk_basis_note": "book-level, not a module share. Table wording: \"Where a book contains exactly one trading module (QUICK_SHOT_V3, US_CORE, the A-share stock book), the book's signed capital/E_max is read as that module's share.\" The table classed this row SIGNED_SHARE; reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_V5.TREND",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/D5_US_V5_RISK_OFF_K_ONLY_K2_V2_FREEZE_1.md",
+            "sha256": "f607cd4b6bcf943a766594f8b363bedeafcc07e294094e65ab13be7431c87342",
+            "reason": "Frozen K2 on the US_V5 risk-off k-only variant; related to the live book, not a module baseline distribution.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "riskUnitUsd 60 USD (2% of 3000), maxPositions 3; legacy env US_V5_MAX_LOSS_USD=200",
+      "risk_basis_source": "smartflow-HK src/services/us-v5-book.js:159 (S17_BOOK_VALUES.US_V5_ETF_3000USD); env us-v5-worker US_V5_BOOK_EQUITY=3000 ecosystem.config.js:275-296,450",
+      "risk_basis_note": "Book-level signed values (capital 3000, E_max 9000 FIXED) are not a module share.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_V5.SPMO_MR_V1",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "no share; campaign tranches 40/30/30% of F, each x de-risk fraction and cut to notional cap",
+      "risk_basis_source": "smartflow-HK src/services/us-v5-mr-v1.js:19,:219-220; us-v5-mr-v1-controller.js:96-108; docs/US_V5_MR_SPMO_AMENDMENT_SIGNED_20261105.md",
+      "risk_basis_note": "unit unverified (ruling 12-02 13:26): sizing is notional-based; whether the 60 USD book risk unit also applies is not read.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_CORE.ROT",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "capital 9000 USD; E_max = 3 x book equity (27000 at equity 9000); Kelly cap m 0.42",
+      "risk_basis_source": "smartflow-HK config/l1_risk_budget_emax_v1.json:28-43; env US_CORE_BUCKET_EQUITY=9000 US_CORE_LEV=3 ecosystem.config.js:165-166, KELLY_CAP_M_US_CORE=0.42 :415",
+      "risk_basis_note": "book-level, not a module share. Table wording: \"Where a book contains exactly one trading module (QUICK_SHOT_V3, US_CORE, the A-share stock book), the book's signed capital/E_max is read as that module's share.\" The table classed this row SIGNED_SHARE; reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.E1_EARLY_TRIGGER_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "none found",
+      "risk_basis_source": "env c17-sensitivity-shadow; ecosystem.c17-sensitivity-shadow.config.js:23",
+      "risk_basis_note": "Record-only plumbing shadow; no sizing parameter located (table U-a).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.L1_LEADER_TIER_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "none found",
+      "risk_basis_source": "same worker, ecosystem.c17-sensitivity-shadow.config.js:24",
+      "risk_basis_note": "Arm U5 of the same amendment (table U-a).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.UNIVERSE_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "none found",
+      "risk_basis_source": "env c17-universe-shadow; ecosystem.c17-universe-shadow.config.js:26,28",
+      "risk_basis_note": "Plumbing, public reads (table U-a).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CARRY.V2_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/CARRY_V2_QRP_ONBOARDING_K2_FREEZE_1.md",
+            "sha256": "0cc9660fab51b7f27e240607c2296cd64ce2c26bd561ec9b172536be54bea25e",
+            "reason": "Frozen K2 for onboarding carry v2 into the research platform; no expected per-trade distribution read.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "nominal 5000 USDT per sleeve (BTC, ETH), 10000 nominal; holds no capital",
+      "risk_basis_source": "smartflow docs/CRYPTO_FUNDING_BASIS_CARRY_V2_PAPER_SHADOW_IMPLEMENTATION_ACCEPTANCE_V1.md (~lines 53-58); env carry-v2-shadow",
+      "risk_basis_note": "Nominal notional, not a risk share (table U-b). One reading applies to both: strict module-level (13:26 ruling); when ops reads its config it takes the same class as the V6 nominal rows would under that reading.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.TREND_EXIT_K2_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited from C17.BTC_ETH (150.75 USDT x m x d); script constant CAPITAL=4000 is stale",
+      "risk_basis_source": "smartflow-HK scripts/c17-v2-trend-exit-k2-shadow.js:41; parent row",
+      "risk_basis_note": "Inherited counterfactual overlay; trades nothing.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.N4_MAKER_FILL_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/C17_N4_MAKER_FILL_SHADOW_V1_FREEZE_1.md",
+            "sha256": "d8c2f608e495295a1554e03fb5018c12d73127ec956bb8e97cd2c78df76b22e3",
+            "reason": "Frozen record of the maker-fill shadow; an order-type fill test, no per-trade R distribution read.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited from C17 live values",
+      "risk_basis_source": "smartflow-HK scripts/c17-n4-maker-fill-shadow.js header (FORWARD_SHADOW, NO_CAPITAL)",
+      "risk_basis_note": "Inherited; order-type fill shadow against the live C17_V2 book.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "C17.NM_NARROW_H_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/C17_NM_SELECTION_K2_V1_FREEZE_1.md",
+            "sha256": "7ee0dabfee705248f6f72e7946e6863f72c519c8a4a678e6b772499f0c22d208",
+            "reason": "Frozen K2 on non-major selection for the C17 non-major channel; no per-trade R distribution read.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "inherited: tests nonMajorMax 3 -> 1; parent cap 452.25 USDT",
+      "risk_basis_source": "smartflow-HK scripts/c17-nm-narrow-h-shadow.js header (FORWARD_SHADOW, NO_CAPITAL, RESEARCH_ONLY); parent C17.NON_MAJOR",
+      "risk_basis_note": "Inherited from C17.NON_MAJOR (a true module-level share).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_V5.TIME_STOP_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited from US_V5 values (60 USD risk unit)",
+      "risk_basis_source": "smartflow-HK scripts/us-v5-time-stop-shadow.js header",
+      "risk_basis_note": "Inherited; weekly sibling us-v5-time-stop-shadow-s contract not read (table item 4).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_V5.M1_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited: computePosition, high-vol shrink and notionalCapCut of the live book",
+      "risk_basis_source": "smartflow-HK scripts/us-v5-m1-shadow.js:25,50 (FORWARD_SHADOW, NO_CAPITAL, SELECTION_AFFECTED)",
+      "risk_basis_note": "Inherited.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_CORE.WHIPSAW_BAND075_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited from US_CORE.ROT values",
+      "risk_basis_source": "smartflow-HK scripts/us-core-whipsaw-band075-shadow.js header",
+      "risk_basis_note": "inherits a sole-module book's value; book-level, not a module share. The table classed this row SIGNED_SHARE (inherited or nominal), following its parent; the parent was reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_CORE.C1_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "inherited from US_CORE.ROT values (rules at 1x, SPY/QQQ)",
+      "risk_basis_source": "smartflow-HK scripts/us-core-c1-shadow.js header",
+      "risk_basis_note": "inherits a sole-module book's value; book-level, not a module share. The table classed this row SIGNED_SHARE (inherited or nominal), following its parent; the parent was reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_LONGTERM.V1_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "none found",
+      "risk_basis_source": "smartflow-HK scripts/us-longterm-shadow.js header (--line V1)",
+      "risk_basis_note": "Contract only grepped for capital words (table U-c).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_LONGTERM.V2_SPMO_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "none found",
+      "risk_basis_source": "smartflow-HK scripts/us-longterm-shadow.js (--line V2_SPMO)",
+      "risk_basis_note": "Same as V1 (table U-c).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "US_SECTOR_FILTER_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "sector sleeve weight 0.15 (ceiling 0.25)",
+      "risk_basis_source": "smartflow-HK scripts/us-sector-filter-shadow.js:80 (SECTOR_WEIGHT=0.15); src/workers/us-core-rotation-worker.js:57,229",
+      "risk_basis_note": "Acceptance signed Owner 2026-10-08T15:18:20+08:00 (D1-D8 (a)); shadow, research only.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.BROAD5_LADDER",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "broad = 0.75 of the index book; 5 slots; levelFraction FULL 1 / HALF 0.5 / CASH 0; index book 400000 CNY; E_max 400000 CNY FIXED",
+      "risk_basis_source": "Ashare-V6 @6c38002a config/v6/research/index_sleeve_v5_etf_limit_band_all_funds.json:81-96; config/v6/l1-risk-budget/emax_v1.json:26-37; config/v6/research/book_allocator_v4.json:53-62",
+      "risk_basis_note": "Signed A21 (broad 75%, 5 slots). Allocator ceiling BROAD 1.00 is a ceiling, not a target.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.SECTOR_SLEEVE",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "sectorSleeveFraction 0.25 of the index book (20% of pool); sectorQuota 3 names (a count)",
+      "risk_basis_source": "Ashare-V6 @6c38002a index_sleeve_v5_etf_limit_band_all_funds.json:89,91; book_allocator_v4.json:58-62; index_sector_selection_v3.json:135",
+      "risk_basis_note": "registration state per selection record: shadow-approved; LIVE not verified (ruling 12-02 13:26).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_STOCK.FIVE_STAGE",
+      "kind": "MODULE",
+      "state": "LIVE",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "go-live date not read in P0; ops-coord supplies it",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "stockShare 0.2 of the 500000 CNY pool = 100000 CNY (E_max 100000 FIXED); per-trade risk = 0.06 / max(3, final list size), floor 0.012 of book NAV; single name <= 0.30; heat <= 0.06; maxPositions 5",
+      "risk_basis_source": "Ashare-V6 @6c38002a config/v6/research/stock_book_paper_v4.json:94-104,:111-127; stock_book_five_stage_v4.json:125-143; config/v6/l1-risk-budget/emax_v1.json:13-25",
+      "risk_basis_note": "book-level, not a module share. Table wording: \"Where a book contains exactly one trading module (QUICK_SHOT_V3, US_CORE, the A-share stock book), the book's signed capital/E_max is read as that module's share.\" The table classed this row SIGNED_SHARE; reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "LIVE",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.VG_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "nominal 60000 CNY per sub-account, 300000 CNY per account (bindingCapital false)",
+      "risk_basis_source": "Ashare-V6 @6c38002a index_etf_vg_shadow_v2.json:77-88",
+      "risk_basis_note": "Nominal notional that binds no capital; kept as the table classed it.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.BROAD5_SPMO_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "nominal 300000 CNY per account (index book 400000 x broad 75%)",
+      "risk_basis_source": "Ashare-V6 @6c38002a index_broad5_spmo_shadow_v2.json:100-105",
+      "risk_basis_note": "Nominal notional that binds no capital; kept as the table classed it.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.MD_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "SIGNED_SHARE",
+      "risk_basis_value": "nominal 60000 CNY per sub-account x 3 = 180000 CNY per account",
+      "risk_basis_source": "Ashare-V6 @6c38002a index_momentum_md_shadow_v3.json:77-83",
+      "risk_basis_note": "Nominal notional that binds no capital; kept as the table classed it.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_INDEX.FOUR_STAGE_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "UNKNOWN_PENDING_OPS_READ",
+      "risk_basis_value": "no capital or share key found",
+      "risk_basis_source": "Ashare-V6 @6c38002a config/v6/research/index_book_four_stage_v2_shadow_etf_limit_band.json",
+      "risk_basis_note": "Record has no capital block (table U-d).",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_STOCK.UNGATED_SHADOW",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": []
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "nominal NOTIONAL_CNY 100000, label NO_CAPITAL",
+      "risk_basis_source": "Ashare-V6 @6c38002a src/stock-book/five-stage/ungated-shadow.js:28-29",
+      "risk_basis_note": "inherits a sole-module book's value; book-level, not a module share. The table classed this row SIGNED_SHARE (inherited or nominal), following its parent; the parent was reclassified PER_TRADE_RISK by the 2026-12-02 13:26 CST plan-coord ruling (strict reading, relayed by ops-coord). Flipping back is a data change under a versioned amendment.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    },
+    {
+      "module_id": "CN_STOCK.R-STK-1-T",
+      "kind": "MODULE",
+      "state": "SHADOW",
+      "baseline_kind": "LEGACY_BASELINE",
+      "baseline": {
+        "source_file": "artifacts/coordinator/STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md",
+        "source_sha": "b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2",
+        "source_note": "Source of the LEGACY_BASELINE definition (sec 1 line 41). No frozen K2 or scan baseline was read for this module, so there is no baseline file of its own; distribution is null on purpose. The production table (risk_basis_table) holds no baseline.",
+        "distribution": null,
+        "distribution_reason": "LEGACY_BASELINE: the baseline is the module own actual first trading days after go-live, not yet observed; NOT an out-of-sample expectation.",
+        "window": {
+          "basis": "FIRST_60_TRADING_DAYS_AFTER_GO_LIVE",
+          "trading_days": 60,
+          "window_start": null,
+          "window_start_reason": "module is not LIVE; the window opens at go-live",
+          "not_out_of_sample": true,
+          "quote": "用它上线后的前 ★ 60 个交易日的实际表现作基线，并标明「不是样本外预期」 (STRATEGY_LIFECYCLE_V1.signed.b2dfbde6.md sec 1, baseline_kind row, line 41)"
+        },
+        "k2_candidates": [
+          {
+            "file": "artifacts/coordinator/R_STK_1_K2_V1_FREEZE_1.md",
+            "sha256": "6eefdcbbc8b70336cd7accd1c633ed0c7cd3e92dd3e218add1cc0281af05f017",
+            "reason": "Frozen K2 of the R-STK-1 trend arm whose rules this shadow follows; result distribution not read.",
+            "distribution_verified": false
+          },
+          {
+            "file": "artifacts/coordinator/PV_CN_STOCK_BOOK_TREND_V1_FREEZE_1.md",
+            "sha256": "be59a7795b8fba27048aea63f51246d8380a060e6ddb9b6609de100cb1fa42c2",
+            "reason": "Frozen forward-record definition of this shadow; no baseline distribution in it was read.",
+            "distribution_verified": false
+          }
+        ]
+      },
+      "insufficient_metrics": {
+        "M1": "INSUFFICIENT",
+        "M2": "INSUFFICIENT",
+        "until_trades": 40,
+        "until_trading_days": 120
+      },
+      "risk_basis": "PER_TRADE_RISK",
+      "risk_basis_value": "risk per trade = 0.06 / max(3, final list size), stop 2.5 x ATR20, single name <= 30%, heat <= 6%; each book starts at 100000 CNY",
+      "risk_basis_source": "artifacts/coordinator/R_STK_1_K2_V1_FREEZE_1.md:72 (sha256 6eefdcbb); PV_CN_STOCK_BOOK_TREND_V1_FREEZE_1.md:7-8 (sha256 be59a779)",
+      "risk_basis_note": "Research-only forward record; run state on the Linux lane not verified by the table.",
+      "multiplier": 1.0,
+      "fallback": "NONE",
+      "history": [
+        {
+          "at": "2026-12-02T13:58:28+08:00",
+          "from": null,
+          "to": "SHADOW",
+          "trigger": "P0_BACK_REGISTRATION",
+          "value": null,
+          "evidence_sha": "c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b"
+        }
+      ]
+    }
+  ]
+}
