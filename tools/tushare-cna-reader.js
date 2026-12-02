@@ -289,10 +289,16 @@ function publishExclusive(file, bytes) {
     while (written < bytes.length) written += fs.writeSync(fd, bytes, written, bytes.length - written, written);
     fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
-  try { fs.linkSync(tmp, file); } catch (e) { throw err('LOCAL_DATA_ERROR', `job publish refused (${e.code || 'error'})`); }
-  const dirFd = fs.openSync(path.dirname(file), FLAGS.O_RDONLY);
-  try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
-  fs.unlinkSync(tmp);
+  let failure = null;
+  try {
+    fs.linkSync(tmp, file);
+    const dirFd = fs.openSync(path.dirname(file), FLAGS.O_RDONLY);
+    try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+  } catch (e) {
+    failure = e;
+  }
+  try { fs.unlinkSync(tmp); } catch (e) { if (e.code !== 'ENOENT' && !failure) failure = e; }
+  if (failure) throw err('LOCAL_DATA_ERROR', `job publish refused (${failure.code || 'error'})`);
 }
 
 function validateRunInputs(endpoints, dates, minIntervalMs) {
