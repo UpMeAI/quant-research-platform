@@ -39,9 +39,10 @@ function writeNew(file, text) {
 }
 
 /** Compute one symbol's full result (81 combinations, base cost and 2x stress). */
-function runSymbol(k, { capital, m, fomcDays, splits, log = () => {} }) {
+function runSymbol(k, { capital, m, fomc, splits, log = () => {} }) {
   const P = E.prepare(k);
   const risk = E.FIXED.riskPerGrid * m;
+  const fomcDays = fomc.routine; const simBase = { capital, risk, fomcDays, fomcUnscheduled: fomc.unscheduled, noStartBefore: fomc.no_start_before };
   const closes = P.daily.c; const dayT = P.daily.t;
   const labelCache = new Map(); const labelSummary = {};
   const results = []; const dailyEq = [];
@@ -55,9 +56,13 @@ function runSymbol(k, { capital, m, fomcDays, splits, log = () => {} }) {
         breakouts: lab.breakouts.map(([d, dir]) => [T.ymd(dayT[d]), dir]) };
     }
     const lab = labelCache.get(lk);
-    const base = E.simulate(P, lab, cfg.S, { capital, feeSide: E.FIXED.feeSide, risk, fomcDays });
-    const stress = E.simulate(P, lab, cfg.S, { capital, feeSide: E.FIXED.feeSide * E.FIXED.stressMultiplier, risk, fomcDays });
+    const base = E.simulate(P, lab, cfg.S, { ...simBase, feeSide: E.FIXED.feeSide });
+    const stress = E.simulate(P, lab, cfg.S, { ...simBase, feeSide: E.FIXED.feeSide * E.FIXED.stressMultiplier });
+    // AMENDMENT_2 s1: the literal daily-close stop of the freeze page, same data and parameters: a sensitivity row, not decisional
+    const daily = E.simulate(P, lab, cfg.S, { ...simBase, feeSide: E.FIXED.feeSide, stopMode: 'DAILY_CLOSE' });
     const readings = T.configReadings({ sim: base, simStress: stress, dayT, closes, firstOpen: k.o[0], K: capital, fee: E.FIXED.feeSide, splits });
+    const rd = T.configReadings({ sim: daily, simStress: daily, dayT, closes, firstOpen: k.o[0], K: capital, fee: E.FIXED.feeSide, splits });
+    readings.sensitivity_daily_close = { non_decisional: true, periods: rd.periods, stop_reasons: rd.stop_reasons, risk: rd.risk };
     results.push({ ...cfg, readings });
     dailyEq.push(round(base.eq));
     if (cfg.id % 9 === 8) log(`${k.sym} config ${cfg.id + 1}/81`);
@@ -102,9 +107,10 @@ function decideFromSymbols(perSym, { capital, linesFile, minOosGrids }) {
   const dsrRes = T.dsr({ sr: srs[sel], T: mom.T, skew: mom.skew, kurt: mom.kurt, N: T.N_FAMILY, trialSharpeVar: trialVar });
   const pboRes = T.pbo(pooled.series, 16);
   const selectedOos = {}; for (const sym of syms) selectedOos[sym] = perSym[sym].results[sel].readings.periods.OOS;
+  const riskReadings = {}; for (const sym of syms) riskReadings[sym] = perSym[sym].results[sel].readings.risk; // grids over 150.75 x m (gap overshoot included) are reported, never hidden
   const lines = Lines.readLines(linesFile || null);
   const dec = T.decide({ selectedOos, dsrValue: dsrRes.dsr, pboValue: pboRes.pbo, lines, minOosGrids });
-  return { selected: { index: sel, params: { N: cfgs[sel].N, X: cfgs[sel].X, A: cfgs[sel].A, S: cfgs[sel].S }, is_score: scores[sel] },
+  return { risk_readings_selected: riskReadings, selected: { index: sel, params: { N: cfgs[sel].N, X: cfgs[sel].X, A: cfgs[sel].A, S: cfgs[sel].S }, is_score: scores[sel] },
     is_scores: scores.map(r10), dsr: { ...dsrRes, sr_daily: srs[sel], T: mom.T, skew: mom.skew, kurt: mom.kurt, N: T.N_FAMILY, trial_sharpe_var: trialVar, trials_in_variance: srs.length,
       series: 'pooled mean of the two symbols daily returns, IS+OOS' }, pbo: pboRes, lines, decision: dec, pooled_days: pooled.days.length };
 }
@@ -123,14 +129,19 @@ function runPass(opts) {
   if (!smoke && symbols.join() !== D.SYMBOLS.join()) throw new D.RefusalError('TRIAL_COUNT', `a decision run is BTCUSDT+ETHUSDT (81 x 2 = ${T.N_NEW} trials, N = ${T.N_FAMILY}); got ${symbols.join()}`);
   const t0 = Date.now();
   const seal = D.verifySealed(opts.dataDir, { symbols }); // REFUSES before any payload is parsed
-  const fomc = D.loadFomc(opts.fomcFile, { pinSha256: opts.fomcSha256 || null });
+  const fomc = D.loadFomc(opts.fomcFile, { pinSha256: opts.fomcSha256 || null, supplementFile: opts.fomcSupplement || null, supplementSha256: opts.fomcSupplementSha256 || null,
+    supplementVerified: opts.fomcSupplementVerified || null });
+  // ADDENDUM_1 s3: the in-sample window starts at the table start unless the supplement is verified
+  const splits = { isEnd: T.IS_END, oosStart: T.OOS_START, ...(opts.splits || {}), isStart: fomc.no_start_before };
+  const fomcKey = JSON.stringify({ t: fomc.sha256, s: fomc.supplement && fomc.supplement.sha256, v: fomc.supplement && fomc.supplement.verified });
   fs.mkdirSync(opts.outDir, { recursive: true });
   const files = {};
   const emit = (name, obj) => { const text = `${JSON.stringify(obj, null, 1)}\n`; writeNew(path.join(opts.outDir, name), text); files[name] = sha256Text(text); return text; };
 
   const parity = opts.parity || 'NOT_CHECKED'; // DATA_RULES_AMENDMENT_1 s1: api.binance.com parity result, quoted in the header of every result
   emit('data_seal.json', { spec: SPEC, source_parity: parity, files: seal.files, manifest_sha256: seal.manifest_sha256, sha256sums_sha256: seal.sums_sha256,
-    fomc: { sha256: fomc.sha256, pinned: fomc.pinned, days: fomc.days.map(T.ymd) }, assumptions: E.ASSUMPTIONS, family: { n_prior: T.N_PRIOR, n_new: T.N_NEW, n: T.N_FAMILY } });
+    fomc: { sha256: fomc.sha256, pinned: fomc.pinned, first_meeting: T.ymd(fomc.first_meeting), routine_decision_days: fomc.routine.length, unscheduled_announced_at: fomc.unscheduled.map((x) => new Date(x).toISOString()),
+      supplement: fomc.supplement, no_start_before: fomc.no_start_before ? T.ymd(fomc.no_start_before) : null, stop_rule: 'routine: decision day - 2, 00:00 UTC (all meetings); unscheduled: first 15m open at or after announcedAt' }, stop_rule: 'AMENDMENT_2 s1: intraday touch on 15m bars, sell all at the next 15m open; daily-close reading = sensitivity row only', assumptions: E.ASSUMPTIONS, family: { n_prior: T.N_PRIOR, n_new: T.N_NEW, n: T.N_FAMILY } });
 
   const perSym = {}; const timing = {};
   for (const sym of symbols) {
@@ -139,12 +150,12 @@ function runPass(opts) {
     let res = null;
     if (fs.existsSync(p)) { // resume: reuse a finished symbol only when its inputs are the same
       const prev = JSON.parse(fs.readFileSync(p, 'utf8'));
-      if (prev.input_sha256 === k.sha256 && prev.capital === capital && prev.m === m && prev.fomc_sha256 === fomc.sha256 && prev.sliced === smoke && JSON.stringify(prev.splits) === JSON.stringify(opts.splits || null)) { res = prev; log(`${sym} resumed`); }
+      if (prev.input_sha256 === k.sha256 && prev.capital === capital && prev.m === m && prev.fomc_key === fomcKey && prev.sliced === smoke && JSON.stringify(prev.splits) === JSON.stringify(splits)) { res = prev; log(`${sym} resumed`); }
     }
     if (!res) {
       const ts = Date.now();
-      const body = runSymbol({ ...k }, { capital, m, fomcDays: fomc.days, splits: opts.splits, log });
-      res = { spec: SPEC, symbol: sym, input_sha256: k.sha256, fomc_sha256: fomc.sha256, sliced: smoke, m, splits: opts.splits || null, ...body };
+      const body = runSymbol({ ...k }, { capital, m, fomc, splits, log });
+      res = { spec: SPEC, symbol: sym, input_sha256: k.sha256, fomc_key: fomcKey, sliced: smoke, m, splits, ...body };
       timing[sym] = Date.now() - ts;
       emit(name, res);
     } else { files[name] = sha256Text(`${JSON.stringify(res, null, 1)}\n`); timing[sym] = 0; }
@@ -152,7 +163,7 @@ function runPass(opts) {
   }
   let decision = null;
   if (!smoke) {
-    decision = { spec: SPEC, oos_reuse: true, source_parity: parity, data_gaps: Object.fromEntries(symbols.map((s) => [s, perSym[s].data_gaps])), family_n: T.N_FAMILY, assumptions: E.ASSUMPTIONS, powered_min_oos_grids: opts.minOosGrids || T.MIN_OOS_GRIDS,
+    decision = { spec: SPEC, oos_reuse: true, stop_rule: 'AMENDMENT_2 s1: intraday touch on 15m bars, sell all at the next 15m open; daily-close reading = sensitivity row only', fomc: { sha256: fomc.sha256, pinned: fomc.pinned, supplement: fomc.supplement, no_start_before: fomc.no_start_before ? T.ymd(fomc.no_start_before) : null }, source_parity: parity, data_gaps: Object.fromEntries(symbols.map((s) => [s, perSym[s].data_gaps])), family_n: T.N_FAMILY, assumptions: E.ASSUMPTIONS, powered_min_oos_grids: opts.minOosGrids || T.MIN_OOS_GRIDS,
       ...decideFromSymbols(perSym, { capital, linesFile: opts.linesFile, minOosGrids: opts.minOosGrids }) };
     emit('decision.json', decision);
   } else {

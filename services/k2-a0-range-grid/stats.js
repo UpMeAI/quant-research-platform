@@ -131,9 +131,10 @@ function periodMetrics(eq, a, b, eq0, K) {
 
 /** Daily index ranges of the frozen splits. */
 function splitRanges(dayT, splits = { isEnd: IS_END, oosStart: OOS_START }) {
-  const n = dayT.length; let isEnd = -1; let oosStart = n;
+  const n = dayT.length; let isEnd = -1; let oosStart = n; let isFrom = 0;
+  if (splits.isStart) { isFrom = n; for (let d = 0; d < n; d += 1) { if (dayT[d] >= splits.isStart) { isFrom = d; break; } } } // ADDENDUM_1 s3: unverified supplement -> IS starts at the table start
   for (let d = 0; d < n; d += 1) { if (dayT[d] <= splits.isEnd) isEnd = d; if (dayT[d] >= splits.oosStart && oosStart === n) oosStart = d; }
-  return { IS: [0, isEnd], OOS: [oosStart, n - 1], FULL: [0, n - 1] };
+  return { IS: [isFrom, isEnd], OOS: [oosStart, n - 1], FULL: [0, n - 1] };
 }
 
 function percentile(sorted, p) {
@@ -157,9 +158,11 @@ function configReadings({ sim, simStress, dayT, closes, firstOpen, K, fee, split
     const holdEnd = (K * (closes[b] / ref) * (1 - fee)) / (1 + fee); // one entry and one exit fee
     const hm = periodMetrics(holdEq, a, b, K, K);
     const gridsIn = sim.grids.filter((x) => x.end_day >= a && x.end_day <= b);
+    const dep = gridsIn.length ? gridsIn.reduce((s, x) => s + x.max_cost, 0) / gridsIn.length : 0; // report-only comparator: mean capital a grid actually commits (all cells filled)
     let inM = 0; for (let d = a; d <= b; d += 1) inM += sim.inMarket[d];
     out.periods[name] = { grid_ret: g.ret, grid_max_dd: g.max_dd, stress_ret: st.ret, stress_max_dd: st.max_dd, hold_ret: (holdEnd - K) / K, hold_max_dd: hm.max_dd,
-      no_trade_ret: 0, grids: gridsIn.length, days_in_market: inM, days: b - a + 1 };
+      no_trade_ret: 0, deployed_capital_mean: dep, grid_ret_on_deployed: dep > 0 ? (g.ret * K) / dep : null, // REPORT ONLY, not decisional (AMENDMENT_2 s3 Q4)
+      grids: gridsIn.length, days_in_market: inM, days: b - a + 1 };
   }
   const pn = sim.grids.map((g) => g.pnl).sort((x, y) => x - y);
   out.grid_pnl = { count: pn.length, min: pn[0] ?? null, p25: percentile(pn, 0.25), median: percentile(pn, 0.5), p75: percentile(pn, 0.75), max: pn[pn.length - 1] ?? null,
@@ -202,7 +205,8 @@ function decide({ selectedOos, dsrValue, pboValue, lines, minOosGrids = MIN_OOS_
     return '暂停';
   };
   if (!lines || lines.state === 'BLOCKED') {
-    return { verdict: 'BLOCKED', reasons: ['G-LINES BLOCKED: ' + ((lines && lines.reason) || 'no lines reading')], checks, verdict_if_lines_pass: wouldBe() };
+    return { verdict: 'BLOCKED', verdict_zh: '风险否决未判定', reasons: ['G-LINES BLOCKED (risk veto undecided): ' + ((lines && lines.reason) || 'no lines reading')], checks,
+      verdict_if_lines_pass: wouldBe(), verdict_if_lines_pass_non_decisional: true };
   }
   if (lines.state === 'FAILED') {
     return { verdict: '不做', reasons: ['RISK_VETO ' + (lines.detail || 'H1 or H2 failed')], checks, veto: true, verdict_if_lines_pass: wouldBe() };

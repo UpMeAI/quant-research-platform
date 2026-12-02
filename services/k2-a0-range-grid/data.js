@@ -193,19 +193,49 @@ function aggregate(k, periodMs) {
 
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-/** FOMC table: any text/JSON; every ISO date (YYYY-MM-DD) in it is a meeting day. Returns {days: sorted unique day starts (ms UTC), sha256}. */
-function loadFomc(file, { pinSha256 = null } = {}) {
+/**
+ * FOMC table (AMENDMENT_2 ADDENDUM_1): smartflow trading-system-v2/config/fomc_calendar_v1.json, contract FOMC_CALENDAR_V1, `date` = decision day,
+ * unscheduled meetings count from `announcedAt` (missing -> REFUSED), a cancelled meeting counts until `cancelledAt`. The table starts 2020-01-29: a
+ * named supplement file {source, meetings: [{date, scheduled?, announcedAt?}]} with its own pinned sha256 adds the 2019-12-11 meeting.
+ * Returns {routine: [decision day ms], unscheduled: [announcedAt ms], sha256, pinned, first_meeting, supplement, no_start_before}.
+ */
+const FOMC_TABLE_SHA256 = '7d83a98510c92f70372fd68b6f0d5bba675545b235c7fd343b44708c6e1e7230';
+function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha256 = null, supplementVerified = null } = {}) {
   const buf = fs.readFileSync(file);
   const sha = sha256Buf(buf);
   if (pinSha256 && pinSha256 !== sha) throw new RefusalError('FOMC_SHA_MISMATCH', `want ${pinSha256} got ${sha}`);
-  const set = new Set();
-  for (const m of buf.toString('utf8').matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g)) {
-    const ms = Date.parse(`${m[1]}T00:00:00Z`);
-    if (Number.isFinite(ms)) set.add(ms);
+  let t;
+  try { t = JSON.parse(buf.toString('utf8')); } catch (e) { throw new RefusalError('FOMC_NOT_JSON', file); }
+  if (!t || t.contract !== 'FOMC_CALENDAR_V1' || !Array.isArray(t.meetings) || t.meetings.length === 0) throw new RefusalError('FOMC_CONTRACT', file);
+  const day = (s) => { const ms = Date.parse(`${s}T00:00:00Z`); if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s)) || !Number.isFinite(ms)) throw new RefusalError('FOMC_BAD_DATE', String(s)); return ms; };
+  const routine = []; const unscheduled = []; const DAYMS = 86400000;
+  const take = (m) => {
+    if (m.scheduled === false) {
+      const a = Date.parse(m.announcedAt);
+      if (m.announcedAt === undefined || m.announcedAt === null || !Number.isFinite(a)) throw new RefusalError('FOMC_UNSCHEDULED_NO_ANNOUNCEDAT', String(m.date));
+      unscheduled.push(a); return;
+    }
+    const d = day(m.date);
+    if (m.cancelledAt) { const c = Date.parse(m.cancelledAt); if (!Number.isFinite(c)) throw new RefusalError('FOMC_BAD_CANCELLEDAT', String(m.date)); if (d - 2 * DAYMS >= c) return; }
+    routine.push(d);
+  };
+  for (const m of t.meetings) take(m);
+  const first = Math.min(...t.meetings.filter((m) => m.scheduled !== false).map((m) => day(m.date)));
+  let supplement = null;
+  if (supplementFile) {
+    const sb = fs.readFileSync(supplementFile); const ssha = sha256Buf(sb);
+    if (!supplementSha256) throw new RefusalError('FOMC_SUPPLEMENT_UNPINNED', supplementFile);
+    if (supplementSha256 !== ssha) throw new RefusalError('FOMC_SUPPLEMENT_SHA_MISMATCH', `want ${supplementSha256} got ${ssha}`);
+    let s; try { s = JSON.parse(sb.toString('utf8')); } catch (e) { throw new RefusalError('FOMC_SUPPLEMENT_NOT_JSON'); }
+    if (!s || typeof s.source !== 'string' || !s.source || !Array.isArray(s.meetings) || !s.meetings.length) throw new RefusalError('FOMC_SUPPLEMENT_CONTRACT');
+    for (const m of s.meetings) take(m);
+    supplement = { source: s.source, sha256: ssha, meetings: s.meetings.map((m) => m.date), verified: supplementVerified || null };
   }
-  if (set.size === 0) throw new RefusalError('FOMC_EMPTY', file);
-  return { days: [...set].sort((a, b) => a - b), sha256: sha, pinned: !!pinSha256 };
+  routine.sort((a, b) => a - b); unscheduled.sort((a, b) => a - b);
+  // ADDENDUM_1 s3: without a verified supplement the table start (2020-01-29) is the earliest start of any grid and of the in-sample window
+  const noStartBefore = supplement && supplement.verified ? 0 : first;
+  return { routine: [...new Set(routine)], unscheduled, sha256: sha, pinned: !!pinSha256, first_meeting: first, supplement, no_start_before: noStartBefore, days: routine.map(isoDay) };
 }
 
-module.exports = { FREEZE_PAGE_SHA256, BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
+module.exports = { FOMC_TABLE_SHA256, FREEZE_PAGE_SHA256, BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
   verifySealed, parseKlines, loadSymbol, aggregate, loadFomc, isoDay };

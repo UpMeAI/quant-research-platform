@@ -165,23 +165,27 @@ function riskQty(entries, pStop, risk, fee = FIXED.feeSide) {
 }
 
 // ---------- the grid simulator ----------
+// AMENDMENT_2 ADDENDUM_1 s1: fomcDays = decision days (UTC midnight); every routine meeting is treated as a two-day meeting: stop at decision day - 2, 00:00 UTC,
+// no start on decision day - 2 .. decision day.
 function fomcBlackout(dayStart, fomcDays) {
-  for (const m of fomcDays) { if (dayStart >= m - DAY_MS && dayStart <= m) return true; if (m - DAY_MS > dayStart) break; }
+  for (const m of fomcDays) { if (dayStart >= m - 2 * DAY_MS && dayStart <= m) return true; if (m - 2 * DAY_MS > dayStart) break; }
   return false;
 }
 
 /**
  * Simulate one parameter combination on one symbol.
- * opts: {capital, feeSide (the cost actually paid), risk (150.75 x m), fomcDays [ms], keepFills}
+ * opts: {capital, feeSide (the cost actually paid), risk (150.75 x m), fomcDays [decision days, ms], fomcUnscheduled [announcedAt, ms], noStartBefore [ms],
+ *   stopMode ('TOUCH' default: intraday touch, AMENDMENT_2 s1; 'DAILY_CLOSE' = the literal freeze reading, sensitivity only), keepFills}
  * Returns {eq: Float64Array per daily bar (USDT), inMarket, grids: [...], skipped: {...}}.
  */
 function simulate(P, labels, S, opts) {
   const { k, daily, ind, h4AtDay } = P;
-  const K = opts.capital; const fee = opts.feeSide; const risk = opts.risk; const fomcDays = opts.fomcDays || [];
+  const K = opts.capital; const fee = opts.feeSide; const risk = opts.risk; const fomcDays = opts.fomcDays || []; const unsch = (opts.fomcUnscheduled || []).slice().sort((a, b) => a - b);
+  const touch = (opts.stopMode || 'TOUCH') === 'TOUCH'; const noStartBefore = opts.noStartBefore || 0;
   const baseFee = FIXED.feeSide;
   const nd = daily.n;
   const eq = new Float64Array(nd); const inMarket = new Uint8Array(nd);
-  const grids = []; const skipped = { too_narrow: 0, price_outside: 0, no_atr: 0, no_cash: 0, fomc: 0, gap_day: 0 };
+  const grids = []; const skipped = { too_narrow: 0, price_outside: 0, no_atr: 0, no_cash: 0, fomc: 0, gap_day: 0, before_start: 0 };
   let cash = K; let act = null;
 
   const closeGrid = (px, idx, reason, d) => {
@@ -208,14 +212,16 @@ function simulate(P, labels, S, opts) {
       const lab = known ? labels.code[d - 1] : LABEL.UNKNOWN;
       if (act) {
         let reason = null;
-        if (known && daily.c[d - 1] < act.stopLo) reason = 'BREAKOUT_DOWN';
-        else if (known && daily.c[d - 1] > act.stopHi) reason = 'BREAKOUT_UP';
+        if (act.pending) reason = act.pending; // a touch on the last bar of the previous day: sell at this open
+        else if (!touch && known && daily.c[d - 1] < act.stopLo) reason = 'BREAKOUT_DOWN';
+        else if (!touch && known && daily.c[d - 1] > act.stopHi) reason = 'BREAKOUT_UP';
         else if (fomcBlackout(daily.t[d], fomcDays)) reason = 'FOMC';
         else if (lab !== LABEL.RANGE) reason = 'LABEL_END';
         if (reason) { closeGrid(k.o[i0], i0, reason, d); stoppedNow = true; }
       }
       if (!act && !stoppedNow && lab === LABEL.RANGE) {
-        if (fomcBlackout(daily.t[d], fomcDays)) skipped.fomc += 1;
+        if (daily.t[d] < noStartBefore) skipped.before_start += 1;
+        else if (fomcBlackout(daily.t[d], fomcDays)) skipped.fomc += 1;
         else if (gapDay) skipped.gap_day += 1; // amendment s3: no new cycle in a day covered by a hole
         else act = tryStart(d, i0);
       }
@@ -224,18 +230,25 @@ function simulate(P, labels, S, opts) {
       inMarket[d] = 1;
       const g = act;
       for (let i = i0; i <= iEnd; i += 1) {
+        if (g.pending) { closeGrid(k.o[i], i, g.pending, d); break; }
+        { const prevT = i > 0 ? k.t[i - 1] : -Infinity; const a = unsch.find((x) => x > prevT); if (a !== undefined && a <= k.t[i]) { closeGrid(k.o[i], i, 'FOMC_UNSCHEDULED', d); break; } }
         const gapBefore = i > i0 && k.t[i] - k.t[i - 1] !== BAR_MS;
         if (gapBefore) g.rec.gap_crossings += 1;
         const O = k.o[i]; const Hh = k.h[i]; const Ll = k.l[i];
         const buyPx = g.m > 0 ? g.L[g.m - 1] : -Infinity; const sellPx = g.m < g.n ? g.L[g.m + 1] : Infinity;
         const canBuy = Ll <= buyPx; const canSell = Hh >= sellPx;
-        if (canBuy && canSell) {
+        const stopDown = touch && Ll <= g.stopLo; const stopUp = touch && Hh >= g.stopHi;
+        if (stopDown && canBuy) doBuys(g, Ll, k.t[i]); // AMENDMENT_2 s1: a bar that touches the lower stop line trades its downside (adverse) side
+        else if (stopUp && !stopDown && canSell) doSells(g, Hh, k.t[i]);
+        else if (stopDown) { /* every cell already holds: nothing to buy, and no sale on a bar that touched the lower stop */ }
+        else if (canBuy && canSell) {
           // first bar after a hole: the adverse (downside) side first, amendment s3; otherwise the side nearer the open
           if (gapBefore || (i === i0 && afterGap) || O - buyPx <= sellPx - O) doBuys(g, Ll, k.t[i]); else doSells(g, Hh, k.t[i]);
         } else if (canBuy) doBuys(g, Ll, k.t[i]);
         else if (canSell) doSells(g, Hh, k.t[i]);
         const worst = g.rec.cash0 - (cash + g.units * Ll);
         if (worst > g.rec.worst) g.rec.worst = worst;
+        if (stopDown) g.pending = 'STOP_TOUCH_DOWN'; else if (stopUp) g.pending = 'STOP_TOUCH_UP'; // sell all at the next 15m open
       }
       eq[d] = cash + g.units * k.c[iEnd];
     } else eq[d] = cash;
@@ -288,7 +301,7 @@ function simulate(P, labels, S, opts) {
     const units = q * (n - m);
     cash -= units * p0 * (1 + fee);
     const rec = { start_ts: k.t[i0], start_day: d, lo, hi, n, spacing: gs, q, q_risk: qRisk, q_cap: qCap, p0, atr4h: a4, atr1d: a1, p_stop: pStop,
-      risk, cash0, buys: 0, sells: 0, gap_crossings: 0, initial_units: units, worst: 0 };
+      risk, cash0, max_cost: q * sum(entries), buys: 0, sells: 0, gap_crossings: 0, initial_units: units, worst: 0 };
     const fills = opts.keepFills ? [[k.t[i0], 'B', p0, units, 'INIT']] : null;
     return { rec, L: Lv, n, m, q, units, fills, stopLo: lo - FIXED.stopAtr1d * a1, stopHi: hi + FIXED.stopAtr1d * a1 };
   }

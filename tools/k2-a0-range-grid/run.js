@@ -6,7 +6,7 @@
  * only under --out. No network, no DB. The operator pins the cpuset and runs it under nice 19.
  *
  *   node tools/k2-a0-range-grid/run.js pass A|B --data <sealed dir> --fomc <FOMC table> --out <dir>
- *        [--fomc-sha256 <hex>] [--lines <c17-n4-lines.js result for an A0 composition>] [--capital 10000] [--m 1]
+ *        [--fomc-sha256 <hex, default = the pinned smartflow table 7d83a985...>] [--fomc-supplement <file> --fomc-supplement-sha256 <hex> [--fomc-supplement-verified "<ops-coord result>"]] [--lines <c17-n4-lines.js result for an A0 composition>] [--capital 10000] [--m 1]
  *        [--slice-from <ISO day> --slice-to <ISO day>]   (smoke run: no verdict)
  *   node tools/k2-a0-range-grid/run.js seal --a <passA dir> --b <passB dir> --out <AB_SEAL.json>
  *
@@ -14,7 +14,7 @@
  */
 
 const { runPass, sealAB } = require('../../services/k2-a0-range-grid/runner');
-const { RefusalError } = require('../../services/k2-a0-range-grid/data');
+const { RefusalError, FOMC_TABLE_SHA256 } = require('../../services/k2-a0-range-grid/data');
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 
@@ -24,7 +24,7 @@ function main() {
     const pass = process.argv[3];
     const from = arg('slice-from'); const to = arg('slice-to');
     const doc = runPass({
-      dataDir: arg('data'), outDir: arg('out'), pass, fomcFile: arg('fomc'), fomcSha256: arg('fomc-sha256'), parity: arg('parity'), linesFile: arg('lines'),
+      dataDir: arg('data'), outDir: arg('out'), pass, fomcFile: arg('fomc'), fomcSha256: arg('fomc-sha256', FOMC_TABLE_SHA256), fomcSupplement: arg('fomc-supplement'), fomcSupplementSha256: arg('fomc-supplement-sha256'), fomcSupplementVerified: arg('fomc-supplement-verified'), parity: arg('parity'), linesFile: arg('lines'),
       capital: arg('capital') ? Number(arg('capital')) : undefined, m: arg('m') ? Number(arg('m')) : undefined,
       slice: from && to ? { from: Date.parse(`${from}T00:00:00Z`), to: Date.parse(`${to}T00:00:00Z`) } : undefined,
       log: (s) => process.stderr.write(`${s}\n`),
