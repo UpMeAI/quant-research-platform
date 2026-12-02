@@ -619,7 +619,7 @@ test('J4 F2/F11/F7: a decision run refuses another FOMC table or an empty pin, K
   const sd = sealedDir({ days: 60 }); const base = { dataDir: sd.dir, outDir: path.join(tmp(), 'o'), pass: 'A', fomcFile: fomcFile(['2020-01-29']), expectLastOpen: sd.lastOpen };
   assert.throws(() => R.runPass({ ...base }), { code: 'FOMC_NOT_PINNED_TABLE' });
   assert.throws(() => R.runPass({ ...base, fomcSha256: '' }), { code: 'FOMC_NOT_PINNED_TABLE' });
-  assert.throws(() => R.runPass({ ...base, fomcSha256: '1'.repeat(64) }), { code: 'FOMC_SHA_MISMATCH' });
+  assert.throws(() => R.runPass({ ...base, fomcSha256: '1'.repeat(64) }), { code: 'FOMC_NOT_PINNED_TABLE' });
   assert.throws(() => R.runPass({ ...base, fomcSha256: D.FOMC_TABLE_SHA256 }), { code: 'FOMC_SHA_MISMATCH' }, 'the right pin on another file mismatches');
   assert.throws(() => R.runPass({ ...base, capital: 5000 }), { code: 'DECISION_RUN_OVERRIDE' });
   assert.throws(() => R.runPass({ ...base, m: 2 }), { code: 'DECISION_RUN_OVERRIDE' });
