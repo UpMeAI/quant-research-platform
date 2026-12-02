@@ -266,3 +266,30 @@ test('remediation CNA-R9: CLI bounds quota probes and validates values and perio
   assert.throws(() => reader.parseArgs(['--out']), /missing value/);
   assert.throws(() => reader.parseArgs(['--out', '/x', '--start', '20261101', '--end', '20261102', '--endpoints', '']), /endpoint/);
 });
+
+test('remediation CNA-R2/R8: the real transport stops while streaming past the byte cap', async () => {
+  const oldFetch = global.fetch; let cancelled = false; let reads = 0;
+  global.fetch = async () => ({
+    status: 200,
+    headers: { get: () => null },
+    body: {
+      getReader: () => ({
+        read: async () => (++reads <= 2 ? { done: false, value: Buffer.alloc(60, 120) } : { done: true }),
+        cancel: async () => { cancelled = true; },
+      }),
+    },
+    arrayBuffer: async () => { throw new Error('streaming path was not used'); },
+  });
+  try {
+    await assert.rejects(reader.defaultPost('https://api.tushare.pro', '{}', { ...reader.LIMITS, maxResponseBytes: 100 }), (e) => e.code === 'RESPONSE_TOO_LARGE');
+    assert.strictEqual(cancelled, true);
+  } finally { global.fetch = oldFetch; }
+});
+
+test('remediation CNA-R8: accumulated output bytes stop before another provider page', async () => {
+  const d = tmp(); const tf = tokenFile(d); const full = Array.from({ length: reader.ENDPOINTS.daily_basic }, (_, i) => ['20261124', `${i}.SZ`]);
+  const h = stub([ok(['trade_date', 'ts_code'], full), ok(['trade_date', 'ts_code'], [])]);
+  const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out: path.join(d, 'out'), endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0, limits: { ...reader.LIMITS, maxDataBytes: 100 } });
+  assert.strictEqual(r.stop.reason, 'BOUNDS_EXCEEDED');
+  assert.strictEqual(h.calls.length, 1);
+});
