@@ -282,7 +282,7 @@ test('读模型：研究阶段计数保留；策略总览按做／不做重算�
     assert.ok(html.includes(`Research：${item.research_stage.headline_zh}</p>`), `${item.strategy_ref} 卡片缺结论句`);
   }
   // A 股两块读 config/ashare_research_modules.v1.json：宽基 ETF = R-ETF-1 封存结论「做」；个股 / 行业 ETF 的 R-STK-1 研究进行中；行业 ETF 占位
-  assert.match(html, /生产上线待 Owner 签字（INDEX_SLEEVE v6）；VG 前向影子 11-09 起/);
+  assert.match(html, /生产变更（INDEX_SLEEVE v6）签字状态：来源未登记，不推断；VG 前向影子 11-09 起/);
   assert.match(html, /研究进行中 · A 股单股趋势跟踪（R-STK-1）/);
   assert.match(html, /预计 2026-11-14/);
   assert.match(html, /行业 ETF：待交付 · 行业 ETF 研究线/);

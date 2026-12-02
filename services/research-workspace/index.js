@@ -27,6 +27,7 @@ const strategyDiagnostics = require('../strategy-diagnostics');
 const baselineEvaluation = require('../baseline-evaluation');
 const candidateComparison = require('../candidate-comparison');
 const hkForward = require('../hk-forward-observations');
+const forwardRegister = require('../forward-shadow-register');
 const profiles = require('../strategy-profiles');
 const detailNotes = require('../strategy-detail-notes');
 const adoption = require('../research-adoption');
@@ -600,6 +601,8 @@ async function readModel({
     .flatMap((strategy) => hkForward.forStrategy(strategy.strategy_ref, { shadowRuns }).items.map((item) => ({ ...item, strategy_name: strategy.name })))
     .filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index);
   const hkGlobalView = annotateHkItems(hkGlobal, comparisonProjections);
+  const globalRegister = (() => { try { return forwardRegister.summary(); } catch (error) {
+    return { state: 'UNREADABLE', source: forwardRegister.REL, reason: String(error.message || error), sentence_zh: '前向影子登记表读不到（数量未知，不按 0 写）' }; } })();
 
   const marketCoverage = MARKET_CATALOG.map((market) => {
     const marketStrategies = directory.strategies.filter((item) => market.aliases.includes(item.market_ref));
@@ -846,10 +849,13 @@ async function readModel({
         hk_items: hkGlobalView,
         state: globalForward.length ? 'HAS_FORWARD_RUN' : 'EMPTY', // 只表示 QRP 已导入的前向观察；HK 上在跑的见 hk_items
         hk_state: hkGlobal.length ? 'HAS_HK_RUNNING' : 'EMPTY',
+        // l-f2 D#6：前向影子数量只从登记表来（来源、截至日、超过 7 天标过期）；手写的 HK 清单只作下面的逐条说明，不再数「HK 上已在跑 N 条」
+        forward_register: globalRegister,
         answer: [
+          globalRegister.sentence_zh,
           globalForward.length ? `QRP 已导入 ${globalForward.length} 条与 Desk 锁定结果关联的前向观察` : null,
-          hkGlobalView.length ? hkSentence(hkGlobalView, ' QRP') : null,
-        ].filter(Boolean).join('；').concat(globalForward.length || hkGlobal.length ? '。' : '当前没有与 Desk 锁定结果关联的前向观察。'),
+          hkGlobalView.length && notImported(hkGlobalView) ? `下列 HK 前向观察中 ${notImported(hkGlobalView)} 条尚未导入 QRP` : null,
+        ].filter(Boolean).join('；').concat('。'),
         items: globalForward.map((item) => ({
           state_label: item.status === 'RUNNING' ? '观察中' : '观察已停止',
           sample_label: `${item.sufficiency.forward_sample_count} / ${item.sufficiency.min_required} 个前向样本`,
