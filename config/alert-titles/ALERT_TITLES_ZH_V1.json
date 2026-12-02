@@ -1,0 +1,18 @@
+{
+  "schema": "ALERT_TITLES_ZH_V1",
+  "version": 1,
+  "note_zh": "告警检查代码 → 页面中文标题的唯一来源（al-alert-titles-zh）。QRP 页面经 /api/alert-titles 读本文件；Desk 按本文件 sha256 原样引入（不手抄）。生产者写的英文标题与检查代码只放在技术详情。新增检查代码时在这里加一行。",
+  "titles": {
+    "alert_ledger.malformed": "告警账本有损坏行",
+    "business.plan_missing": "今天没有交付交易计划",
+    "business.switch_contradicts_signed": "开关状态与已签规则不一致",
+    "data.dataset_stale": "数据超过时效上限未更新",
+    "data.export_late": "收盘后导出晚于预期",
+    "data.pit_lineage_failed": "时点或数据血缘检查未通过",
+    "data.push_coverage.q137_failed": "飞书告警发送失败",
+    "data.push_coverage.q137_unsent": "应发的飞书告警没有发出",
+    "data.push_coverage.v6_failed": "V6 推送失败",
+    "data.push_coverage.source_unreadable": "推送覆盖检查读不到数据源",
+    "data.push_coverage.smartflow_failed": "smartflow 推送失败"
+  }
+}
