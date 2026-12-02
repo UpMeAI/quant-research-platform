@@ -44,6 +44,8 @@ function sealedDir({ days, fnB = rangeFn(100, 4, 1), fnE = rangeFn(50, 2, 2), ma
   for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), t);
   fs.writeFileSync(path.join(dir, 'SHA256SUMS'), Object.entries(files).map(([n, t]) => `${sha(Buffer.from(t))}  ${n}`).join('\n') + '\n');
   const entries = Object.fromEntries(Object.entries(files).map(([n, t]) => [n, { sha256: sha(Buffer.from(t)), rows: t.trim().split('\n').length - 1 }]));
+  const fetcher = { dataset_id: 'k2-a0-crypto-spot-15m-v1', files: [...Object.keys(files), 'fetch-klines.sh', 'SHA256SUMS'], rows: { BTCUSDT: files['btcusdt_15m_raw.csv'].trim().split('\n').length - 1, ETHUSDT: files['ethusdt_15m_raw.csv'].trim().split('\n').length - 1 }, freeze_page_sha256: D.FREEZE_PAGE_SHA256 };
+  if (manifest === 'fetcher') { fs.writeFileSync(path.join(dir, 'MANIFEST.json'), JSON.stringify(fetcher)); return { dir, lastOpen: T0 + (days * 96 - 1) * BAR }; }
   fs.writeFileSync(path.join(dir, 'MANIFEST.json'), JSON.stringify({ files: manifest === 'array' ? Object.entries(entries).map(([file, e]) => ({ file, ...e })) : entries }));
   return { dir, lastOpen: T0 + (days * 96 - 1) * BAR };
 }
@@ -53,7 +55,7 @@ const prep = (days, fn, opts) => E.prepare({ ...kOf(days, fn, opts), sym: 'X' })
 
 // ---------------------------------------------------------------- data: seal, refusal, PIT aggregation
 test('A1 sealed dataset verifies (object and array MANIFEST) and loads; the frozen date range is enforced by default', () => {
-  for (const manifest of ['object', 'array']) {
+  for (const manifest of ['object', 'array', 'fetcher']) {
     const { dir, lastOpen } = sealedDir({ days: 30, manifest });
     const seal = D.verifySealed(dir);
     assert.deepEqual(Object.keys(seal.files).sort(), ['btcusdt_15m_raw.csv', 'ethusdt_15m_raw.csv']);
@@ -81,6 +83,12 @@ test('A2 REFUSAL: tampered CSV, missing SHA256SUMS or MANIFEST, manifest sha mis
   fs.renameSync(path.join(dir, 'MANIFEST.json'), path.join(dir, 'MANIFEST.json.aside')); fs.renameSync(path.join(dir, 'MANIFEST.json.new'), path.join(dir, 'MANIFEST.json'));
   assert.throws(() => D.verifySealed(dir), { code: 'MANIFEST_SHA_MISMATCH' });
 
+  // the fetcher layout (files = names, rows by symbol, freeze page sha)
+  const withManifest = (mut) => { const s = sealedDir({ days: 5, manifest: 'fetcher' }); const f = path.join(s.dir, 'MANIFEST.json'); const j = JSON.parse(fs.readFileSync(f, 'utf8')); mut(j); fs.renameSync(f, `${f}.aside`); fs.writeFileSync(f, JSON.stringify(j)); return s; };
+  assert.throws(() => D.verifySealed(withManifest((j) => { j.files = j.files.filter((x) => !x.startsWith('eth')); }).dir), { code: 'MANIFEST_LACKS_FILE' });
+  assert.throws(() => D.verifySealed(withManifest((j) => { j.freeze_page_sha256 = 'a'.repeat(64); }).dir), { code: 'MANIFEST_FREEZE_MISMATCH' });
+  { const s = withManifest((j) => { j.rows.BTCUSDT += 1; }); const seal = D.verifySealed(s.dir); assert.throws(() => D.loadSymbol(s.dir, 'BTCUSDT', seal, { expectLastOpen: s.lastOpen }), { code: 'MANIFEST_ROWS' }); }
+  assert.throws(() => D.verifySealed(withManifest((j) => { delete j.files; }).dir), { code: 'MANIFEST_NO_FILES' });
   const good = csvOf(3, rangeFn(100, 5, 3)); const lines = good.trim().split('\n');
   assert.throws(() => D.parseKlines(Buffer.from(good.replace('open_time', 'time'))), { code: 'CSV_HEADER' });
   assert.throws(() => D.parseKlines(Buffer.from([lines[0], lines[1].replace(/^\d+/, (x) => Number(x) / 1000), ...lines.slice(2)].join('\n'))), { code: 'CSV_OPEN_TIME_NOT_MS' });
@@ -404,4 +412,35 @@ test('H3 smoke slice: no verdict, no selection; timing meta only', () => {
   assert.equal(r.smoke, true); assert.equal(r.decision, null);
   assert.ok(fs.existsSync(path.join(out, 'SMOKE.json'))); assert.ok(!fs.existsSync(path.join(out, 'decision.json')));
   assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'SMOKE.json'), 'utf8')).bars_15m.BTCUSDT, 30 * 96);
+});
+
+test('A4 real klines have bars that closed early (exchange halts): close_time inside the bar is accepted and counted; outside the bar is refused', () => {
+  const lines = csvOf(3, rangeFn(100, 4, 9)).trim().split('\n');
+  const short = lines.slice(); const f = short[5].split(','); f[6] = String(Number(f[0]) + 332286); short[5] = f.join(',');
+  const k = D.parseKlines(Buffer.from(`${short.join('\n')}\n`));
+  assert.equal(k.shortBars, 1); assert.equal(k.n, 3 * 96);
+  assert.equal(D.aggregate(k, DAY).availableAt[0], T0 + DAY, 'PIT: an aggregated bar is available at its period end whatever the early closes');
+  for (const bad of [Number(f[0]), Number(f[0]) - 1, Number(f[0]) + BAR]) {
+    const x = lines.slice(); const g = x[5].split(','); g[6] = String(bad); x[5] = g.join(',');
+    assert.throws(() => D.parseKlines(Buffer.from(`${x.join('\n')}\n`)), { code: 'CSV_CLOSE_TIME' });
+  }
+});
+
+test('E5 a hole in the klines: no fill across it, an open grid is sold at the first open after the hole (DATA_GAP), no restart in that bar; the hole is never filled', () => {
+  const lines = csvOf(40, oscFn, { wick: 0.15, seed: 3 }).trim().split('\n');
+  const cut = 1 + 96 * 25 + 30; // drop 20 bars in the middle of day 25
+  lines.splice(cut, 20);
+  const k = D.parseKlines(Buffer.from(`${lines.join('\n')}\n`));
+  assert.equal(k.gaps, 1); assert.equal(k.gapBars, 20); assert.equal(k.n, 40 * 96 - 20);
+  const P = E.prepare({ ...k, sym: 'X' });
+  const sim = E.simulate(P, rangeLabels(P, 16, 38), 1.0, SIM);
+  const g = sim.grids[0];
+  assert.equal(g.reason, 'DATA_GAP');
+  const sale = g.fills[g.fills.length - 1];
+  assert.equal(sale[0], k.t[96 * 25 + 30]); assert.equal(sale[2], k.o[96 * 25 + 30]);
+  assert.ok(g.fills.every((f) => f[0] < k.t[96 * 25 + 29] + BAR || f === sale), 'no fill inside or across the hole');
+  assert.ok(sim.grids.every((x) => x.start_ts % DAY === 0), 'grids only start at a day open');
+  assert.equal(sim.grids[1].start_day, 26, 'restart on the next UTC day');
+  assert.match(E.ASSUMPTIONS.data_gap, /DATA_GAP/);
+  close(E.recomputeGrid(g.fills, 0.001).pnl, g.pnl, 1e-8);
 });
