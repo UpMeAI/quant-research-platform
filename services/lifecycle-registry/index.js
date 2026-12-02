@@ -27,8 +27,11 @@ const MULTIPLIER_MAX_DEFAULT = 1.0;
 const MULTIPLIER_MAX_L4B = 1.5;
 const LEGACY_MIN_TRADES = 40;
 const LEGACY_MIN_TRADING_DAYS = 120;
-const SHA = /^[0-9a-f]{8,64}$/;
-const SHA64 = /^[0-9a-f]{64}$/; // a fallback is a signed version cited by FULL sha (plan-coord 2026-12-02)
+const SHA = /^[0-9a-f]{64}$/; // full sha256 only (plan-coord 2026-12-02): baseline, evidence and fallback
+const SHA64 = SHA; // a fallback is a signed version cited by FULL sha (plan-coord 2026-12-02)
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const LEGACY_WINDOW_BASIS = 'FIRST_60_TRADING_DAYS_AFTER_GO_LIVE';
+const LEGACY_WINDOW_DAYS = 60;
 
 class LifecycleRegistryError extends Error {
   constructor(code, detail) { super(detail ? `${code}:${detail}` : code); this.code = code; this.detail = detail || null; }
@@ -50,6 +53,10 @@ function validateBaseline(m, where) {
     const f = m.insufficient_metrics;
     if (!isObject(f) || f.M1 !== 'INSUFFICIENT' || f.M2 !== 'INSUFFICIENT'
       || f.until_trades !== LEGACY_MIN_TRADES || f.until_trading_days !== LEGACY_MIN_TRADING_DAYS) fail('LIFECYCLE_LEGACY_NEEDS_INSUFFICIENT', `${where}.insufficient_metrics`);
+    // sec 1 line 41: the LEGACY baseline is the module's first 60 trading days after go-live and is NOT out-of-sample.
+    const w = m.baseline.window;
+    const startOk = isObject(w) && ((typeof w.window_start === 'string' && ISO_DATE.test(w.window_start)) || (w.window_start === null && isText(w.window_start_reason)));
+    if (!isObject(w) || w.basis !== LEGACY_WINDOW_BASIS || w.trading_days !== LEGACY_WINDOW_DAYS || w.not_out_of_sample !== true || !startOk) fail('LIFECYCLE_LEGACY_WINDOW', `${where}.baseline.window`);
   }
 }
 
