@@ -24,7 +24,7 @@ function main() {
     const pass = process.argv[3];
     const from = arg('slice-from'); const to = arg('slice-to');
     const doc = runPass({
-      dataDir: arg('data'), outDir: arg('out'), pass, fomcFile: arg('fomc'), fomcSha256: arg('fomc-sha256'), linesFile: arg('lines'),
+      dataDir: arg('data'), outDir: arg('out'), pass, fomcFile: arg('fomc'), fomcSha256: arg('fomc-sha256'), parity: arg('parity'), linesFile: arg('lines'),
       capital: arg('capital') ? Number(arg('capital')) : undefined, m: arg('m') ? Number(arg('m')) : undefined,
       slice: from && to ? { from: Date.parse(`${from}T00:00:00Z`), to: Date.parse(`${to}T00:00:00Z`) } : undefined,
       log: (s) => process.stderr.write(`${s}\n`),

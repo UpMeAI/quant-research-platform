@@ -177,6 +177,7 @@ function configReadings({ sim, simStress, dayT, closes, firstOpen, K, fee, split
   out.risk = { grids: sim.grids.length, max_loss_ratio: sim.grids.reduce((m, g) => Math.max(m, g.loss_ratio), 0),
     max_worst_loss_ratio: sim.grids.reduce((m, g) => Math.max(m, g.worst_loss_ratio), 0), loss_over_risk: sim.grids.filter((g) => g.loss_ratio > 1.0000001).length };
   out.skipped = sim.skipped;
+  out.gap = { grids_across_gap: sim.grids.filter((g) => g.gap_crossings > 0).length, gap_crossings: sim.grids.reduce((s, g) => s + g.gap_crossings, 0) };
   return out;
 }
 

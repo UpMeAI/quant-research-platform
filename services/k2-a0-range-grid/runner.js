@@ -63,7 +63,7 @@ function runSymbol(k, { capital, m, fomcDays, splits, log = () => {} }) {
     if (cfg.id % 9 === 8) log(`${k.sym} config ${cfg.id + 1}/81`);
   }
   return { days: Array.from(dayT, T.ymd), day_ms: Array.from(dayT), label_summary: labelSummary, results, daily_equity: dailyEq, capital, risk_per_grid: risk,
-    data_gaps: { gaps: k.gaps, missing_bars: k.gapBars, short_bars: k.shortBars }, bars_15m: k.n, daily_bars: P.daily.n,
+    data_gaps: { gaps: k.gaps, missing_bars: k.gapBars, short_bars: k.shortBars, holes: (k.holes || []).map(([ts, n]) => [new Date(ts).toISOString(), n]) }, bars_15m: k.n, daily_bars: P.daily.n,
     incomplete_days: P.daily.complete.filter((x) => !x).length };
 }
 
@@ -128,7 +128,8 @@ function runPass(opts) {
   const files = {};
   const emit = (name, obj) => { const text = `${JSON.stringify(obj, null, 1)}\n`; writeNew(path.join(opts.outDir, name), text); files[name] = sha256Text(text); return text; };
 
-  emit('data_seal.json', { spec: SPEC, files: seal.files, manifest_sha256: seal.manifest_sha256, sha256sums_sha256: seal.sums_sha256,
+  const parity = opts.parity || 'NOT_CHECKED'; // DATA_RULES_AMENDMENT_1 s1: api.binance.com parity result, quoted in the header of every result
+  emit('data_seal.json', { spec: SPEC, source_parity: parity, files: seal.files, manifest_sha256: seal.manifest_sha256, sha256sums_sha256: seal.sums_sha256,
     fomc: { sha256: fomc.sha256, pinned: fomc.pinned, days: fomc.days.map(T.ymd) }, assumptions: E.ASSUMPTIONS, family: { n_prior: T.N_PRIOR, n_new: T.N_NEW, n: T.N_FAMILY } });
 
   const perSym = {}; const timing = {};
@@ -151,7 +152,7 @@ function runPass(opts) {
   }
   let decision = null;
   if (!smoke) {
-    decision = { spec: SPEC, oos_reuse: true, family_n: T.N_FAMILY, assumptions: E.ASSUMPTIONS, powered_min_oos_grids: opts.minOosGrids || T.MIN_OOS_GRIDS,
+    decision = { spec: SPEC, oos_reuse: true, source_parity: parity, data_gaps: Object.fromEntries(symbols.map((s) => [s, perSym[s].data_gaps])), family_n: T.N_FAMILY, assumptions: E.ASSUMPTIONS, powered_min_oos_grids: opts.minOosGrids || T.MIN_OOS_GRIDS,
       ...decideFromSymbols(perSym, { capital, linesFile: opts.linesFile, minOosGrids: opts.minOosGrids }) };
     emit('decision.json', decision);
   } else {

@@ -111,9 +111,9 @@ function parseKlines(buf, { name = 'klines' } = {}) {
   const hdr = lines[0].replace(/\r$/, '').split(',');
   if (hdr.length !== HEADER.length || hdr.some((h, i) => h !== HEADER[i])) throw new RefusalError('CSV_HEADER', name);
   const n = lines.length - 1;
-  const t = new Float64Array(n); const o = new Float64Array(n); const h = new Float64Array(n); const l = new Float64Array(n);
+  const closeT = new Float64Array(n); const t = new Float64Array(n); const o = new Float64Array(n); const h = new Float64Array(n); const l = new Float64Array(n);
   const c = new Float64Array(n); const v = new Float64Array(n);
-  let gaps = 0; let gapBars = 0; let shortBars = 0;
+  let gaps = 0; let gapBars = 0; let shortBars = 0; const holes = [];
   for (let i = 0; i < n; i += 1) {
     const f = lines[i + 1].replace(/\r$/, '').split(',');
     if (f.length !== 12) throw new RefusalError('CSV_FIELD_COUNT', `${name} row ${i + 2}`);
@@ -129,11 +129,13 @@ function parseKlines(buf, { name = 'klines' } = {}) {
     }
     if (i > 0) {
       if (ot <= t[i - 1]) throw new RefusalError('CSV_NOT_ASCENDING', `${name} row ${i + 2}`);
-      if (ot !== t[i - 1] + BAR_MS) { gaps += 1; gapBars += (ot - t[i - 1]) / BAR_MS - 1; }
+      if (ot !== t[i - 1] + BAR_MS) { gaps += 1; gapBars += (ot - t[i - 1]) / BAR_MS - 1; holes.push([t[i - 1], (ot - t[i - 1]) / BAR_MS - 1]); }
     }
-    t[i] = ot; o[i] = oo; h[i] = hh; l[i] = ll; c[i] = cc; v[i] = vv;
+    closeT[i] = ct; t[i] = ot; o[i] = oo; h[i] = hh; l[i] = ll; c[i] = cc; v[i] = vv;
   }
-  return { t, o, h, l, c, v, n, gaps, gapBars, shortBars };
+  // DATA_RULES_AMENDMENT_1 s2: usable time of a bar = max(stored close_time, open + 15m - 1 ms), the later
+  const usableAt = new Float64Array(n); for (let i = 0; i < n; i += 1) usableAt[i] = Math.max(closeT[i], t[i] + BAR_MS - 1);
+  return { t, o, h, l, c, v, n, gaps, gapBars, shortBars, holes, usableAt };
 }
 
 /**
@@ -159,7 +161,7 @@ function loadSymbol(dir, sym, seal, opts = {}) {
   let a = 0; while (a < k.n && k.t[a] < lo) a += 1;
   let b = a; while (b < k.n && k.t[b] < hi) b += 1;
   const cut = (x) => x.slice(a, b);
-  return { t: cut(k.t), o: cut(k.o), h: cut(k.h), l: cut(k.l), c: cut(k.c), v: cut(k.v), n: b - a, gaps: k.gaps, gapBars: k.gapBars, shortBars: k.shortBars,
+  return { t: cut(k.t), o: cut(k.o), h: cut(k.h), l: cut(k.l), c: cut(k.c), v: cut(k.v), n: b - a, gaps: k.gaps, gapBars: k.gapBars, shortBars: k.shortBars, holes: k.holes, usableAt: cut(k.usableAt),
     sha256: seal.files[name], sym, sliced: true };
 }
 
