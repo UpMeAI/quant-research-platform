@@ -55,7 +55,7 @@ test('missing TUSHARE_TOKEN_FILE or unreadable file fails closed with no call an
     (e) => e.code === 'TOKEN_FILE_UNSET' && !e.message.includes(FAKE));
   await assert.rejects(reader.run({ env: { TUSHARE_TOKEN_FILE: path.join(d, 'nope') }, out: path.join(d, 'o2'), endpoints: ['daily_basic'], dates: DATES, post: h.post, log: () => {}, minIntervalMs: 0 }),
     (e) => e.code === 'TOKEN_FILE_UNREADABLE');
-  const empty = path.join(d, 'empty'); fs.writeFileSync(empty, '\n');
+  const empty = path.join(d, 'empty'); fs.writeFileSync(empty, '\n', { mode: 0o600 });
   await assert.rejects(reader.run({ env: { TUSHARE_TOKEN_FILE: empty }, out: path.join(d, 'o3'), endpoints: ['daily_basic'], dates: DATES, post: h.post, log: () => {}, minIntervalMs: 0 }),
     (e) => e.code === 'TOKEN_FILE_EMPTY');
   assert.strictEqual(h.calls.length, 0);

@@ -57,6 +57,19 @@ function openNoFollow(file, flags, mode) {
   return fs.openSync(file, flags | (FLAGS.O_NOFOLLOW || 0) | (FLAGS.O_NONBLOCK || 0), mode);
 }
 
+function readFdBounded(fd, maxBytes, label) {
+  const chunks = []; let total = 0;
+  for (;;) {
+    const chunk = Buffer.allocUnsafe(Math.min(64 * 1024, maxBytes - total + 1));
+    const count = fs.readSync(fd, chunk, 0, chunk.length, null);
+    if (count === 0) break;
+    total += count;
+    if (total > maxBytes) throw err(label === 'token file' ? 'TOKEN_FILE_TOO_LARGE' : 'LOCAL_DATA_ERROR', `${label} is too large`);
+    chunks.push(chunk.subarray(0, count));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 function readToken(env, limits = LIMITS) {
   const file = env.TUSHARE_TOKEN_FILE;
   if (!file) throw err('TOKEN_FILE_UNSET', 'TUSHARE_TOKEN_FILE is not set');
@@ -68,8 +81,7 @@ function readToken(env, limits = LIMITS) {
   }
   try {
     validateSecretStat(fs.fstatSync(fd), typeof process.getuid === 'function' ? process.getuid() : undefined, limits);
-    const bytes = fs.readFileSync(fd);
-    if (bytes.length > limits.maxTokenBytes) throw err('TOKEN_FILE_TOO_LARGE', 'token file is too large');
+    const bytes = readFdBounded(fd, limits.maxTokenBytes, 'token file');
     const token = bytes.toString('utf8').trim();
     if (!token) throw err('TOKEN_FILE_EMPTY', 'token file is empty');
     return token;
@@ -92,8 +104,25 @@ async function defaultPost(url, body, limits = LIMITS) {
   });
   const contentLength = Number(response.headers && response.headers.get && response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > limits.maxResponseBytes) throw err('RESPONSE_TOO_LARGE', 'provider response is too large');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > limits.maxResponseBytes) throw err('RESPONSE_TOO_LARGE', 'provider response is too large');
+  let bytes;
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader(); const chunks = []; let total = 0;
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      const chunk = Buffer.from(part.value);
+      total += chunk.length;
+      if (total > limits.maxResponseBytes) {
+        if (typeof reader.cancel === 'function') await reader.cancel();
+        throw err('RESPONSE_TOO_LARGE', 'provider response is too large');
+      }
+      chunks.push(chunk);
+    }
+    bytes = Buffer.concat(chunks, total);
+  } else {
+    bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > limits.maxResponseBytes) throw err('RESPONSE_TOO_LARGE', 'provider response is too large');
+  }
   return { status: response.status, text: bytes.toString('utf8') };
 }
 
@@ -150,6 +179,8 @@ function ensureSafeDir(dir) {
   assertNoSymlinkComponents(dir);
   const st = fs.lstatSync(dir);
   if (!st.isDirectory() || st.isSymbolicLink()) throw err('LOCAL_PATH_UNSAFE', 'output path must be a real directory');
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw err('LOCAL_PATH_UNSAFE', 'output directory has the wrong owner');
+  if ((st.mode & 0o022) !== 0) throw err('LOCAL_PATH_UNSAFE', 'output directory is writable by group or others');
 }
 
 function readBoundedRegular(file, maxBytes, label) {
@@ -161,9 +192,7 @@ function readBoundedRegular(file, maxBytes, label) {
     if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw err('LOCAL_DATA_ERROR', `${label} has the wrong owner`);
     if ((st.mode & 0o022) !== 0) throw err('LOCAL_DATA_ERROR', `${label} is writable by group or others`);
     if (st.size > maxBytes) throw err('LOCAL_DATA_ERROR', `${label} is too large`);
-    const bytes = fs.readFileSync(fd);
-    if (bytes.length > maxBytes) throw err('LOCAL_DATA_ERROR', `${label} is too large`);
-    return bytes;
+    return readFdBounded(fd, maxBytes, label);
   } finally { fs.closeSync(fd); }
 }
 
@@ -182,7 +211,8 @@ function appendJsonLine(file, obj, redact, limits = LIMITS) {
     if (typeof process.getuid === 'function' && st.uid !== process.getuid()) throw err('LOCAL_DATA_ERROR', 'ledger has the wrong owner');
     if ((st.mode & 0o022) !== 0) throw err('LOCAL_DATA_ERROR', 'ledger is writable by group or others');
     if (st.size + line.length > limits.maxLedgerBytes) throw err('LOCAL_DATA_ERROR', 'ledger is too large');
-    fs.writeSync(fd, line);
+    let written = 0;
+    while (written < line.length) written += fs.writeSync(fd, line, written, line.length - written, null);
     fs.fsyncSync(fd);
   } finally { fs.closeSync(fd); }
 }
@@ -275,6 +305,7 @@ function validateRunInputs(endpoints, dates, minIntervalMs) {
 }
 
 async function run({ env = process.env, out, endpoints = Object.keys(ENDPOINTS), dates, post = defaultPost, log = (line) => process.stderr.write(line + '\n'), minIntervalMs = DEFAULT_MIN_INTERVAL_MS, limits = LIMITS }) {
+  if (typeof out !== 'string' || !out) throw err('LOCAL_PATH_UNSAFE', 'output directory is required');
   validateRunInputs(endpoints, dates, minIntervalMs);
   const token = readToken(env, limits);
   const redact = makeRedact(token);
@@ -314,7 +345,7 @@ async function run({ env = process.env, out, endpoints = Object.keys(ENDPOINTS),
         continue;
       }
 
-      let fields = null; const items = []; const seen = new Set(); let offset = 0; let page = 0;
+      let fields = null; const items = []; const seen = new Set(); let offset = 0; let page = 0; let accumulatedBytes = 0;
       for (;;) {
         page += 1;
         if (page > limits.maxPagesPerJob) return stopWith({ status: 'BOUNDS_EXCEEDED', detail: 'page limit exceeded' }, endpoint, tradeDate);
@@ -326,7 +357,9 @@ async function run({ env = process.env, out, endpoints = Object.keys(ENDPOINTS),
         if (fields && JSON.stringify(fields) !== JSON.stringify(result.fields)) return stopWith({ status: 'BAD_RESPONSE', detail: 'fields changed between pages' }, endpoint, tradeDate);
         fields = fields || result.fields;
         try { validateFieldsAndRows(endpoint, tradeDate, result.fields, result.items, seen, limits); } catch (e) { return stopWith({ status: e.code || 'BAD_RESPONSE', detail: e.message }, endpoint, tradeDate); }
-        items.push(...result.items);
+        accumulatedBytes += Buffer.byteLength(JSON.stringify({ fields: result.fields, items: result.items }));
+        if (accumulatedBytes > limits.maxDataBytes) return stopWith({ status: 'BOUNDS_EXCEEDED', detail: 'accumulated output is too large' }, endpoint, tradeDate);
+        for (const row of result.items) items.push(row);
         if (items.length > limits.maxRowsPerJob) return stopWith({ status: 'BOUNDS_EXCEEDED', detail: 'row limit exceeded' }, endpoint, tradeDate);
         if (result.items.length < spec.pageSize) break;
         if (page >= limits.maxPagesPerJob) return stopWith({ status: 'BOUNDS_EXCEEDED', detail: 'page limit exceeded' }, endpoint, tradeDate);
@@ -349,6 +382,8 @@ async function run({ env = process.env, out, endpoints = Object.keys(ENDPOINTS),
 async function rateTest({ env = process.env, n, out, endpoint = RATE_TEST_ENDPOINT, post = defaultPost, log = (line) => process.stderr.write(line + '\n'), minIntervalMs = 0, limits = LIMITS }) {
   if (!Number.isInteger(n) || n < 1 || n > limits.maxRateTestCalls) throw err('USAGE', `--rate-test needs an integer from 1 to ${limits.maxRateTestCalls}`);
   if (endpoint !== RATE_TEST_ENDPOINT) throw err('USAGE', `--rate-endpoint must be ${RATE_TEST_ENDPOINT}`);
+  if (!(Number.isFinite(minIntervalMs) && minIntervalMs >= 0)) throw err('USAGE', 'rate-test interval must be a finite number >= 0');
+  if (typeof out !== 'string' || !out) throw err('LOCAL_PATH_UNSAFE', 'output directory is required');
   const token = readToken(env, limits);
   const redact = makeRedact(token);
   ensureSafeDir(out);
