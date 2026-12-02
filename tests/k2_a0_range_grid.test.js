@@ -49,7 +49,7 @@ function sealedDir({ days, fnB = rangeFn(100, 4, 1), fnE = rangeFn(50, 2, 2), ma
   fs.writeFileSync(path.join(dir, 'MANIFEST.json'), JSON.stringify({ files: manifest === 'array' ? Object.entries(entries).map(([file, e]) => ({ file, ...e })) : entries }));
   return { dir, lastOpen: T0 + (days * 96 - 1) * BAR };
 }
-const fomcFile = (lines) => { const f = path.join(tmp(), 'fomc.txt'); fs.writeFileSync(f, `${lines.join('\n')}\n`); return f; };
+const fomcFile = (meetings) => { const f = path.join(tmp(), 'fomc.json'); fs.writeFileSync(f, JSON.stringify({ contract: 'FOMC_CALENDAR_V1', version: 1, meetings: meetings.map((m) => (typeof m === 'string' ? { date: m, scheduled: true } : m)) })); return f; };
 const kOf = (days, fn, opts) => D.parseKlines(Buffer.from(csvOf(days, fn, opts)), { name: 'fx' });
 const prep = (days, fn, opts) => E.prepare({ ...kOf(days, fn, opts), sym: 'X' });
 
@@ -239,11 +239,10 @@ test('E3 stop rules: daily close beyond the stop line, label no longer RANGE, FO
   const P = scenarioP(50, crash); const lab = rangeLabels(P, 16, 49);
   const sim = E.simulate(P, lab, 1.0, SIM);
   const g = sim.grids[0];
-  assert.equal(g.reason, 'BREAKOUT_DOWN');
+  assert.equal(g.reason, 'STOP_TOUCH_DOWN', 'intraday touch (AMENDMENT_2 s1)');
   const sale = g.fills[g.fills.length - 1];
-  assert.equal(sale[1], 'S'); assert.equal(sale[0], P.daily.t[g.end_day]); assert.equal(sale[2], P.k.o[P.daily.first[g.end_day]], 'sold at the next 15m open');
-  assert.ok(P.daily.c[g.end_day - 1] < g.lo - g.atr1d, 'the daily close is below the stop line');
-  const rc = E.recomputeGrid(g.fills, 0.001);
+  assert.equal(sale[1], 'S'); const si = P.k.t.indexOf(sale[0]); assert.equal(sale[2], P.k.o[si], 'sold at the next 15m open'); assert.ok(P.k.l[si - 1] <= g.p_stop + 1e-9, 'the previous bar touched the stop line'); assert.ok(P.k.l.slice(P.daily.first[g.start_day], si - 1).every((x) => x > g.p_stop), 'no earlier touch');
+    const rc = E.recomputeGrid(g.fills, 0.001);
   close(rc.pnl, g.pnl, 1e-8); assert.ok(g.pnl < 0);
   // loss near the risk budget: the stop sale is just below the stop line, so within 25% above the budget and well above half
   assert.ok(g.loss_ratio > 0.5 && g.loss_ratio < 1.25, `loss ratio ${g.loss_ratio}`);
@@ -254,12 +253,12 @@ test('E3 stop rules: daily close beyond the stop line, label no longer RANGE, FO
   // label no longer RANGE
   const lab2 = rangeLabels(P, 16, 29); const s2 = E.simulate(scenarioP(50, oscFn), lab2, 1.0, SIM);
   assert.equal(s2.grids[0].reason, 'LABEL_END'); assert.equal(s2.grids[0].end_day, 31); // label of day 30 is UNKNOWN: stop at day 31 open
-  // FOMC: meeting on day 40 -> stop at the first bar of day 39, nothing on days 39 and 40, restart on day 41
+  // FOMC (ADDENDUM_1 s1): decision day 40 -> stop at the first bar of day 38 (decision day - 2, 00:00 UTC), nothing on days 38-40, restart on day 41
   const Pf = scenarioP(50, oscFn); const labf = rangeLabels(Pf, 16, 49);
   const s3 = E.simulate(Pf, labf, 1.0, { ...SIM, fomcDays: [Pf.daily.t[40]] });
   const gf = s3.grids.find((x) => x.reason === 'FOMC');
-  assert.ok(gf); assert.equal(gf.end_ts, Pf.daily.t[39]); assert.equal(gf.end_ts % DAY, 0);
-  assert.equal(s3.inMarket[39], 0); assert.equal(s3.inMarket[40], 0); assert.equal(s3.inMarket[41], 1);
+  assert.ok(gf); assert.equal(gf.end_ts, Pf.daily.t[38]); assert.equal(gf.end_ts % DAY, 0);
+  assert.equal(s3.inMarket[38], 0); assert.equal(s3.inMarket[39], 0); assert.equal(s3.inMarket[40], 0); assert.equal(s3.inMarket[41], 1);
   // restart is never in the same bar as a stop
   for (const x of s3.grids) assert.ok(s3.grids.every((y) => y === x || y.start_ts !== x.end_ts));
   // END_OF_DATA closes the open grid
@@ -350,7 +349,7 @@ test('G2 lines gate: BLOCKED unless a c17-n4-lines.js result for an A0 compositi
 // ---------------------------------------------------------------- runner end to end on a synthetic series
 const SPLITS = { isEnd: Date.UTC(2020, 7, 31), oosStart: Date.UTC(2020, 8, 1) };
 function runOnce(sd, out, pass, extra = {}) {
-  return R.runPass({ dataDir: sd.dir, outDir: out, pass, fomcFile: fomcFile(['2020-02-05', '2020-03-18']), expectLastOpen: sd.lastOpen, splits: SPLITS, ...extra });
+  return R.runPass({ dataDir: sd.dir, outDir: out, pass, fomcFile: fomcFile(['2019-12-11', { date: '2020-03-03', scheduled: false, announcedAt: '2020-03-03T15:00:00.000Z' }, '2020-03-18']), expectLastOpen: sd.lastOpen, splits: SPLITS, ...extra });
 }
 
 test('H1 end to end on synthetic series: pass A and pass B are byte-identical (G-AB), deterministic, resumable, writes only under --out, verdict BLOCKED on lines', () => {
@@ -473,4 +472,100 @@ test('A5 DATA_RULES_AMENDMENT_1 s2 and s1: usable time of a short bar = max(stor
   assert.ok('grids_across_gap' in res.results[0].readings.gap);
   const out2 = path.join(tmp(), 'o2'); runOnce(sd, out2, 'B');
   assert.equal(JSON.parse(fs.readFileSync(path.join(out2, 'data_seal.json'), 'utf8')).source_parity, 'NOT_CHECKED');
+});
+
+// ---------------------------------------------------------------- AMENDMENT_2 and ADDENDUM_1
+test('E6 AMENDMENT_2 s1: intraday touch stop; a gap past the stop line overshoots and is recorded, never hidden; the daily-close reading is only a sensitivity', () => {
+  // flat at 100 from the grid start, then a one-bar fall far below the stop line on day 20 (96 bars per day)
+  const fall = (i) => (i < 96 * 20 + 40 ? 100 : 70);
+  const P = scenarioP(40, fall); const lab = rangeLabels(P, 16, 38);
+  const g = E.simulate(P, lab, 1.0, SIM).grids[0];
+  assert.equal(g.reason, 'STOP_TOUCH_DOWN');
+  const sale = g.fills[g.fills.length - 1]; const si = P.k.t.indexOf(sale[0]);
+  assert.equal(sale[2], P.k.o[si]); assert.ok(P.k.l[si - 1] <= g.p_stop, 'the previous bar touched the line');
+  // the sale is at the next open (already 70 after the fall bar), so the loss is over the 150.75 budget: kept in loss_ratio
+  assert.ok(g.loss_ratio > 1, `gap overshoot recorded, loss ratio ${g.loss_ratio}`); close(E.recomputeGrid(g.fills, 0.001).pnl, g.pnl, 1e-8);
+  // exact budget when the next open is at the line: loss = risk to the cent (the sizing identity)
+  const smooth = (i) => (i < 96 * 20 + 40 ? 100 : Math.max(0, 100 - (i - 96 * 20 - 40) * 0.05));
+  const P2 = scenarioP(40, smooth); const g2 = E.simulate(P2, rangeLabels(P2, 16, 38), 1.0, SIM).grids[0];
+  assert.equal(g2.reason, 'STOP_TOUCH_DOWN'); assert.ok(g2.loss_ratio > 0.95 && g2.loss_ratio < 1.15, `loss ratio ${g2.loss_ratio}`);
+  // the literal daily-close reading stops later or equal and is selectable (sensitivity)
+  const d = E.simulate(P2, rangeLabels(P2, 16, 38), 1.0, { ...SIM, stopMode: 'DAILY_CLOSE' }).grids[0];
+  assert.equal(d.reason, 'BREAKOUT_DOWN'); assert.ok(d.end_ts >= g2.end_ts);
+  // upside touch
+  const rise = (i) => (i < 96 * 20 + 40 ? 100 : 100 + (i - 96 * 20 - 40) * 0.05);
+  const P3 = scenarioP(40, rise); const g3 = E.simulate(P3, rangeLabels(P3, 16, 38), 1.0, SIM).grids[0];
+  assert.equal(g3.reason, 'STOP_TOUCH_UP'); assert.equal(g3.fills[g3.fills.length - 1][1], 'S');
+});
+
+test('E7 ADDENDUM_1 s2: an unscheduled meeting stops at the first 15m open at or after announcedAt; no start before noStartBefore', () => {
+  const P = scenarioP(40, oscFn); const lab = rangeLabels(P, 16, 38);
+  const at = P.daily.t[25] + 5 * 3600000 + 7 * 60000; // 05:07 UTC
+  const g = E.simulate(P, lab, 1.0, { ...SIM, fomcUnscheduled: [at] }).grids[0];
+  assert.equal(g.reason, 'FOMC_UNSCHEDULED'); assert.equal(g.end_ts, P.daily.t[25] + 5 * 3600000 + 15 * 60000);
+  assert.equal(g.fills[g.fills.length - 1][2], P.k.o[P.k.t.indexOf(g.end_ts)]);
+  const late = E.simulate(P, lab, 1.0, { ...SIM, noStartBefore: P.daily.t[20] });
+  assert.ok(late.grids.every((x) => x.start_ts >= P.daily.t[20])); assert.ok(late.skipped.before_start > 0);
+});
+
+test('I1 FOMC table: decision days, cancelled meeting dropped, unscheduled needs announcedAt (else REFUSED), sha pin, contract', () => {
+  const mk = (j) => { const f = path.join(tmp(), 't.json'); fs.writeFileSync(f, JSON.stringify(j)); return f; };
+  const base = { contract: 'FOMC_CALENDAR_V1', meetings: [
+    { date: '2020-01-29', scheduled: true },
+    { date: '2020-03-03', scheduled: false, announcedAt: '2020-03-03T15:00:00.000Z' },
+    { date: '2020-03-15', scheduled: false, announcedAt: '2020-03-15T21:00:00.000Z' },
+    { date: '2020-03-18', scheduled: true, cancelledAt: '2020-03-15T21:00:00.000Z' },
+    { date: '2020-04-29', scheduled: true }] };
+  const f = D.loadFomc(mk(base));
+  assert.deepEqual(f.routine, [Date.UTC(2020, 0, 29), Date.UTC(2020, 3, 29)], 'the cancelled meeting no longer counts once cancelled');
+  assert.deepEqual(f.unscheduled, [Date.parse('2020-03-03T15:00:00Z'), Date.parse('2020-03-15T21:00:00Z')]);
+  assert.equal(f.first_meeting, Date.UTC(2020, 0, 29)); assert.equal(f.no_start_before, Date.UTC(2020, 0, 29));
+  // routine stop: decision day - 2 for ALL meetings
+  assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 27), f.routine), true); assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 26), f.routine), false);
+  assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 29), f.routine), true); assert.equal(E.fomcBlackout(Date.UTC(2020, 3, 30), f.routine), false);
+  const bad = JSON.parse(JSON.stringify(base)); delete bad.meetings[1].announcedAt;
+  assert.throws(() => D.loadFomc(mk(bad)), { code: 'FOMC_UNSCHEDULED_NO_ANNOUNCEDAT' });
+  assert.throws(() => D.loadFomc(mk({ ...base, contract: 'X' })), { code: 'FOMC_CONTRACT' });
+  assert.throws(() => D.loadFomc(mk(base), { pinSha256: '0'.repeat(64) }), { code: 'FOMC_SHA_MISMATCH' });
+  const ok = D.loadFomc(mk(base), { pinSha256: sha(fs.readFileSync(mk(base))) }); assert.equal(ok.pinned, true);
+  assert.equal(D.FOMC_TABLE_SHA256, '7d83a98510c92f70372fd68b6f0d5bba675545b235c7fd343b44708c6e1e7230');
+});
+
+test('I2 FOMC supplement (2019-12-11): named file with source and pinned sha; unverified -> no grid before the table start and the IS window starts there; verified -> from 2019-12-01', () => {
+  const tbl = path.join(tmp(), 't.json'); fs.writeFileSync(tbl, JSON.stringify({ contract: 'FOMC_CALENDAR_V1', meetings: [{ date: '2020-01-29', scheduled: true }] }));
+  const sup = path.join(tmp(), 's.json'); const stext = JSON.stringify({ source: 'https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm', meetings: [{ date: '2019-12-11', scheduled: true }] });
+  fs.writeFileSync(sup, stext); const ssha = sha(Buffer.from(stext));
+  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup }), { code: 'FOMC_SUPPLEMENT_UNPINNED' });
+  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: '1'.repeat(64) }), { code: 'FOMC_SUPPLEMENT_SHA_MISMATCH' });
+  const unv = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha });
+  assert.ok(unv.routine.includes(Date.UTC(2019, 11, 11))); assert.equal(unv.supplement.sha256, ssha); assert.equal(unv.supplement.verified, null);
+  assert.equal(unv.no_start_before, Date.UTC(2020, 0, 29));
+  const ver = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: 'ops-coord 12-05: matches the Fed calendar' });
+  assert.equal(ver.no_start_before, 0);
+  // the IS window follows
+  const dayT = Array.from({ length: 120 }, (_, i) => T0 + i * DAY);
+  const r = T.splitRanges(dayT, { isEnd: T0 + 100 * DAY, oosStart: T0 + 101 * DAY, isStart: Date.UTC(2020, 0, 29) });
+  assert.equal(dayT[r.IS[0]], Date.UTC(2020, 0, 29)); assert.equal(T.splitRanges(dayT, { isEnd: T0 + 100 * DAY, oosStart: T0 + 101 * DAY, isStart: 0 }).IS[0], 0);
+  // end to end: the unverified run records it in data_seal and starts no grid before 2020-01-29
+  const sd = sealedDir({ days: 330 }); const out = path.join(tmp(), 'o');
+  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', fomcFile: tbl, fomcSupplement: sup, fomcSupplementSha256: ssha, expectLastOpen: sd.lastOpen, splits: SPLITS });
+  const seal = JSON.parse(fs.readFileSync(path.join(out, 'data_seal.json'), 'utf8'));
+  assert.equal(seal.fomc.no_start_before, '2020-01-29'); assert.equal(seal.fomc.supplement.sha256, ssha); assert.equal(seal.fomc.sha256, sha(fs.readFileSync(tbl)));
+  assert.match(seal.stop_rule, /intraday touch/);
+});
+
+test('I3 results carry the amendment readings: stop rule, daily-close sensitivity (non-decisional), deployed-capital comparator (report only), risk overshoot, would-be verdict marked non-decisional', () => {
+  const sd = sealedDir({ days: 330 }); const out = path.join(tmp(), 'o');
+  const f = fomcFile(['2019-12-11', '2020-03-18']);
+  R.runPass({ dataDir: sd.dir, outDir: out, pass: 'A', fomcFile: f, expectLastOpen: sd.lastOpen, splits: SPLITS });
+  const res = JSON.parse(fs.readFileSync(path.join(out, 'results_BTCUSDT.json'), 'utf8'));
+  const rd = res.results.find((x) => x.readings.periods.FULL.grids > 0).readings;
+  assert.equal(rd.sensitivity_daily_close.non_decisional, true); assert.ok(rd.sensitivity_daily_close.periods.FULL);
+  assert.ok('deployed_capital_mean' in rd.periods.FULL && rd.periods.FULL.deployed_capital_mean > 0 && 'grid_ret_on_deployed' in rd.periods.FULL);
+  assert.ok('loss_over_risk' in rd.risk);
+  assert.ok(!Object.keys(rd.stop_reasons).some((x) => x.startsWith('BREAKOUT_')), 'the decisional stop is the intraday touch');
+  const dec = JSON.parse(fs.readFileSync(path.join(out, 'decision.json'), 'utf8'));
+  assert.equal(dec.decision.verdict_zh, '风险否决未判定'); assert.equal(dec.decision.verdict_if_lines_pass_non_decisional, true);
+  assert.ok(dec.risk_readings_selected.BTCUSDT); assert.equal(dec.powered_min_oos_grids, 30); assert.equal(T.MIN_OOS_GRIDS, 30);
+  assert.match(dec.stop_rule, /intraday touch/);
 });
