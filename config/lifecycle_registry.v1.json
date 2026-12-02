@@ -81,13 +81,9 @@
       "risk_basis": "SIGNED_SHARE",
       "risk_basis_value": "combined initial-risk cap 452.25 USDT x m (15% of 3000); max 3 non-major names; per-trade 150.75 USDT",
       "risk_basis_source": "smartflow-HK config/production-parameter-versions.json:257 (nonMajorCombinedRiskCapUsdt v2=452.25), :200 (nonMajorMax v2=3)",
-      "risk_basis_note": "Module-level signed cap inside a multi-module book (A13 / A18 C18.3 (i)).",
+      "risk_basis_note": "Module-level signed cap inside a multi-module book (A13 / A18 C18.3 (i)). Unverified candidate fallback, not a signed version: superseded parameter version v1 (nonMajorCombinedRiskCapUsdt 603 USDT) at smartflow-HK config/production-parameter-versions.json:257, file sha12 e142f593256c.",
       "multiplier": 1.0,
-      "fallback": {
-        "file": "smartflow-HK config/production-parameter-versions.json:257 (nonMajorCombinedRiskCapUsdt v1 = 603, superseded by v2 = 452.25)",
-        "sha": "e142f593256c",
-        "status": "PREVIOUS_PARAMETER_VERSION_SIGNED_STATUS_NOT_VERIFIED"
-      },
+      "fallback": "NONE",
       "history": [
         {
           "at": "2026-12-02T13:30:00+08:00",

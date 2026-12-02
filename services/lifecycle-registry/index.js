@@ -10,7 +10,7 @@
  *   - risk_basis SIGNED_SHARE|PER_TRADE_RISK, plus UNKNOWN_PENDING_OPS_READ which is accepted for state SHADOW only;
  *   - multiplier: never above 1.0 (LC-2) unless the caller states `l4bInEffect: true` (then at most 1.5);
  *     the default is false and the registry file has no way to switch it on;
- *   - fallback: 'NONE' or {file, sha}; history: non-empty list of state changes.
+ *   - fallback: 'NONE' or {file, sha} with a full 64-hex sha of a signed version; history: non-empty list of state changes.
  * Fails closed: validate() throws LifecycleRegistryError with a code and the offending path.
  */
 const fs = require('fs');
@@ -28,6 +28,7 @@ const MULTIPLIER_MAX_L4B = 1.5;
 const LEGACY_MIN_TRADES = 40;
 const LEGACY_MIN_TRADING_DAYS = 120;
 const SHA = /^[0-9a-f]{8,64}$/;
+const SHA64 = /^[0-9a-f]{64}$/; // a fallback is a signed version cited by FULL sha (plan-coord 2026-12-02)
 
 class LifecycleRegistryError extends Error {
   constructor(code, detail) { super(detail ? `${code}:${detail}` : code); this.code = code; this.detail = detail || null; }
@@ -70,7 +71,7 @@ function validateModule(m, i, opts) {
   if (m.multiplier > cap) fail('LIFECYCLE_MULTIPLIER_ABOVE_CAP', `${where}.multiplier:${m.multiplier}>${cap}`);
   // fallback
   if (m.fallback !== 'NONE') {
-    if (!isObject(m.fallback) || !isText(m.fallback.file) || !SHA.test(m.fallback.sha || '')) fail('LIFECYCLE_FALLBACK', `${where}.fallback`);
+    if (!isObject(m.fallback) || !isText(m.fallback.file) || !SHA64.test(m.fallback.sha || '')) fail('LIFECYCLE_FALLBACK', `${where}.fallback`);
   }
   // history
   if (!Array.isArray(m.history) || !m.history.length) fail('LIFECYCLE_HISTORY', `${where}.history`);
