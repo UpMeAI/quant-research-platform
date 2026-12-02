@@ -1,6 +1,6 @@
 'use strict';
 /**
- * LIFECYCLE_REGISTRY_V1 P0 (STRATEGY_LIFECYCLE_V1 signed b2dfbde6 sec 1, sec 6 P0, LC-2, LC-7).
+ * LIFECYCLE_REGISTRY_V1 P0 (STRATEGY_LIFECYCLE_V1 signed b2dfbde6 sec 1, sec 6 P0, LC-2; LC-7 registry-data part only).
  * Data and validator only; no production wiring.
  */
 require('./_env');
@@ -187,7 +187,7 @@ test('back-registration: every multiplier is exactly 1.0; no FACTOR rows; C17.TR
 test('back-registration: no K2 expected distribution was read, so every row is LEGACY_BASELINE with M1/M2 INSUFFICIENT; K2 files are candidates only', () => {
   for (const m of RAW.modules) {
     assert.equal(m.baseline_kind, 'LEGACY_BASELINE', m.module_id);
-    assert.equal(m.baseline.source_sha, 'c4a3ed148ce4f7a6e56044963c4305a9149aa940f3052e47fb00e4a112c4a05b');
+    assert.equal(m.baseline.source_sha, 'b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2'); // the signed contract that defines LEGACY_BASELINE, not the risk table
     for (const c of m.baseline.k2_candidates) { assert.match(c.sha256, /^[0-9a-f]{64}$/); assert.equal(c.distribution_verified, false); }
   }
 });
@@ -229,7 +229,7 @@ const walk = (value, visit, where = '$') => {
 };
 const hits = (doc) => { const out = []; walk(doc, (kind, s, where) => { const low = s.toLowerCase(); for (const t of FORBIDDEN) if (low.includes(t)) out.push(`${where}:${t}`); }); return out; };
 
-test('LC-7: registry data carries no market-state, regime or macro-stage reading in any key or value', () => {
+test('LC-7 (registry-data part only; the monitor-rejection test stays open for P1): registry data carries no market-state, regime or macro-stage reading in any key or value', () => {
   assert.deepEqual(hits(RAW), []);
 });
 
@@ -259,4 +259,62 @@ test('nothing in production code requires the lifecycle registry (P2 wires it)',
   };
   for (const d of ['services', 'apps', 'adapters', 'packages', 'tools', 'ops']) { const dir = path.join(root, d); if (fs.existsSync(dir)) scan(dir); }
   assert.deepEqual(offenders, []);
+});
+
+// ---- round 3 (plan-coord rulings 2026-12-02 13:5x CST) ---------------------------------------------------------------
+test('every baseline, evidence and fallback sha must be a full 64-hex sha (8 to 63 hex refused)', () => {
+  for (const sha of ['e142f593256c', 'a'.repeat(8), 'a'.repeat(63)]) {
+    let doc = copy(); doc.modules[0].baseline.source_sha = sha; refuses(doc, 'LIFECYCLE_BASELINE_SOURCE_SHA');
+    doc = copy(); doc.modules[0].history[0].evidence_sha = sha; refuses(doc, 'LIFECYCLE_HISTORY');
+    doc = copy(); doc.modules[0].fallback = { file: 'x.md', sha }; refuses(doc, 'LIFECYCLE_FALLBACK');
+  }
+});
+
+test('registry data: all 29 rows have fallback NONE (no signed previous version is cited in P0)', () => {
+  assert.equal(RAW.modules.length, 29);
+  assert.ok(RAW.modules.every((m) => m.fallback === 'NONE'));
+});
+
+test('C17.NON_MAJOR note: v1 is an unverified candidate; 12-hex e142f593256c is the CURRENT parameter file holding v2', () => {
+  const note = firstWhere(RAW, (m) => m.module_id === 'C17.NON_MAJOR').risk_basis_note;
+  assert.match(note, /Unverified candidate/);
+  assert.match(note, /CURRENT parameter file that holds v2/);
+  assert.match(note, /not of v1/);
+});
+
+test('CARRY.V2_SHADOW stays UNKNOWN_PENDING_OPS_READ with the one-reading note', () => {
+  const m = firstWhere(RAW, (x) => x.module_id === 'CARRY.V2_SHADOW');
+  assert.equal(m.risk_basis, 'UNKNOWN_PENDING_OPS_READ');
+  assert.match(m.risk_basis_note, /One reading applies to both: strict module-level \(13:26 ruling\)/);
+});
+
+test('LEGACY_BASELINE states its window: first 60 trading days after go-live, start date or a reason, not out-of-sample (sec 1 line 41)', () => {
+  let doc = copy(); delete doc.modules[0].baseline.window; refuses(doc, 'LIFECYCLE_LEGACY_WINDOW');
+  doc = copy(); doc.modules[0].baseline.window.trading_days = 30; refuses(doc, 'LIFECYCLE_LEGACY_WINDOW');
+  doc = copy(); doc.modules[0].baseline.window.not_out_of_sample = false; refuses(doc, 'LIFECYCLE_LEGACY_WINDOW');
+  doc = copy(); doc.modules[0].baseline.window.window_start = null; delete doc.modules[0].baseline.window.window_start_reason; refuses(doc, 'LIFECYCLE_LEGACY_WINDOW');
+  doc = copy(); doc.modules[0].baseline.window.window_start = '12/02/2026'; refuses(doc, 'LIFECYCLE_LEGACY_WINDOW');
+  doc = copy(); doc.modules[0].baseline.window.window_start = '2026-11-01'; assert.doesNotThrow(() => lc.validate(doc));
+  for (const m of RAW.modules) {
+    assert.equal(m.baseline.window.basis, 'FIRST_60_TRADING_DAYS_AFTER_GO_LIVE', m.module_id);
+    assert.match(m.baseline.window.quote, /前 ★ 60 个交易日/);
+  }
+});
+
+test('baseline.source_sha points at the signed contract that defines LEGACY_BASELINE, not at the risk table; the table stays in risk_basis_table', () => {
+  assert.equal(RAW.contract_ref.sha256, 'b2dfbde659f9a37965c9b748abe4ce8107d2db85dc69f43f6b4b4a9669b5cae2');
+  for (const m of RAW.modules) {
+    assert.equal(m.baseline.source_sha, RAW.contract_ref.sha256, m.module_id);
+    assert.notEqual(m.baseline.source_sha, RAW.risk_basis_table.sha256);
+    assert.equal(m.baseline.distribution, null);
+    assert.ok(m.baseline.distribution_reason.length > 20);
+  }
+});
+
+test('history.at is a real ISO time (not the rounded 13:30 placeholder) and every K2 candidate carries a one-line reason', () => {
+  for (const m of RAW.modules) {
+    assert.match(m.history[0].at, /^2026-12-02T\d\d:\d\d:\d\d\+08:00$/);
+    assert.notEqual(m.history[0].at, '2026-12-02T13:30:00+08:00');
+    for (const c of m.baseline.k2_candidates) assert.ok(typeof c.reason === 'string' && c.reason.length > 20 && !/[\r\n]/.test(c.reason), m.module_id);
+  }
 });
