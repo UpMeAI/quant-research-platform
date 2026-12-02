@@ -544,9 +544,12 @@ test('I2 FOMC supplement (2019-12-11): named file with source and pinned sha; un
   assert.equal(unv.no_start_before, Date.UTC(2020, 0, 29));
   const ver = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok, supplementRecordFile: rec });
   assert.equal(ver.no_start_before, 0); assert.equal(ver.supplement.verified.record_sha256, rsha);
-  for (const bad of ['未能核对: Fed page unreachable', 'MISMATCH: 2019-12-11 not listed', 'ops-coord 12-05: matches the Fed calendar', '', `${tok} `, tok.replace('supplement=', 'supplement=0')]) assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: bad, supplementRecordFile: rec }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, bad);
-  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, 'record file missing');
-  assert.throws(() => D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok.replace(/record=[0-9a-f]{64}/, `record=${'0'.repeat(64)}`), supplementRecordFile: rec }), { code: 'FOMC_SUPPLEMENT_VERIFIED_TOKEN' }, 'record sha differs');
+  for (const bad of ['未能核对: Fed page unreachable', 'MISMATCH: 2019-12-11 not listed', 'ops-coord 12-05: matches the Fed calendar', '', `${tok} `, tok.replace('supplement=', 'supplement=0')]) {
+    const x = D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: bad, supplementRecordFile: rec });
+    assert.equal(x.supplement.verified, null, bad); assert.equal(x.no_start_before, Date.UTC(2020, 0, 29), bad);
+  }
+  assert.equal(D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok }).supplement.verified, null, 'record file missing -> unverified');
+  assert.equal(D.loadFomc(tbl, { supplementFile: sup, supplementSha256: ssha, supplementVerified: tok.replace(/record=[0-9a-f]{64}/, `record=${'0'.repeat(64)}`), supplementRecordFile: rec }).supplement.verified, null, 'record sha differs -> unverified');
   // the IS window follows
   const dayT = Array.from({ length: 120 }, (_, i) => T0 + i * DAY);
   const r = T.splitRanges(dayT, { isEnd: T0 + 100 * DAY, oosStart: T0 + 101 * DAY, isStart: Date.UTC(2020, 0, 29) });
@@ -638,6 +641,8 @@ test('J5 F6: the supplement adds only the 2019-12-11 meeting', () => {
     const [f, h] = mk([row]); assert.throws(() => D.loadFomc(tbl, { supplementFile: f, supplementSha256: h }), { code: 'FOMC_SUPPLEMENT_ROW' }, JSON.stringify(row));
   }
   const [f, h] = mk([{ date: '2019-12-11', scheduled: true }]); assert.ok(D.loadFomc(tbl, { supplementFile: f, supplementSha256: h }).routine.includes(Date.UTC(2019, 11, 11)));
+  const [dup, dupSha] = mk([{ date: '2019-12-11', scheduled: true }, { date: '2019-12-11', scheduled: true }]);
+  assert.throws(() => D.loadFomc(tbl, { supplementFile: dup, supplementSha256: dupSha }), { code: 'FOMC_SUPPLEMENT_ROW_COUNT' });
 });
 
 test('J6 F9: the pooled DSR/PBO series start at the first in-effect IS day', () => {

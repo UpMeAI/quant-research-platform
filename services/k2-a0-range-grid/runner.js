@@ -137,10 +137,11 @@ function runPass(opts) {
   const smoke = !!opts.slice;
   const testMode = opts.testMode === true; // programmatic only (the CLI cannot set it): relaxes the decision-run pins for synthetic fixtures; recorded in every header
   if (!smoke && opts.linesFile) throw new D.RefusalError('LINES_FILE_NOT_ALLOWED', 'a decision run does not read --lines: H1/H2 stays BLOCKED until a signed composition rule exists (AMENDMENT_3 s3)');
-  if (!smoke && !testMode && (capital !== DEFAULTS.capital || m !== DEFAULTS.m)) throw new D.RefusalError('DECISION_RUN_OVERRIDE', `a decision run uses K = ${DEFAULTS.capital} and m = ${DEFAULTS.m}; got K , m ${m}`); // F11
+  if (!smoke && !testMode && (capital !== DEFAULTS.capital || m !== DEFAULTS.m)) throw new D.RefusalError('DECISION_RUN_OVERRIDE', `a decision run uses K = ${DEFAULTS.capital} and m = ${DEFAULTS.m}; got K ${capital}, m ${m}`); // F11
   if (!smoke && symbols.join() !== D.SYMBOLS.join()) throw new D.RefusalError('TRIAL_COUNT', `a decision run is BTCUSDT+ETHUSDT (81 x 2 = ${T.N_NEW} trials, N = ${T.N_FAMILY}); got ${symbols.join()}`);
   const t0 = Date.now();
   const seal = D.verifySealed(opts.dataDir, { symbols }); // REFUSES before any payload is parsed
+  if (!smoke && !testMode && opts.fomcSha256 !== D.FOMC_TABLE_SHA256) throw new D.RefusalError('FOMC_NOT_PINNED_TABLE', `a decision run must explicitly pin ${D.FOMC_TABLE_SHA256}`);
   const fomc = D.loadFomc(opts.fomcFile, { pinSha256: opts.fomcSha256 || null, supplementFile: opts.fomcSupplement || null, supplementSha256: opts.fomcSupplementSha256 || null,
     supplementVerified: opts.fomcSupplementVerified === undefined ? null : opts.fomcSupplementVerified, supplementRecordFile: opts.fomcSupplementRecord || null });
   if (!smoke && !testMode && fomc.sha256 !== D.FOMC_TABLE_SHA256) throw new D.RefusalError('FOMC_NOT_PINNED_TABLE', `a decision run needs the table ${D.FOMC_TABLE_SHA256}; got ${fomc.sha256}`); // F2

@@ -238,18 +238,19 @@ function loadFomc(file, { pinSha256 = null, supplementFile = null, supplementSha
     if (supplementSha256 !== ssha) throw new RefusalError('FOMC_SUPPLEMENT_SHA_MISMATCH', `want ${supplementSha256} got ${ssha}`);
     let s; try { s = JSON.parse(sb.toString('utf8')); } catch (e) { throw new RefusalError('FOMC_SUPPLEMENT_NOT_JSON'); }
     if (!s || typeof s.source !== 'string' || !s.source || !Array.isArray(s.meetings) || !s.meetings.length) throw new RefusalError('FOMC_SUPPLEMENT_CONTRACT');
-    // F6: the supplement adds the 2019-12-11 meeting and nothing else
+    // F6: the supplement adds exactly one row: the missing 2019-12-11 meeting.
+    if (s.meetings.length !== 1) throw new RefusalError('FOMC_SUPPLEMENT_ROW_COUNT', String(s.meetings.length));
     for (const m of s.meetings) { if (m.date !== SUPPLEMENT_DATE || m.scheduled === false || m.cancelledAt) throw new RefusalError('FOMC_SUPPLEMENT_ROW', JSON.stringify(m)); }
     for (const m of s.meetings) take(m);
-    // F3: one exact token binds the supplement sha256 and the verification record sha256; anything else is a refusal (an unverified supplement passes no token)
+    // F3: one exact token binds the supplement and verification-record bytes. Any
+    // other text is explicitly UNVERIFIED (AMENDMENT_3 s4), never an authority.
     let verified = null;
     if (supplementVerified !== null && supplementVerified !== undefined) {
       const mt = /^FOMC_SUPPLEMENT_VERIFIED supplement=([0-9a-f]{64}) record=([0-9a-f]{64})$/.exec(String(supplementVerified));
-      if (!mt) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'not the exact token');
-      if (mt[1] !== ssha) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'supplement sha256 differs');
-      if (!supplementRecordFile) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'the verification record file is missing');
-      if (sha256Buf(fs.readFileSync(supplementRecordFile)) !== mt[2]) throw new RefusalError('FOMC_SUPPLEMENT_VERIFIED_TOKEN', 'record sha256 differs');
-      verified = { token: String(supplementVerified), record_sha256: mt[2] };
+      if (mt && mt[1] === ssha && supplementRecordFile && fs.existsSync(supplementRecordFile)
+          && sha256Buf(fs.readFileSync(supplementRecordFile)) === mt[2]) {
+        verified = { token: String(supplementVerified), record_sha256: mt[2] };
+      }
     }
     supplement = { source: s.source, sha256: ssha, meetings: s.meetings.map((m) => m.date), verified };
   }
