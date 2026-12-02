@@ -1,0 +1,4233 @@
+{
+  "deployed": {
+    "ashare-v6": {
+      "repo": "ashare-v6",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+      "deployed_as": "r14 DEPLOYED 2026-12-01 16:37 CST, Mac image ashare-v6-main:6c38002a"
+    },
+    "smartflow": {
+      "repo": "smartflow",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+      "deployed_as": "HK HEAD d8baa7c0 read-only rev-parse 2026-12-02 12:56 CST"
+    }
+  },
+  "migration": [
+    {
+      "factor_id": "CN_A.MOM.RS60_MARKET_PCT",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component RS_MARKET (weight 0.3) of the five-stage composite; the composite orders the candidates (shadow book, bindingCapital false)",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:281@6c38002a; src/stock-book/five-stage/shortlist.js:338@6c38002a; src/stock-book/five-stage/shortlist.js:362@6c38002a; src/stock-book/five-stage/shortlist.js:391@6c38002a; config/v6/research/stock_book_five_stage_v4.json:95@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 281,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const rs60Pct = percentileMap(securityIds.map((id) => [id, finite(universe.get(id)?.relative_strength_60)]));"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 338,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "RS_MARKET: rs60Pct.has(id) ? 100 * rs60Pct.get(id) : null,"
+            }
+          ],
+          "note": "enters the composite as component RS_MARKET"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 362,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const base = round4(components.filter((item) => item.state === 'EVALUATED')"
+            }
+          ],
+          "note": "weighted sum of the components"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 391,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const ordered = tieBreak"
+            }
+          ],
+          "note": "candidates are ordered by composite"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 95,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"RS_MARKET\": 0.3,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A.MOM.RS20_UNIT_PCT",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component LEADERSHIP (weight 0.2) of the five-stage composite (percentile within the stock's mainline unit)",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:325@6c38002a; src/stock-book/five-stage/shortlist.js:339@6c38002a; src/stock-book/five-stage/shortlist.js:362@6c38002a; config/v6/research/stock_book_five_stage_v4.json:96@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 325,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "for (const [id, pct] of percentileMap(ids.map((id) => [id, finite(universe.get(id)?.relative_strength_20)]))) leadership.set(id, pct);"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 339,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "LEADERSHIP: leadership.has(id) ? 100 * leadership.get(id) : null,"
+            }
+          ],
+          "note": "enters the composite as component LEADERSHIP"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 362,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const base = round4(components.filter((item) => item.state === 'EVALUATED')"
+            }
+          ],
+          "note": "weighted sum of the components"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 96,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"LEADERSHIP\": 0.2,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A.QUALITY.STRUCTURAL_SCORE",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "NONCONFORMING_D4",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component QUALITY (weight 0.2) of the five-stage composite; also a WEAK penalty condition when structuralState is below QUALIFIED (QUALITY_BELOW_QUALIFIED_BAND, -10 points on the composite); it excludes nothing by itself",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:340@6c38002a; src/stock-book/five-stage/shortlist.js:195@6c38002a; src/stock-book/five-stage/shortlist.js:364@6c38002a; config/v6/research/stock_book_five_stage_v4.json:97@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 340,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "QUALITY: type.primaryType && finite(type.structuralScore) != null ? type.structuralScore : null,"
+            }
+          ],
+          "note": "enters the composite as component QUALITY"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 195,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "weak('QUALITY', 'QUALITY_BELOW_QUALIFIED_BAND'),"
+            }
+          ],
+          "note": "condition: weak penalty, not an exclusion"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 364,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const penaltyTotal = conditions.reduce((s, item) => s + item.points, 0);"
+            }
+          ],
+          "note": "penalty points are subtracted from the composite"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 97,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"QUALITY\": 0.2,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ],
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D4 (单股簿 ③ 综合分: 质量、盈利、估值共占 40% 权重)",
+      "verdict": {
+        "state": "CONFIRMED",
+        "expected_zh": "任务书：已有条目，确认真实用途（排序或闸），排序则记 D4",
+        "actual_zh": "排序：structuralScore 原值是综合分的 QUALITY 分量，权重 0.2；另作质量条件（WEAK 扣 10 分），不是排除闸。真实用途 RANK，记 NONCONFORMING_D4。"
+      }
+    },
+    {
+      "factor_id": "CN_A.GROWTH.NETPROFIT_YOY_PCT",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "NONCONFORMING_D4",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component EARNINGS (weight 0.1) of the five-stage composite; also a WEAK penalty condition when netprofit_yoy is not positive (non-cyclical types)",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:341@6c38002a; src/stock-book/five-stage/shortlist.js:186@6c38002a; config/v6/research/stock_book_five_stage_v4.json:98@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 341,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "EARNINGS: earningsPct.has(id) ? 100 * earningsPct.get(id) : null,"
+            }
+          ],
+          "note": "enters the composite as component EARNINGS"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 186,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "weak('EARNINGS', 'EARNINGS_NOT_POSITIVE'),"
+            }
+          ],
+          "note": "condition: weak penalty"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 98,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"EARNINGS\": 0.1,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ],
+      "patch": {
+        "class": "GROWTH",
+        "class_reason_zh": null
+      },
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D4 (单股簿 ③ 综合分: 质量、盈利、估值共占 40% 权重)"
+    },
+    {
+      "factor_id": "CN_A.VALUE.VALUATION_GATE_INV",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "NONCONFORMING_D4",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component VALUATION (weight 0.1) = 100 x (1 - gateScore) of the five-stage composite. The same valuation gate also has two other outputs that act as gates: BLOCKED_BY_RULE penalty (25 points) and an entry veto (VALUATION_ENTRY_VETO) when valuationEligibility is BLOCK",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:342@6c38002a; src/stock-book/five-stage/shortlist.js:198@6c38002a; src/stock-book/five-stage/shortlist.js:518@6c38002a; config/v6/research/stock_book_five_stage_v4.json:99@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 342,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "VALUATION: gateEvaluable(gate) && finite(gate.gateScore) != null ? 100 * (1 - gate.gateScore) : null,"
+            }
+          ],
+          "note": "enters the composite as component VALUATION"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 198,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "gate.valuationEligibility === 'BLOCK' ? blocked('VALUATION', `VALUATION_BLOCKED:${gate.longTermGate}`)"
+            }
+          ],
+          "note": "the gate's eligibility output: BLOCKED_BY_RULE penalty (a different output of the gate)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 518,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const veto = row.gate && gateEvaluable(row.gate) && row.gate.valuationEligibility === 'BLOCK';"
+            }
+          ],
+          "note": "entry veto reads valuationEligibility, not gateScore"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 99,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"VALUATION\": 0.1,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ],
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D4 (单股簿 ③ 综合分: 质量、盈利、估值共占 40% 权重)",
+      "verdict": {
+        "state": "CONFIRMED",
+        "expected_zh": "任务书：已有条目，确认真实用途（排序或闸），排序则记 D4",
+        "actual_zh": "两者都有：本条读数（100×(1−gateScore)）是综合分的 VALUATION 分量（权重 0.1），用途 RANK，记 NONCONFORMING_D4；同一估值闸的 valuationEligibility 另作条件罚分（BLOCK 扣 25）和入场否决（VALUATION_ENTRY_VETO），那是闸的另一路输出，不是本条读数。"
+      }
+    },
+    {
+      "factor_id": "CN_A.MAINLINE.UNIT_SCORE",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: component MAINLINE (weight 0.1) of the five-stage composite (the unit score of the stock's mainline unit)",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:343@6c38002a; config/v6/research/stock_book_five_stage_v4.json:100@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 343,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "MAINLINE: finite(unit.mainlineScore),"
+            }
+          ],
+          "note": "enters the composite as component MAINLINE"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 100,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"MAINLINE\": 0.1"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ],
+      "patch": {
+        "class": "MAINLINE",
+        "class_reason_zh": null
+      }
+    },
+    {
+      "factor_id": "CN_A.COMPOSITE.STOCK_BOOK_V4",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "NONCONFORMING_D4",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: the composite orders the stage-3 candidates (byComposite / ordered); shadow stock book, bindingCapital false, realOrder 0; quality 0.2 + earnings 0.1 + valuation 0.1 = 40% fundamental weight",
+      "use_evidence": "src/stock-book/five-stage/shortlist.js:362@6c38002a; src/stock-book/five-stage/shortlist.js:368@6c38002a; src/stock-book/five-stage/shortlist.js:391@6c38002a; config/v6/research/stock_book_five_stage_v4.json:12@6c38002a; config/v6/research/stock_book_five_stage_v4.json:15@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 362,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const base = round4(components.filter((item) => item.state === 'EVALUATED')"
+            }
+          ],
+          "note": "weighted sum of the components"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 368,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "composite: factorTerm ? round4(base + factorTerm.appliedPoints - penaltyTotal) : round4(base - penaltyTotal),"
+            }
+          ],
+          "note": "composite = base - penalty (plus factorPoints only when FACTOR_MODULE_V1 is not OFF)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 391,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const ordered = tieBreak"
+            }
+          ],
+          "note": "candidates ordered by composite"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 12,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"bindingCapital\": false,"
+            }
+          ],
+          "note": "shadow rule record"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_book_five_stage_v4.json",
+          "sha256": "55b818a1b62b1cfa767d5eec28c2f23190c6a51c56895eebeccbefd7bf05077a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 15,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"realOrder\": 0,"
+            }
+          ],
+          "note": "shadow rule record"
+        }
+      ],
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D4 (单股簿 ③ 综合分: 质量、盈利、估值共占 40% 权重)",
+      "verdict": {
+        "state": "CONFIRMED",
+        "expected_zh": "任务书：已有条目，确认真实用途（排序或闸），排序则记 D4",
+        "actual_zh": "排序：综合分给候选排序；基本面三项合计权重 0.4，记 NONCONFORMING_D4。部署版 shortlist.js 在综合分里另有 FACTOR_MODULE_V1 加分项，默认关（配置记录无 factorModule 块），本条按现行配置登记。"
+      }
+    },
+    {
+      "factor_id": "CN_A_IND.MOM.INDUSTRY_RS60_PCT",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: term (weight 0.4) of the mainline score that ranks industry units",
+      "use_evidence": "src/stock-book/five-stage/mainline-ranking.js:160@6c38002a; src/stock-book/five-stage/mainline-ranking.js:258@6c38002a; src/stock-book/five-stage/mainline-ranking.js:468@6c38002a; config/v6/research/mainline_ranking_v7.json:79@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 160,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "industryRs60: value('industry_rs60'"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "row.mainlineScore = round4(100 * (w.industryRs60Pct * x.industryRs60Pct + w.industryTrendBreadth * x.industryTrendBreadth"
+            }
+          ],
+          "note": "mainline score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 468,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const ranked = rows.filter((row) => row.mainlineScore != null).toSorted(byScore);"
+            }
+          ],
+          "note": "units ranked by score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/mainline_ranking_v7.json",
+          "sha256": "69a9471a61fe8963990dd6e1c46948a16a377a9c946b39bc29628445084f6ea8",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 79,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"industryRs60Pct\": 0.4,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A_IND.MOM.TREND_BREADTH",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: term (weight 0.3) of the mainline score; the same value is also the admission floor and the decay/exit/mania evidence of the mainline rule (MAINLINE_BELOW_FLOOR:TREND_BREADTH, MAINLINE_EXCLUDED:EXIT_EVIDENCE)",
+      "use_evidence": "src/stock-book/five-stage/mainline-ranking.js:161@6c38002a; src/stock-book/five-stage/mainline-ranking.js:258@6c38002a; src/stock-book/five-stage/mainline-ranking.js:423@6c38002a; config/v6/research/mainline_ranking_v7.json:80@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 161,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "industryTrendBreadth: value('industry_trend_breadth'"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "row.mainlineScore = round4(100 * (w.industryRs60Pct * x.industryRs60Pct + w.industryTrendBreadth * x.industryTrendBreadth"
+            }
+          ],
+          "note": "mainline score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 423,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "else if (row.features.industryTrendBreadth < f.industryTrendBreadthMin) row.notAdmittedReason = 'MAINLINE_BELOW_FLOOR:TREND_BREADTH';"
+            }
+          ],
+          "note": "admission floor on the same value"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/mainline_ranking_v7.json",
+          "sha256": "69a9471a61fe8963990dd6e1c46948a16a377a9c946b39bc29628445084f6ea8",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 80,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"industryTrendBreadth\": 0.3,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A_IND.VP.VOLUME_EXPANSION_PCT",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: term (weight 0.15) of the mainline score that ranks industry units",
+      "use_evidence": "src/stock-book/five-stage/mainline-ranking.js:162@6c38002a; src/stock-book/five-stage/mainline-ranking.js:258@6c38002a; config/v6/research/mainline_ranking_v7.json:81@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 162,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "industryVolumeExpansion: value('industry_volume_expansion'"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "row.mainlineScore = round4(100 * (w.industryRs60Pct * x.industryRs60Pct + w.industryTrendBreadth * x.industryTrendBreadth"
+            }
+          ],
+          "note": "mainline score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/mainline_ranking_v7.json",
+          "sha256": "69a9471a61fe8963990dd6e1c46948a16a377a9c946b39bc29628445084f6ea8",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 81,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"industryVolumeExpansionPct\": 0.15,"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A_IND.MOM.LEADER_RS20_Q90",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: term (weight 0.15) of the mainline score that ranks industry units",
+      "use_evidence": "src/stock-book/five-stage/mainline-ranking.js:163@6c38002a; src/stock-book/five-stage/mainline-ranking.js:258@6c38002a; config/v6/research/mainline_ranking_v7.json:82@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 163,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "industryLeaderRs20: value('industry_leader_rs20'"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "row.mainlineScore = round4(100 * (w.industryRs60Pct * x.industryRs60Pct + w.industryTrendBreadth * x.industryTrendBreadth"
+            }
+          ],
+          "note": "mainline score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/mainline_ranking_v7.json",
+          "sha256": "69a9471a61fe8963990dd6e1c46948a16a377a9c946b39bc29628445084f6ea8",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 82,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"industryLeaderRs20\": 0.15"
+            }
+          ],
+          "note": "weight in the rule record"
+        }
+      ]
+    },
+    {
+      "factor_id": "CN_A_IND.COMPOSITE.MAINLINE_SCORE_V7",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: the mainline score orders the industry units (ranked.forEach rank) and feeds the stock composite as MAINLINE; shadow rule, bindingCapital false",
+      "use_evidence": "src/stock-book/five-stage/mainline-ranking.js:258@6c38002a; src/stock-book/five-stage/mainline-ranking.js:468@6c38002a; src/stock-book/five-stage/mainline-ranking.js:469@6c38002a; config/v6/research/mainline_ranking_v7.json:12@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "row.mainlineScore = round4(100 * (w.industryRs60Pct * x.industryRs60Pct + w.industryTrendBreadth * x.industryTrendBreadth"
+            }
+          ],
+          "note": "mainline score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 468,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const ranked = rows.filter((row) => row.mainlineScore != null).toSorted(byScore);"
+            }
+          ],
+          "note": "units ranked by score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/mainline-ranking.js",
+          "sha256": "751ce5e0975e6ee7077977735ac38d2845f261657c4a58e5d6669ee4f6576c07",
+          "role": "CODE",
+          "entry": null,
+          "line": 469,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "ranked.forEach((row, index) => { row.rank = index + 1; });"
+            }
+          ],
+          "note": "rank assigned"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/mainline_ranking_v7.json",
+          "sha256": "69a9471a61fe8963990dd6e1c46948a16a377a9c946b39bc29628445084f6ea8",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 12,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"bindingCapital\": false,"
+            }
+          ],
+          "note": "shadow rule record"
+        }
+      ],
+      "patch": {
+        "class": "MAINLINE",
+        "class_reason_zh": null
+      }
+    },
+    {
+      "factor_id": "CN_A.MOM.RS20_REALIZED_CORE_POOL",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "pit_status": "UNKNOWN",
+      "real_use": "RANK in its last live use (sort key of CORE_POOL_SELECTION); that consumer is RETIRED at the deployed sha, so no current use",
+      "use_evidence": "src/kernel/config/research-configuration.js:152@6c38002a; config/v6/research/core_pool_stock_momentum_transform_v2.json:52@6c38002a; src/data-runtime/feature-stock-type.js:264@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/kernel/config/research-configuration.js",
+          "sha256": "dc0ad905e022737fc2b05d20215ecd9d4676cdc39e099d44c8e7937da0e03550",
+          "role": "CODE",
+          "entry": null,
+          "line": 152,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// The core-pool selection (CORE_POOL_SELECTION) was retired by four-book Amendment 20 T4 (not a Paper input from"
+            }
+          ],
+          "note": "consumer retired"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/core_pool_stock_momentum_transform_v2.json",
+          "sha256": "030a96a4516d4760983318ea3f058603e2847bda37336d71432304e0bef5225a",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 52,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"sourceFeature\": \"relative_strength_20\","
+            }
+          ],
+          "note": "the transform record"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/feature-stock-type.js",
+          "sha256": "b083749b73cfd498b8558be306cf649a3471c7193844d2c3d08880ddd129d17c",
+          "role": "CODE",
+          "entry": null,
+          "line": 264,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "createWindow('relative_strength_20', 20, 'RETURN', 'RATIO');"
+            }
+          ],
+          "note": "the feature"
+        }
+      ],
+      "pit_evidence": "retired consumer; no stored series of this core-pool grain was verified"
+    },
+    {
+      "factor_id": "CN_A.SENT.ANALYST_REVISION_BREADTH",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "NONCONFORMING_D4",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: a rank signal (analystEarningsRevision, HIGHER) inside the GROWTH structural score, which is the QUALITY component (weight 0.2) of the composite; and a WEAK penalty condition ANALYST_REVISION for GROWTH names (-10 points; NOT_EVALUABLE -5); it excludes nothing",
+      "use_evidence": "config/v6/research/stock_type_component_transform_v2.json:114@6c38002a; config/v6/research/stock_type_component_transform_v2.json:115@6c38002a; config/v6/research/stock_type_component_transform_v2.json:150@6c38002a; src/stock-book/five-stage/shortlist.js:200@6c38002a; src/stock-book/five-stage/shortlist.js:202@6c38002a; config/v6/research/analyst_revision_aggregation_v2.json:76@6c38002a; config/v6/research/analyst_revision_aggregation_v2.json:77@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_type_component_transform_v2.json",
+          "sha256": "1539fb14f9f01bfb73078dfe74dcd15a5382c99eb6b7b6c6287b78d8a301de04",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 114,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"analystEarningsRevision\": {"
+            }
+          ],
+          "note": "rank signal declared in the structural-score transform"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_type_component_transform_v2.json",
+          "sha256": "1539fb14f9f01bfb73078dfe74dcd15a5382c99eb6b7b6c6287b78d8a301de04",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 115,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"feature\": \"analyst_revision_breadth\","
+            }
+          ],
+          "note": "its feature"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/stock_type_component_transform_v2.json",
+          "sha256": "1539fb14f9f01bfb73078dfe74dcd15a5382c99eb6b7b6c6287b78d8a301de04",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 150,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"EARNINGS_REVISION\": ["
+            }
+          ],
+          "note": "component of the GROWTH structural score"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 200,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "type !== 'GROWTH' ? na('ANALYST_REVISION')"
+            }
+          ],
+          "note": "condition only for GROWTH names"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/stock-book/five-stage/shortlist.js",
+          "sha256": "8efb32f1ea54d80eb91d110817cbd2ab9937b1af004392658b1b148ea158dc4f",
+          "role": "CODE",
+          "entry": null,
+          "line": 202,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "weak('ANALYST_REVISION', 'ANALYST_REVISION_NOT_PERMITTING')"
+            }
+          ],
+          "note": "weak penalty, not an exclusion"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/analyst_revision_aggregation_v2.json",
+          "sha256": "58ecf8c608c05ec342e31f9f6ab64d397e2f874d750633bac9a5cecb43379054",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 76,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"STRUCTURAL_RANK_SIGNAL\","
+            }
+          ],
+          "note": "authorized use 1 in the rule record"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/analyst_revision_aggregation_v2.json",
+          "sha256": "58ecf8c608c05ec342e31f9f6ab64d397e2f874d750633bac9a5cecb43379054",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 77,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"ACTIVE_GATE_CONDITION\""
+            }
+          ],
+          "note": "authorized use 2 in the rule record"
+        }
+      ],
+      "patch": {
+        "class": "EARNINGS_REVISION",
+        "class_reason_zh": null
+      },
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D4 (基本面进入单股簿排序); THREE_LAYER_AMENDMENT_5 §2.3 text: if already in the ranking, record it as part of S0 and treat it as NONCONFORMING_D4",
+      "verdict": {
+        "state": "CONFIRMED_WITH_DIFFERENCE",
+        "expected_zh": "任务书：class 改为 EARNINGS_REVISION；查清它是排序分的一部分还是过线闸",
+        "actual_zh": "class 改为 EARNINGS_REVISION（已改）。真实用途是排序：分析师上调广度作为排序信号进入 GROWTH 类型的结构分（再进综合分的 QUALITY 分量），另作 GROWTH 的条件罚分（WEAK 扣 10 分）；代码里没有用它排除任何标的，所以不是过线闸。记 use = RANK、NONCONFORMING_D4。与任务书预期的差别：不是「过线闸」。"
+      }
+    },
+    {
+      "factor_id": "CN_A_ETF.MOM.SECTOR_ETF_REALIZED_MOM20",
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "pit_status": "HISTORICAL",
+      "real_use": "RANK: first ranking key (DESC) of the sector-ETF shortlist, quota 3 (INDEX_SECTOR_SELECTION v3; shadow, bindingCapital false)",
+      "use_evidence": "src/index-book/price-momentum.js:129@6c38002a; config/v6/research/index_sector_selection_v3.json:117@6c38002a; config/v6/research/index_sector_selection_v3.json:118@6c38002a; config/v6/research/index_sector_selection_v3.json:133@6c38002a",
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/index-book/price-momentum.js",
+          "sha256": "c4177674abd9903a54879786f14b267e434b12164c5029a3ecb56fb7e45e5292",
+          "role": "CODE",
+          "entry": null,
+          "line": 129,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "realizedMomentum: (to.close / from.close) - 1,"
+            }
+          ],
+          "note": "the reading"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/index_sector_selection_v3.json",
+          "sha256": "08ab7c3675e8a755e80005d5cc112113ee08ab7df392ec98d4ec61b59a6ef338",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 117,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"field\": \"realizedMomentum\","
+            }
+          ],
+          "note": "ranking key 1"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/index_sector_selection_v3.json",
+          "sha256": "08ab7c3675e8a755e80005d5cc112113ee08ab7df392ec98d4ec61b59a6ef338",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 118,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"direction\": \"DESC\","
+            }
+          ],
+          "note": "descending"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/index_sector_selection_v3.json",
+          "sha256": "08ab7c3675e8a755e80005d5cc112113ee08ab7df392ec98d4ec61b59a6ef338",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 133,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"maxSelectedSectorEtf\""
+            }
+          ],
+          "note": "quota"
+        }
+      ],
+      "pit_evidence": "index_sleeve_shadow_run stores no write instant; the stored row carries its decision_cutoff (disclosed in the dataset registry entry V6_CN_LIVE_RULE_FACTOR_VALUES)"
+    },
+    {
+      "factor_id": "US_EQUITY_ETF.MOM.SECTOR_RS_EXCESS_63_126",
+      "use": "RANK",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "pit_status": "UNKNOWN",
+      "real_use": "RANK: a sector signal ranked outside the top 4 (or UNRANKED) is refused (SECTOR_RS_NOT_TOP_N); layer in force only with switch US_V5_SECTOR_RS=on and its S17 instant",
+      "use_evidence": "trading-system-v2/src/services/us-v5-sector-rs.js:127@d8baa7c0; trading-system-v2/src/services/us-v5-sector-rs.js:271@d8baa7c0; trading-system-v2/src/workers/us-v5-strategy-worker.js:1937@d8baa7c0",
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-v5-sector-rs.js",
+          "sha256": "1023e87d9d19d5873133ce257a4f87b03c5195223847b04ef13df3f2eef2beff",
+          "role": "CODE",
+          "entry": null,
+          "line": 127,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "ranked.sort((a, b) => b.score - a.score || b.ex[tie] - a.ex[tie] || pos.get(a.unit) - pos.get(b.unit));"
+            }
+          ],
+          "note": "ranking"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-v5-sector-rs.js",
+          "sha256": "1023e87d9d19d5873133ce257a4f87b03c5195223847b04ef13df3f2eef2beff",
+          "role": "CODE",
+          "entry": null,
+          "line": 271,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const admitted = rank !== null && rank <= VALUE.topN;"
+            }
+          ],
+          "note": "top-N admission"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/us-v5-strategy-worker.js",
+          "sha256": "f5baf01af22d6524e8c8d7df4b8160a02ce3f9a1b03861810fb357369e054404",
+          "role": "CODE",
+          "entry": null,
+          "line": 1937,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const rsRefused = Boolean(rsDecision && !rsDecision.admitted);"
+            }
+          ],
+          "note": "the worker refuses a sector signal that is not admitted"
+        }
+      ],
+      "pit_evidence": "the table is written per NY session and read from the previous session only; whether a stored per-session table history exists and over what range was not verified"
+    }
+  ],
+  "a5": [
+    {
+      "factor_id": "CN_A.FLOW.MARGIN_RZYE_CHG_5S",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "FLOW",
+      "class_reason_zh": null,
+      "definition_zh": "沪深两所融资余额(rzye)逐日相加、换算为亿元，取最新值减5个会话前的值(绝对变化，亿元)，再对自身滚动5日变化历史做动态分位定档(minN 30)；只加分于拐点观察事实",
+      "formula": "CF:ashare-v6:src/market-pivot/v5-port.js#evaluateMargin",
+      "inputs": [
+        "V6_MACRO_SERIES:MARGIN_SSE",
+        "V6_MACRO_SERIES:MARGIN_SZSE"
+      ],
+      "pit_available_at": "catalog availabilityBasis NEXT_OPEN_SESSION_CLOSE (value for session T usable from the next open-session close)",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "UNKNOWN",
+      "real_use": "DISPLAY_ONLY: feeds the market-pivot observation only; the pivot producer refuses any record that may change a decision; not read by MARKET_RISK_REGIME",
+      "use_evidence": "src/market-pivot/v5-port.js:151@6c38002a; src/market-pivot/inputs.js:206@6c38002a; src/market-pivot/detector.js:53@6c38002a; src/market-pivot/producer.js:27@6c38002a; src/market-pivot/producer.js:71@6c38002a; src/market-pivot/inputs.js:234@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-pivot/v5-port.js",
+        "sha256": "cb74ade2d42d801dd5c3aa1869135e37ba6cb0ff518fad2672a62e9cbe0ada95",
+        "role": "CODE",
+        "entry": "evaluateMargin",
+        "line": 151,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const last5dChange = last - rzyeYi[rzyeYi.length - 6];"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/inputs.js",
+          "sha256": "689e5382652918fbe88adc34fd375dd7a9339c8586527fa1901fde4bf21b6204",
+          "role": "CODE",
+          "entry": null,
+          "line": 206,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "marginRegime: marginRegime(cut(series.margin), w.marginSessions),"
+            }
+          ],
+          "note": "feeds the pivot observation input marginRegime (SSE+SZSE rzye summed per date, last window of sessions, then evaluateMargin)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/detector.js",
+          "sha256": "3f0c77e4688216d8437995f3ea16719a06423cf9c76262a42e3a8200cc49cda3",
+          "role": "CODE",
+          "entry": null,
+          "line": 53,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const earned = regime.verdict === 'STRONG_BORROWING' ? w : regime.verdict === 'MODERATE_BORROWING' ? w * 0.5 : 0;"
+            }
+          ],
+          "note": "adds weight points to the pivot observation score only when margin 5-session change is STRONG/MODERATE borrowing; never subtracts"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/producer.js",
+          "sha256": "9ce6a189fd228934005866be71521e19c9c42d35b17f65eb56e9d2ea47f47b65",
+          "role": "CODE",
+          "entry": null,
+          "line": 27,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (payload.observationOnly !== true || payload.mayChangeAnyDecision !== false || payload.mayChangePositionSizing !== false"
+            }
+          ],
+          "note": "record is refused unless observationOnly=true and may-change-decision/sizing=false: this reading cannot change any decision"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/producer.js",
+          "sha256": "9ce6a189fd228934005866be71521e19c9c42d35b17f65eb56e9d2ea47f47b65",
+          "role": "CODE",
+          "entry": null,
+          "line": 71,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "researchOnly: true, observationOnly: true, validated: false, mayChangePosition: false,"
+            }
+          ],
+          "note": "the emitted fact is stamped observation-only, validated=false, mayChangePosition=false"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/inputs.js",
+          "sha256": "689e5382652918fbe88adc34fd375dd7a9339c8586527fa1901fde4bf21b6204",
+          "role": "CODE",
+          "entry": null,
+          "line": 234,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "read('USDCNH_FXCM'), read('MARGIN_SSE'), read('MARGIN_SZSE'),"
+            }
+          ],
+          "note": "history: the producer reads a date RANGE of MARGIN_SSE/MARGIN_SZSE via macro.seriesHistory(fromDate,toDate); the actual depth of the stored table was not verified"
+        }
+      ],
+      "caveats": "MARKET_PIVOT_OBSERVATION is observation-only by code (producer.js refuses a record that may change a decision). Not read by MARKET_RISK_REGIME v5 (v5-inputs.js takes only .marketStructure from structureAndRotation, not marginRegime). History depth of the MARGIN_* macro tables not verified from code; catalog sets windowDays 365 per series."
+    },
+    {
+      "factor_id": "CN_A.FLOW.MARGIN_BALANCE_CHG_RATIO",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "FLOW",
+      "class_reason_zh": null,
+      "definition_zh": "每个交易所(SSE/SZSE)融资融券余额：今日读数 / n个会话前自家封存文件里的读数 - 1 (n=1 为 _1S, n=5 为 _5S)，比率；MARKET范围；写入情绪上下文文件，仅供展示",
+      "formula": "CF:ashare-v6:src/sentiment/margin-change.js#marginBalanceChangeRows",
+      "inputs": [
+        "V6_SENTIMENT_ROWS:CN_MARGIN_BALANCE"
+      ],
+      "pit_available_at": "later of the level row read instant and the comparison file generation time (margin-change.js laterOf)",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "DISPLAY_ONLY: written to the sentiment context file and labelled with a rolling-percentile band; no rule consumes it",
+      "use_evidence": "src/sentiment/margin-change.js:143@6c38002a; src/sentiment/collect-cn-free.js:700@6c38002a; src/sentiment/context.js:319@6c38002a; config/v6/research/sentiment_bins_cn_v3.json:78@6c38002a; config/v6/research/sentiment_bins_cn_v3.json:63@6c38002a; src/sentiment/margin-change.js:10@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/sentiment/margin-change.js",
+        "sha256": "a7cbfcddce4a6a37e5c18e66421492c32eeeed3b00b373e0515e7d49babe28ed",
+        "role": "CODE",
+        "entry": "marginBalanceChangeRows",
+        "line": 143,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "out.push({ ...base, observation: measured(Number(observation.value) / earlier - 1, session, laterOf(observation.firstAvailableAt, generatedAt)) });"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/collect-cn-free.js",
+          "sha256": "d13eeaa99ec460c20ebbf90c10c35ca9429c6f8198747b6163359527ad69ec4a",
+          "role": "CODE",
+          "entry": null,
+          "line": 700,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const derived = marginBalanceChangeRows({ levelRows: free, history, priorSessions, sessionDate });"
+            }
+          ],
+          "note": "derived rows are added to the free-path sentiment collection output (the delivered SENTIMENT_CONTEXT file)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/context.js",
+          "sha256": "9f2a0c88d3f94a292f329de1b3fdb99a1a99d4fa26f7b0ce7e2526f5c416545c",
+          "role": "CODE",
+          "entry": null,
+          "line": 319,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "'CN:MARGIN_BALANCE_CHANGE_5S:SSE': 'CN.MARGIN_BALANCE_CHG_20D', 'CN:MARGIN_BALANCE_CHANGE_5S:SZSE': 'CN.MARGIN_BALANCE_CHG_20D',"
+            }
+          ],
+          "note": "with CN_SENTIMENT_E5_RECONCILIATION=1 the row is kept for reconciliation against Cycle Atlas E5 and the desk shows E5 instead"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/sentiment_bins_cn_v3.json",
+          "sha256": "850e2aeedf62735f038b0e528cfe6989755e6012dc7595da759a060df40729b2",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 78,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"MARGIN_BALANCE\", \"MARGIN_BALANCE_CHANGE_1S\", \"MARGIN_BALANCE_CHANGE_5S\","
+            }
+          ],
+          "note": "only labels the value with a rolling-percentile band (positioning words, not direction words); no rule consumes the band"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/sentiment_bins_cn_v3.json",
+          "sha256": "850e2aeedf62735f038b0e528cfe6989755e6012dc7595da759a060df40729b2",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 63,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"readingDirection\": \"Positioning words, never direction words. STRETCHED_HIGH says 'a lot of people are on this side' (a high put/call ratio is fear, not a buy; a high margin percentile is crowding, not a sell). NEUTRAL on a one-sided count means nothing was filed, listed or unlocking.\","
+            }
+          ],
+          "note": "states that the bands are positioning descriptions only"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/margin-change.js",
+          "sha256": "a7cbfcddce4a6a37e5c18e66421492c32eeeed3b00b373e0515e7d49babe28ed",
+          "role": "CODE",
+          "entry": null,
+          "line": 10,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// level is what the producer's OWN sealed file for the comparison session"
+            }
+          ],
+          "note": "history: the earlier level comes only from the producer's own sealed daily files, never a provider range query; a session without a file is MISSING"
+        }
+      ],
+      "caveats": "Base level is 融资融券余额 (financing+securities lending), unlike the pivot reading (rzye). The rows go to the desk contract SENTIMENT_CONTEXT_V1; desk-side consumption is outside this repo and was not read. Per-security CN:MARGIN_FINANCING_BALANCE/BUY rows (collect-cn-free.js:344-345) are levels and daily purchases, not changes, so not listed as a change reading."
+    },
+    {
+      "factor_id": "CN_A_IND.FLOW.MONEYFLOW_IND_DC_DAILY",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_INDUSTRY_BOARDS_DAILY",
+        "version": "6c38002a",
+        "definition_zh": "行业 / 概念板块层面的当日读数"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "FLOW",
+      "class_reason_zh": null,
+      "definition_zh": "只拉取并落库东方财富行业/概念板块日资金流原始行(tushare moneyflow_ind_dc，参数 tradeDate)；没有任何派生计算，也没有任何读取它的判定",
+      "formula": "CF:ashare-v6:src/data-runtime/sync-service.js#DATASET_SPECS",
+      "inputs": [
+        "TUSHARE_DATASET:moneyflow_ind_dc"
+      ],
+      "pit_available_at": "UNKNOWN: collector runs only at/after 17:30 Shanghai of the business date (shanghaiInstant(date,17:30:00)); no availableAt rule beyond that was read",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "INDUSTRY",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "NONE_FOUND: raw rows only fetched and stored by an optional forward collector (off unless A11_MONEYFLOW_IND_DC_FORWARD_ENABLED=1); the source registry says productionUseAllowed false; no reader found",
+      "use_evidence": "src/data-runtime/sync-service.js:123@6c38002a; src/data-runtime/current-research-evidence-sync.js:320@6c38002a; src/data-runtime/moneyflow-ind-dc-forward.js:60@6c38002a; src/data-runtime/moneyflow-ind-dc-forward.js:171@6c38002a; config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json:30@6c38002a; config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json:43@6c38002a; config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json:15@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/data-runtime/sync-service.js",
+        "sha256": "408c1faa4d48fe78713512399d5359fa865b2392d52c8db81a366e70ce6ffb51",
+        "role": "CODE",
+        "entry": "DATASET_SPECS",
+        "line": 123,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "fetch(client, params) { return client.getIndustryMoneyflowDc(params); },"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/current-research-evidence-sync.js",
+          "sha256": "052b1460bbafe3adeeeca38568662ade5d97da364f85531d0b063a737b0c9286",
+          "role": "CODE",
+          "entry": null,
+          "line": 320,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "optionalMoneyflow = await moneyflowSync({"
+            }
+          ],
+          "note": "calls the optional forward sync after the core evidence sync; the result only attaches optionalDatasets/sourceRecordIds to the sync report"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/moneyflow-ind-dc-forward.js",
+          "sha256": "ca74cb271b38a0385047bba24a8b8b1afe6494b6a1f2823e80bf934a4061b197",
+          "role": "CODE",
+          "entry": null,
+          "line": 60,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (String(environment[SWITCH] || '0') !== '1') return Object.freeze({"
+            }
+          ],
+          "note": "collection is OFF unless env A11_MONEYFLOW_IND_DC_FORWARD_ENABLED=1 (default skipped)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/moneyflow-ind-dc-forward.js",
+          "sha256": "ca74cb271b38a0385047bba24a8b8b1afe6494b6a1f2823e80bf934a4061b197",
+          "role": "CODE",
+          "entry": null,
+          "line": 171,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "function attachOptionalMoneyflowResult(core, optional) {"
+            }
+          ],
+          "note": "only merges source record ids into the report; no computation on the values"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json",
+          "sha256": "1f2d7a98602dd53428d2ff35b9b70657ed6e8690073441a9caaed13791719d50",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 30,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"productionUseAllowed\": false,"
+            }
+          ],
+          "note": "registry says productionUseAllowed=false for this source"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json",
+          "sha256": "1f2d7a98602dd53428d2ff35b9b70657ed6e8690073441a9caaed13791719d50",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 43,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"useBoundary\": \"A11_FORWARD_RESEARCH_ONLY_NO_VERDICT\""
+            }
+          ],
+          "note": "dataset use boundary: forward research only, no verdict"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/data/a11_moneyflow_ind_dc_source_registry_v1.json",
+          "sha256": "1f2d7a98602dd53428d2ff35b9b70657ed6e8690073441a9caaed13791719d50",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 15,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"note\": \"Forward observations only; no history refetch, capital binding, Paper binding, order or broker write.\""
+            }
+          ],
+          "note": "history: forward collection only, history refetch excluded"
+        }
+      ],
+      "caveats": "Granularity (industry vs concept board) taken from registry datasetId A11_EASTMONEY_INDUSTRY_CONCEPT_MONEYFLOW_DAILY; not verified against table rows. Whether the A11 switch is on in the live environment was not verifiable from code (default 0). Search was limited to files I fetched plus file names in the tree; I found no reader of the table in src/ or scripts/ file names (only tests)."
+    },
+    {
+      "factor_id": "CN_A.VP.MONEYFLOW_STOCK_DAILY_B13",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_STOCK_UNIVERSE_DAILY",
+        "version": "6c38002a",
+        "definition_zh": "V6 当日个股特征运行覆盖的股票（个股层面读数）"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "VOLUME_PRICE",
+      "class_reason_zh": null,
+      "definition_zh": "只把个股日资金流(tushare moneyflow：小/中/大/特大单买卖量额、净流入量额 net_mf_*)原样存为带 T+1 可用边界的观测行；没有任何资金流因子被计算，也没有判定读取",
+      "formula": "CF:ashare-v6:src/data-runtime/b13-historical-moneyflow.js#MONEYFLOW_FIELDS",
+      "inputs": [
+        "TUSHARE_DATASET:moneyflow"
+      ],
+      "pit_available_at": "availabilityRule NEXT_SSE_OPEN_T_PLUS_1_V1: knownAt/actionableAt = next session open 09:30 Shanghai after tradeDate",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "UNKNOWN",
+      "real_use": "NONE_FOUND: stored as research-only challenger observation rows (capitalBindingAllowed false); no money-flow feature is computed or read by a decision",
+      "use_evidence": "src/data-runtime/b13-historical-moneyflow.js:18@6c38002a; src/data-runtime/b13-historical-moneyflow.js:72@6c38002a; src/research/b13-challenger/m1a-feature-store.js:19@6c38002a; src/research/b13-challenger/m1a-feature-store.js:17@6c38002a; scripts/backfill-b13-moneyflow-history.js:90@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/data-runtime/b13-historical-moneyflow.js",
+        "sha256": "64d220998b20752473a855db978faa479adbec5defa71d721647204b80a96cb2",
+        "role": "CODE",
+        "entry": "MONEYFLOW_FIELDS",
+        "line": 18,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "'net_mf_vol', 'net_mf_amount',"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/b13-historical-moneyflow.js",
+          "sha256": "64d220998b20752473a855db978faa479adbec5defa71d721647204b80a96cb2",
+          "role": "CODE",
+          "entry": null,
+          "line": 72,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "capitalBindingAllowed: false,"
+            }
+          ],
+          "note": "observation row is stamped capitalBindingAllowed=false"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/research/b13-challenger/m1a-feature-store.js",
+          "sha256": "359ad031f1d24d37af7c437fcbfd2eb23fdda5b43bb1c46c5ff421b3cd627c23",
+          "role": "CODE",
+          "entry": null,
+          "line": 19,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "'TURNOVER', 'DAILY_BASIC', 'VALUATION', 'MONEY_FLOW', 'EARNINGS_REVISION', 'QUALITY',"
+            }
+          ],
+          "note": "MONEY_FLOW is only a family NAME in the list M1B_GATED_FAMILIES (gated, not computed); defined feature ids are only z_mom_20_1 and z_rev_5"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/research/b13-challenger/m1a-feature-store.js",
+          "sha256": "359ad031f1d24d37af7c437fcbfd2eb23fdda5b43bb1c46c5ff421b3cd627c23",
+          "role": "CODE",
+          "entry": null,
+          "line": 17,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const DEFINED_FEATURE_IDS = Object.freeze(['z_mom_20_1', 'z_rev_5']);"
+            }
+          ],
+          "note": "the feature store defines no money-flow feature"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "scripts/backfill-b13-moneyflow-history.js",
+          "sha256": "cae2fe4cc89fa2fb95d10cc86401abf2be600d00f5f64406dc604da72773947d",
+          "role": "CODE",
+          "entry": null,
+          "line": 90,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "runId, producer: 'B13_Q1C_HISTORICAL_MONEYFLOW', dataset: 'moneyflow',"
+            }
+          ],
+          "note": "history: date-range backfill script writing one run per [startDate,endDate]"
+        }
+      ],
+      "caveats": "B13 is the research-only challenger path (m1a feature store denies economic ranking). Backfill script exists; whether it was run and over what date range is not verifiable from code. Readers of the table were searched only in fetched files (src/data-runtime, src/research/b13-challenger partial) - none found.",
+      "pit_evidence": "a backfill script exists (scripts/backfill-b13-moneyflow-history.js) but whether it was run and over what range cannot be read from code",
+      "class_note_zh": "单个标的的资金流按 VOLUME_PRICE 登记（A2：SECURITY 范围的 FLOW / CROWDING 属于量价）"
+    },
+    {
+      "factor_id": "CN_A.CROWD.TURNOVER_MEAN20_PCTILE",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "CROWDING",
+      "class_reason_zh": null,
+      "definition_zh": "全A成交额/全A流通市值的20个会话均值，对前1200个会话(至少750)做真分位；与(100-ERP分位)按0.55/0.45合成拥挤分，≥80 DANGER、≥60 WARN；再与信用脉冲状态查表得到总仓位天花板",
+      "formula": "CF:ashare-v6:src/market-regime/credit-crowding-overlay.js#turnoverMeanSeries",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "turnover: same session close; ERP latest cell usually previous session (bond yield known next open-session close); credit impulse only from official release date (per config text); a component older than maxStalenessSessions 2 is UNKNOWN",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": {
+        "key": "MARKET_RISK_REGIME",
+        "version": "v5-systemic-stress-floor",
+        "authority_state": "APPROVED_FOR_SHADOW",
+        "effective_from": "2026-11-17",
+        "effective_to": null,
+        "note_zh": "V6 配置记录 market_risk_regime_v5_systemic_stress_floor.json；D1 市场状态按 k 与上限使用的开关（market_state_as_sizing_mode_v1.json）与 S1 下限开关（systemic_stress_floor_mode_v1.json）在部署版都是 true，自 2026-11-17 生效；影子 / 模拟记录，bindingCapital false"
+      },
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": 0.5,
+      "pit_status": "HISTORICAL",
+      "real_use": "CAP: the credit-crowding overlay ceiling = min with the adopted ceiling, tighten only (SIGNED_TIGHTEN_ONLY); needs ERP percentile and credit impulse too, any of them UNKNOWN means no ceiling. capFloor 0.5 is the smallest cell of the overlay ceiling table, not a coded minimum",
+      "use_evidence": "src/market-regime/credit-crowding-overlay.js:108@6c38002a; src/macro-data/all-a-cross-section.js:119@6c38002a; src/market-regime/credit-crowding-overlay.js:225@6c38002a; src/market-regime/credit-crowding-overlay.js:232@6c38002a; src/market-regime/credit-crowding-overlay.js:234@6c38002a; src/market-regime/v5-fact.js:177@6c38002a; src/market-regime/v5-fact.js:179@6c38002a; config/v6/research/market_risk_regime_v5_systemic_stress_floor.json:358@6c38002a; config/v6/research/market_risk_regime_v5_systemic_stress_floor.json:411@6c38002a; src/market-pivot/producer.js:18@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-regime/credit-crowding-overlay.js",
+        "sha256": "7977eed7171889577270a7e62068d44c7d29fa58c3b02546464dc16f653b16f5",
+        "role": "CODE",
+        "entry": "turnoverMeanSeries",
+        "line": 108,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const slice = sorted.slice(index - meanSessions + 1, index + 1).map((row) => row.turnoverRatio);"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/all-a-cross-section.js",
+          "sha256": "d9ac9a823f56da85def8d3e53a69ae5953cb24f22c226d837a77bc555fa0cd20",
+          "role": "CODE",
+          "entry": null,
+          "line": 119,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "turnoverRatio: turnoverUniverseCount > 0 && floatMarketValueCny > 0 ? turnoverAmountCny / floatMarketValueCny : null,"
+            }
+          ],
+          "note": "daily all-A turnoverRatio = traded amount / float market value (the input of the 20-session mean)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/credit-crowding-overlay.js",
+          "sha256": "7977eed7171889577270a7e62068d44c7d29fa58c3b02546464dc16f653b16f5",
+          "role": "CODE",
+          "entry": null,
+          "line": 225,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "? params.crowdingWeights.inverseErpPercentile * (100 - erp.percentile)"
+            }
+          ],
+          "note": "crowdingScore = 0.55*(100-ERP percentile) + 0.45*turnover percentile (1200-session mid-rank percentile, min 750); DANGER>=80, WARN>=60"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/credit-crowding-overlay.js",
+          "sha256": "7977eed7171889577270a7e62068d44c7d29fa58c3b02546464dc16f653b16f5",
+          "role": "CODE",
+          "entry": null,
+          "line": 232,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const overlayCeiling = ready ? definition.overlay.overlayCeiling[credit.creditState][crowdingBand] : null;"
+            }
+          ],
+          "note": "ceiling looked up by credit state x crowding band; null unless ERP, turnover and credit impulse are all READY"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/credit-crowding-overlay.js",
+          "sha256": "7977eed7171889577270a7e62068d44c7d29fa58c3b02546464dc16f653b16f5",
+          "role": "CODE",
+          "entry": null,
+          "line": 234,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const wouldBeGrossExposureCap = ready && cap != null ? Math.min(cap, overlayCeiling) : null;"
+            }
+          ],
+          "note": "min() with the breadth-state cap: can only lower"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 177,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const overlayCeiling = overlay && overlay.mode === 'SIGNED_TIGHTEN_ONLY' && Number.isFinite(overlay.overlayCeiling)"
+            }
+          ],
+          "note": "overlay ceiling taken only in SIGNED_TIGHTEN_ONLY mode"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 179,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const withOverlay = (value) => (overlayCeiling == null ? value : Math.min(value, overlayCeiling));"
+            }
+          ],
+          "note": "applied as Math.min to grossExposureCap and to indexBookExposureCeiling"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/market_risk_regime_v5_systemic_stress_floor.json",
+          "sha256": "ce07e5b441f45df682de5146a3d131cab6dd296abc06ccd1e4fd7ac74b1a20dd",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 358,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"role\": \"TIGHTEN_ONLY_CEILING\","
+            }
+          ],
+          "note": "record in force (v5-systemic-stress-floor, effectiveFrom 2026-11-17, effectiveTo null) carries creditCrowdingOverlay TIGHTEN_ONLY_CEILING"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/market_risk_regime_v5_systemic_stress_floor.json",
+          "sha256": "ce07e5b441f45df682de5146a3d131cab6dd296abc06ccd1e4fd7ac74b1a20dd",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 411,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"DANGER\": 0.5,"
+            }
+          ],
+          "note": "overlayCeiling table (CONTRACTION row first): minimum value 0.5; other cells 0.6-0.95"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/producer.js",
+          "sha256": "9ce6a189fd228934005866be71521e19c9c42d35b17f65eb56e9d2ea47f47b65",
+          "role": "CODE",
+          "entry": null,
+          "line": 18,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const HISTORY_DAYS = 2150;"
+            }
+          ],
+          "note": "history: pivot producer loads about 5.8 calendar years (1200-session percentile + 20-day mean); the ALL_A_CROSS_SECTION series is derived from stored daily rows - actual stored depth not verified"
+        }
+      ],
+      "caveats": "Not a stand-alone reading: the turnover percentile only matters through the crowding band, which also needs the ERP percentile and credit impulse; any component UNKNOWN => no ceiling (reasonCode OVERLAY_INPUT_UNKNOWN). The 0.5 floor is the smallest cell of the overlayCeiling table, not a coded minimum. Ceiling origin is an unlicensed open-source monitor (idea only, per config); economicValidation=false.",
+      "pit_evidence": "the ALL_A_CROSS_SECTION series is derived per session from stored daily rows (backfill-macro-series.js); the pivot producer loads about 5.8 calendar years; the stored depth itself was not verified"
+    },
+    {
+      "factor_id": "CN_A.CROWD.TURNOVER_AMOUNT_5S_PCTILE",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "CROWDING",
+      "class_reason_zh": null,
+      "definition_zh": "全A成交额的5会话均值对自身历史做动态分位定档(STRONG/MODERATE/NEUTRAL/LIGHT/DRY_VOLUME，minN 15)；只用于拐点观察事实的加分",
+      "formula": "CF:ashare-v6:src/market-pivot/v5-port.js#evaluateBreadth",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "SESSION_CLOSE (catalog ALL_A_CROSS_SECTION availabilityBasis)",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "UNKNOWN",
+      "real_use": "DISPLAY_ONLY: adds points to the market-pivot observation only (observation-only record)",
+      "use_evidence": "src/market-pivot/v5-port.js:188@6c38002a; src/market-pivot/inputs.js:183@6c38002a; src/market-pivot/producer.js:27@6c38002a; src/market-pivot/inputs.js:182@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-pivot/v5-port.js",
+        "sha256": "cb74ade2d42d801dd5c3aa1869135e37ba6cb0ff518fad2672a62e9cbe0ada95",
+        "role": "CODE",
+        "entry": "evaluateBreadth",
+        "line": 188,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const tDyn = classifyDynamic(latestAvg5, avg5, { minN: 15 });"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/inputs.js",
+          "sha256": "689e5382652918fbe88adc34fd375dd7a9339c8586527fa1901fde4bf21b6204",
+          "role": "CODE",
+          "entry": null,
+          "line": 183,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const breadthRegime = evaluateBreadth({"
+            }
+          ],
+          "note": "market-wide traded amount (CNY converted to yi) and mean close of the all-A cross-section feed breadthRegime of the pivot observation"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/producer.js",
+          "sha256": "9ce6a189fd228934005866be71521e19c9c42d35b17f65eb56e9d2ea47f47b65",
+          "role": "CODE",
+          "entry": null,
+          "line": 27,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (payload.observationOnly !== true || payload.mayChangeAnyDecision !== false || payload.mayChangePositionSizing !== false"
+            }
+          ],
+          "note": "pivot record refused unless it cannot change any decision"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-pivot/inputs.js",
+          "sha256": "689e5382652918fbe88adc34fd375dd7a9339c8586527fa1901fde4bf21b6204",
+          "role": "CODE",
+          "entry": null,
+          "line": 182,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const breadthRows = lastN(cross, w.breadthSessions);"
+            }
+          ],
+          "note": "history: reads the last w.breadthSessions of the all-A cross-section series"
+        }
+      ],
+      "caveats": "Amount, not a turnover RATE; it is the V5 evaluateBreadth turnover leg. Observation-only. The same V5 turnover term inside the market PULSE is not run in V6 (config pulse.reproducedQuirks AMOUNT_TERM_NOT_RUN)."
+    },
+    {
+      "factor_id": "CN_A.SENT.ADV_SHARE_STRESS_ARM",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "当日全A上涨家数 /(上涨家数+下跌家数)，单会话，平盘不计；全A样本≥4000 才 READY；只用于系统性压力臂：<0.15 且 3 会话中≥2 次、并有共动(coMovementRatio>=1)佐证 => SYSTEMIC_STRESS，否则落 RISK_OFF",
+      "formula": "CF:ashare-v6:src/book-allocation/market-observation.js#breadthObservation",
+      "inputs": [
+        "V6_PRICES_DAILY:close"
+      ],
+      "pit_available_at": "UNKNOWN: computed at decisionCutoff from the same session prices_daily rows; the row-availability rule was not read in this file",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": {
+        "key": "MARKET_RISK_REGIME",
+        "version": "v5-systemic-stress-floor",
+        "authority_state": "APPROVED_FOR_SHADOW",
+        "effective_from": "2026-11-17",
+        "effective_to": null,
+        "note_zh": "V6 配置记录 market_risk_regime_v5_systemic_stress_floor.json；D1 市场状态按 k 与上限使用的开关（market_state_as_sizing_mode_v1.json）与 S1 下限开关（systemic_stress_floor_mode_v1.json）在部署版都是 true，自 2026-11-17 生效；影子 / 模拟记录，bindingCapital false"
+      },
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": 0.1,
+      "pit_status": "HISTORICAL",
+      "real_use": "CAP: single-session breadth below 0.15 on 2 of 3 sessions with co-movement gives SYSTEMIC_STRESS: cap min(0.1, ...) and k 0.3 (S1 floor in force from 2026-11-17); combined by mostSevere so it only tightens",
+      "use_evidence": "src/book-allocation/market-observation.js:87@6c38002a; src/book-allocation/control-plane.js:171@6c38002a; src/book-allocation/control-plane.js:189@6c38002a; src/market-regime/v5-fact.js:162@6c38002a; config/v6/research/market_risk_regime_v5_systemic_stress_floor.json:354@6c38002a; src/market-regime/v5-fact.js:195@6c38002a; config/v6/research/market_risk_regime_v5_systemic_stress_floor.json:242@6c38002a; src/market-regime/v5-fact.js:202@6c38002a; src/market-regime/regime-sizing.js:141@6c38002a; src/market-regime/market-state-as-sizing.js:38@6c38002a; config/v6/risk-layer/systemic_stress_floor_mode_v1.json:5@6c38002a; config/v6/risk-layer/market_state_as_sizing_mode_v1.json:5@6c38002a; src/book-allocation/market-observation.js:210@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/book-allocation/market-observation.js",
+        "sha256": "f2abea30fd5da5c6d0dac5dbf6051b35474d02603817ef244bbff8234312f2bb",
+        "role": "CODE",
+        "entry": "breadthObservation",
+        "line": 87,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const breadth = directionalCount > 0 ? advanceCount / directionalCount : null;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/book-allocation/control-plane.js",
+          "sha256": "afcf9a2abc8cf6fda336a799dae7faf31c7eea5645963e0f4cf92efa1fe1ff7d",
+          "role": "CODE",
+          "entry": null,
+          "line": 171,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const candidate = Number.isFinite(breadth) && breadth < systemicStressBelow;"
+            }
+          ],
+          "note": "candidate stress when single-session breadth < systemicStressBelow (0.15)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/book-allocation/control-plane.js",
+          "sha256": "afcf9a2abc8cf6fda336a799dae7faf31c7eea5645963e0f4cf92efa1fe1ff7d",
+          "role": "CODE",
+          "entry": null,
+          "line": 189,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const persistent = historyAvailable && sessionsBelow >= persistence.sessionsBelow;"
+            }
+          ],
+          "note": "persistent when breadth < 0.15 on >=2 of the last 3 sessions (counting today)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 162,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const rawRegime = ready ? mostSevere(block.rawProjection, armOutcome) : null;"
+            }
+          ],
+          "note": "stress-arm outcome is combined by mostSevere: it can only make the regime more severe, never less"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/market_risk_regime_v5_systemic_stress_floor.json",
+          "sha256": "ce07e5b441f45df682de5146a3d131cab6dd296abc06ccd1e4fd7ac74b1a20dd",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 354,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"unsatisfiedSystemicStressFallsTo\": \"RISK_OFF\","
+            }
+          ],
+          "note": "candidate without persistence+corroboration (correlation coMovementRatio>=1 READY, or FX arm which is INERT_UNTIL_FX_READING_IS_WIRED) falls to RISK_OFF"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 195,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": ": stressFloor ? withOverlay(Math.min(stressFloor.ceiling, ceilingAdoption.ceiling))"
+            }
+          ],
+          "note": "on a SYSTEMIC_STRESS day under the S1 floor: grossExposureCap = min(0.1, adopted ceiling, overlay ceiling); without the floor it is 0"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/market_risk_regime_v5_systemic_stress_floor.json",
+          "sha256": "ce07e5b441f45df682de5146a3d131cab6dd296abc06ccd1e4fd7ac74b1a20dd",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 242,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"ceiling\": 0.1,"
+            }
+          ],
+          "note": "systemicStressFloor.ceiling 0.1 (k 0.3, REDUCE_TO_CAP)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 202,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "RISK_REGIME: (floor ? payload.newLongEntry.riskRegimes : ['RISK_ON', 'NEUTRAL']).includes(regime),"
+            }
+          ],
+          "note": "under the floor the record newLongEntry.riskRegimes includes SYSTEMIC_STRESS, so clause N7 no longer blocks entries on stress days (v5 record without floor blocked them)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/regime-sizing.js",
+          "sha256": "90263aff8581eb425c544f59efaac2dec27076960285643d9e5447c9e56817a2",
+          "role": "CODE",
+          "entry": null,
+          "line": 141,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (reading.regimeState === 'SYSTEMIC_STRESS') return block.systemicStress.k;"
+            }
+          ],
+          "note": "risk scale k = systemicStress.k (0.3) on a stress day; applied to the fact by applyMarketSizing"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/market-state-as-sizing.js",
+          "sha256": "eafa8e7e5b185e3ca4200c8366629253459902a02b9a0ee094a1dd4a8905cfab",
+          "role": "CODE",
+          "entry": null,
+          "line": 38,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "riskScaleK: k, entryGate: 'RECORD_ONLY',"
+            }
+          ],
+          "note": "with the D1 sizing switch in force the fact carries entryGate RECORD_ONLY and riskScaleK; marketAllowsEntry then returns true"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/risk-layer/systemic_stress_floor_mode_v1.json",
+          "sha256": "9d9d0603e9f81f58e412057936f4ff78f4420f3389ab745ec379b831bce5feda",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 5,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"V6_SYSTEMIC_STRESS_FLOOR\": true"
+            }
+          ],
+          "note": "floor switch is true in the committed mode file, effectiveFrom 2026-11-17"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/risk-layer/market_state_as_sizing_mode_v1.json",
+          "sha256": "1c366a72c2291649c6cd83debc8782a10430ca42b132aa20f2f95e23d16dd831",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 5,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"V6_MARKET_STATE_AS_SIZING\": true"
+            }
+          ],
+          "note": "D1 market-state-as-sizing switch is true, effectiveFrom 2026-11-17"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/book-allocation/market-observation.js",
+          "sha256": "f2abea30fd5da5c6d0dac5dbf6051b35474d02603817ef244bbff8234312f2bb",
+          "role": "CODE",
+          "entry": null,
+          "line": 210,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const priorBreadth = breadthObservation({ businessDate: item.tradeDate, decisionCutoff, rows: item.rows || [] });"
+            }
+          ],
+          "note": "history: prior sessions are recomputed from stored per-security price rows, so any session with stored prices can be re-derived"
+        }
+      ],
+      "caveats": "The reading itself only tightens (mostSevere). But the S1 floor (in force since 2026-11-17) replaced the old stress outcome (cap 0, EXIT, N7 blocks entry) with cap<=0.1, k 0.3, REDUCE_TO_CAP, N7 admits SYSTEMIC_STRESS; and with D1 sizing in force entryGate is RECORD_ONLY, so the market state no longer blocks entries by itself: it acts through cap and k. FX corroboration arm is INERT until an fx reading is wired (config stateNote). The v5 ladder breadthThresholds (0.6/0.45/0.3) classify nothing in v5 (config note); only systemicStressBelow is read. The 0.1 is the stress cap; k 0.3 is the scale."
+    },
+    {
+      "factor_id": "CN_A.SENT.ADV_DEC_RATIO_REGIME6",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "上涨/(上涨+下跌) 与 跌停数/(上涨+下跌)，作为 V5 六态(R1-R6)概率里的宽度 B 与波动 V 项；B 由 advDec 同时充当 pctAboveMa20/pctAboveMa60，pctNew20dHigh 由其派生；六态加权的 totalEquity 压低总仓位区间上限，R1-R3 才允许新开多",
+      "formula": "CF:ashare-v6:src/market-regime/v5-port/regime6.js#assembleSignals",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "SESSION_CLOSE for the cross-section series (catalog); the live session is cut at the run decisionCutoff",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": {
+        "key": "MARKET_RISK_REGIME",
+        "version": "v5-systemic-stress-floor",
+        "authority_state": "APPROVED_FOR_SHADOW",
+        "effective_from": "2026-11-17",
+        "effective_to": null,
+        "note_zh": "V6 配置记录 market_risk_regime_v5_systemic_stress_floor.json；D1 市场状态按 k 与上限使用的开关（market_state_as_sizing_mode_v1.json）与 S1 下限开关（systemic_stress_floor_mode_v1.json）在部署版都是 true，自 2026-11-17 生效；影子 / 模拟记录，bindingCapital false"
+      },
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": 0.05,
+      "pit_status": "HISTORICAL",
+      "real_use": "CAP: input B of the six-state regime probabilities; the regime totalEquity table lowers the position-range upper bound (REGIME6_CAP) only when lower; entry clauses are RECORD_ONLY while the D1 sizing switch is in force. capFloor 0.05 is the smallest value of the totalEquity table, not a coded minimum",
+      "use_evidence": "src/market-regime/v5-port/regime6.js:85@6c38002a; src/market-regime/v5-port/regime6.js:87@6c38002a; src/market-regime/v5-port/evaluate.js:111@6c38002a; src/market-regime/v5-port/reconcile.js:72@6c38002a; config/v6/research/market_risk_regime_v5_systemic_stress_floor.json:220@6c38002a; src/market-regime/v5-port/evaluate.js:134@6c38002a; src/market-regime/v5-inputs.js:138@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-regime/v5-port/regime6.js",
+        "sha256": "71d5208fffd26fd67edfe4109f5478f5392fe7be840a01941409e5f1fce2da41",
+        "role": "CODE",
+        "entry": "assembleSignals",
+        "line": 85,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const advDecRatio = adv + dec > 0 ? adv / (adv + dec) : 0.5;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/regime6.js",
+          "sha256": "71d5208fffd26fd67edfe4109f5478f5392fe7be840a01941409e5f1fce2da41",
+          "role": "CODE",
+          "entry": null,
+          "line": 87,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const limitDownRatio = totalStocks > 0 ? (Number(breadth.limit_down_count) || 0) / totalStocks : 0;"
+            }
+          ],
+          "note": "limit-down count / (advance+decline) is the other market reading (config: limitDownDenominator ADVANCE_PLUS_DECLINE)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/evaluate.js",
+          "sha256": "2461a2340abe2b77d39a1fe9a07f8a115135fb88252489ff9bc6de5d0e1dc4a5",
+          "role": "CODE",
+          "entry": null,
+          "line": 111,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "REGIME6: ENTRY_REGIME6_STATES.includes(regime6.state),"
+            }
+          ],
+          "note": "entry clause N5: new longs need regime6 state in R1,R2,R3 (R4/R5/R6 block)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/reconcile.js",
+          "sha256": "599fd2134f48614a6dc6cc77e56b15a6346524a2d048f1a5302ee347c100530a",
+          "role": "CODE",
+          "entry": null,
+          "line": 72,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const cap = Math.round(regimeWeights.totalEquity * 100) / 100;"
+            }
+          ],
+          "note": "totalEquity of the regime6 table caps the effective position range upper bound, only when cap < range upper (tighten only)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "config/v6/research/market_risk_regime_v5_systemic_stress_floor.json",
+          "sha256": "ce07e5b441f45df682de5146a3d131cab6dd296abc06ccd1e4fd7ac74b1a20dd",
+          "role": "RULE_RECORD",
+          "entry": null,
+          "line": 220,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "\"R5\": 0.05,"
+            }
+          ],
+          "note": "config totalEquity table R1 0.65, R2 0.45, R3 0.25, R4 0.10, R5 0.05, R6 0.45"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/evaluate.js",
+          "sha256": "2461a2340abe2b77d39a1fe9a07f8a115135fb88252489ff9bc6de5d0e1dc4a5",
+          "role": "CODE",
+          "entry": null,
+          "line": 134,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "ceilingRaw: reconciled ? reconciled.effectivePositionRange[1] : null,"
+            }
+          ],
+          "note": "the capped range upper becomes the raw ceiling adopted into grossExposureCap"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-inputs.js",
+          "sha256": "f191154f5e40e6513094873849b1dd042299147ba6e1b38aa6afe2c860ac43df",
+          "role": "CODE",
+          "entry": null,
+          "line": 138,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "crossSection: today ? { advanceCount: today.advanceCount, declineCount: today.declineCount, limitDownCount: today.limitDownCount } : null,"
+            }
+          ],
+          "note": "history: session cross-section read per session from the ALL_A_CROSS_SECTION series; warm-up fold over 20 older sessions"
+        }
+      ],
+      "caveats": "Breadth here is one input into a probability mix with index trend (D), so it does not set the state alone. cap_floor 0.05 is the smallest value of the config totalEquity table; I did not verify whether regimeTarget uses the dominant state table value or a probability-weighted total. pctAboveMa20/60 are NOT true MA breadth - they are set equal to advDecRatio (regime6.js). The regime6 cap and clause N5 apply to the stock/total-book fact; entry gating by the fact is superseded by RECORD_ONLY sizing while the D1 switch is in force (see MARKET_BREADTH_ADV_SHARE_DAILY caveats)."
+    },
+    {
+      "factor_id": "CN_A.SENT.BLOWOFF_ADV_DEC_RATIO",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "全A上涨家数/下跌家数(下跌为0时记99或null);>=3为WATCH,>=3.5为HIGH(HOT/OVERHEATED 温度参数另有阈值),WATCH/HIGH 对仓位上限折价15%/30%",
+      "formula": "CF:ashare-v6:src/market-regime/v5-port/reconcile.js#detectBlowoffTop",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "SESSION_CLOSE",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": {
+        "key": "MARKET_RISK_REGIME",
+        "version": "v5-systemic-stress-floor",
+        "authority_state": "APPROVED_FOR_SHADOW",
+        "effective_from": "2026-11-17",
+        "effective_to": null,
+        "note_zh": "V6 配置记录 market_risk_regime_v5_systemic_stress_floor.json；D1 市场状态按 k 与上限使用的开关（market_state_as_sizing_mode_v1.json）与 S1 下限开关（systemic_stress_floor_mode_v1.json）在部署版都是 true，自 2026-11-17 生效；影子 / 模拟记录，bindingCapital false"
+      },
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": 0.14,
+      "pit_status": "HISTORICAL",
+      "real_use": "CAP: advance / decline ratio >= 3 (WATCH) or >= 3.5 (HIGH) cuts the position-range upper bound by 15% or 30%, never below the range lower bound; the HIGH entry clause is RECORD_ONLY while the D1 sizing switch is in force. capFloor 0.14 is DERIVED from code constants (smallest range upper bound 0.20 in REGIME_POSITION_RANGE times 0.70), not a coded value; the temperature input of this detector is not run in V6",
+      "use_evidence": "src/market-regime/v5-port/reconcile.js:23@6c38002a; src/market-regime/v5-port/reconcile.js:63@6c38002a; src/market-regime/v5-port/evaluate.js:112@6c38002a; src/market-regime/v5-inputs.js:138@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-regime/v5-port/reconcile.js",
+        "sha256": "599fd2134f48614a6dc6cc77e56b15a6346524a2d048f1a5302ee347c100530a",
+        "role": "CODE",
+        "entry": "detectBlowoffTop",
+        "line": 23,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const ratio = (typeof advanceCount === 'number' && typeof declineCount === 'number')"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/reconcile.js",
+          "sha256": "599fd2134f48614a6dc6cc77e56b15a6346524a2d048f1a5302ee347c100530a",
+          "role": "CODE",
+          "entry": null,
+          "line": 63,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const newMax = Math.max(range[0], Math.round(range[1] * (1 - blowoff.deployHaircut) * 100) / 100);"
+            }
+          ],
+          "note": "blowoff level WATCH/HIGH cuts the upper bound of the position range by 15%/30% (never below range[0])"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/evaluate.js",
+          "sha256": "2461a2340abe2b77d39a1fe9a07f8a115135fb88252489ff9bc6de5d0e1dc4a5",
+          "role": "CODE",
+          "entry": null,
+          "line": 112,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "BLOWOFF_HIGH: !(reconciled.blowoffTop && reconciled.blowoffTop.level === 'HIGH'),"
+            }
+          ],
+          "note": "entry clause BLOWOFF_HIGH blocks new long entry when level is HIGH"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-inputs.js",
+          "sha256": "f191154f5e40e6513094873849b1dd042299147ba6e1b38aa6afe2c860ac43df",
+          "role": "CODE",
+          "entry": null,
+          "line": 138,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "crossSection: today ? { advanceCount: today.advanceCount, declineCount: today.declineCount, limitDownCount: today.limitDownCount } : null,"
+            }
+          ],
+          "note": "history: advanceCount/declineCount come from the stored all-A cross-section per session"
+        }
+      ],
+      "caveats": "Not a limit-up count: an advance/decline overheating proxy. The cut leaves range[0] as floor (a value of the range, not a constant). The temperature argument (HOT/OVERHEATED) is accepted by detectBlowoffTop but evaluate.js calls reconcile without temperature (see not_found).",
+      "pit_evidence": "derived per session from the stored ALL_A_CROSS_SECTION series (advanceCount, declineCount)"
+    },
+    {
+      "factor_id": "CN_A.SENT.LIMIT_DOWN_RATIO_REGIME6",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "全A当日跌停家数(涨跌幅<=-阈值,主板9.8%、科创板与2026创业板改制后19.5%,其余9.8%)除以(上涨家数+下跌家数)(无则5000),作为 regime6 的 limitDownRatio",
+      "formula": "CF:ashare-v6:src/market-regime/v5-port/regime6.js#assembleSignals",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "availabilityBasis SESSION_CLOSE (usable at the session close of the trade date)",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": {
+        "key": "MARKET_RISK_REGIME",
+        "version": "v5-systemic-stress-floor",
+        "authority_state": "APPROVED_FOR_SHADOW",
+        "effective_from": "2026-11-17",
+        "effective_to": null,
+        "note_zh": "V6 配置记录 market_risk_regime_v5_systemic_stress_floor.json；D1 市场状态按 k 与上限使用的开关（market_state_as_sizing_mode_v1.json）与 S1 下限开关（systemic_stress_floor_mode_v1.json）在部署版都是 true，自 2026-11-17 生效；影子 / 模拟记录，bindingCapital false"
+      },
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": 0.05,
+      "pit_status": "HISTORICAL",
+      "real_use": "CAP: limit-down ratio is 30% of volatility term V and multiplies the R5 affinity in the six-state regime; the regime totalEquity table lowers the range upper bound only when lower (same cap path as CN_A.SENT.ADV_DEC_RATIO_REGIME6). capFloor 0.05 is the smallest value of the totalEquity table",
+      "use_evidence": "src/market-regime/v5-port/regime6.js:87@6c38002a; src/market-regime/v5-port/regime6.js:119@6c38002a; src/market-regime/v5-port/regime6.js:103@6c38002a; src/market-regime/v5-port/reconcile.js:73@6c38002a; src/market-regime/v5-port/evaluate.js:111@6c38002a; src/market-regime/v5-fact.js:200@6c38002a; src/market-regime/v5-fact.js:195@6c38002a; scripts/backfill-macro-series.js:56@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-regime/v5-port/regime6.js",
+        "sha256": "71d5208fffd26fd67edfe4109f5478f5392fe7be840a01941409e5f1fce2da41",
+        "role": "CODE",
+        "entry": "assembleSignals",
+        "line": 87,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const limitDownRatio = totalStocks > 0 ? (Number(breadth.limit_down_count) || 0) / totalStocks : 0;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/regime6.js",
+          "sha256": "71d5208fffd26fd67edfe4109f5478f5392fe7be840a01941409e5f1fce2da41",
+          "role": "CODE",
+          "entry": null,
+          "line": 119,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "R5: (V * V) * ((1 - B) * (1 - B)) * (V > 0.7 ? 1.5 : 0.3) * (1 + 4 * limitDown),"
+            }
+          ],
+          "note": "limit-down ratio multiplies the R5 (panic/liquidity-shock) affinity: (1 + 4 * limitDown)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/regime6.js",
+          "sha256": "71d5208fffd26fd67edfe4109f5478f5392fe7be840a01941409e5f1fce2da41",
+          "role": "CODE",
+          "entry": null,
+          "line": 103,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "0.40 * (Number(s.vol20Pctile) || 0) + 0.30 * (Number(s.downVolPctile) || 0) + 0.30 * (Number(s.limitDownRatio) || 0)));"
+            }
+          ],
+          "note": "limitDownRatio is 30% of V in computeDBV, which feeds every regime6 affinity"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/reconcile.js",
+          "sha256": "599fd2134f48614a6dc6cc77e56b15a6346524a2d048f1a5302ee347c100530a",
+          "role": "CODE",
+          "entry": null,
+          "line": 73,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (cap < range[1]) {"
+            }
+          ],
+          "note": "regime6 totalEquity (R5 trend+reversal) replaces the upper bound of the recommended position range only when it is lower than it (REGIME6_CAP)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-port/evaluate.js",
+          "sha256": "2461a2340abe2b77d39a1fe9a07f8a115135fb88252489ff9bc6de5d0e1dc4a5",
+          "role": "CODE",
+          "entry": null,
+          "line": 111,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "REGIME6: ENTRY_REGIME6_STATES.includes(regime6.state),"
+            }
+          ],
+          "note": "entry clause REGIME6: new long entry needs regime6 state in R1,R2,R3"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 200,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "NOT_READY: true, ...block.entryClauses,"
+            }
+          ],
+          "note": "entryClauses are spread into the clauses whose first failing one blocks newLongEntryAllowed"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-fact.js",
+          "sha256": "0adbc115b06692d9036d482ceae6425adbc11602ddc2538ae3e87484af6952f1",
+          "role": "CODE",
+          "entry": null,
+          "line": 195,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": ": stressFloor ? withOverlay(Math.min(stressFloor.ceiling, ceilingAdoption.ceiling))"
+            }
+          ],
+          "note": "ceiling adopted from the reconciled range becomes grossExposureCap"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "scripts/backfill-macro-series.js",
+          "sha256": "7838315521a1f7469337944713dc69f856f750f87d5ffdc84e55f099d6153614",
+          "role": "CODE",
+          "entry": null,
+          "line": 56,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "WHERE series_id='ALL_A_CROSS_SECTION' AND period_date BETWEEN $1::date AND $2::date`, [startDate, endDate])).rows.map((r) => r.d));"
+            }
+          ],
+          "note": "history: ALL_A_CROSS_SECTION is a derived series with a backfill script keyed by period_date range; counts derived from stored daily bars with a per-board threshold"
+        }
+      ],
+      "caveats": "cap_floor 0.05 is the lowest totalEquity in the regime6 table (R5 trend 0 + reversal 0.05), not a floor set for this reading alone. The reading is one input among many to the R1-R6 classification; the cap can only lower the upper bound (cap < range[1]). I did not read v5-fact adoption lines that follow (tighten at once, loosen after 3 sessions) beyond the header. The D1 market_state_as_sizing switch (src/market-regime/market-state-as-sizing.js) can rewrite consumption of the entry flag; not traced. Threshold of the count: 9.8 main board, 19.5 STAR and post-change ChiNext, so a ST/BSE stock is not given its own band."
+    },
+    {
+      "factor_id": "CN_A.SENT.LIMIT_UP_COUNT_ALL_A",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "全A当日涨停家数:收盘/昨收-1 >= 阈值(主板9.8%,科创板及创业板20%制后19.5%)的股票数",
+      "formula": "CF:ashare-v6:src/macro-data/all-a-cross-section.js#aggregateAllACrossSection",
+      "inputs": [
+        "V6_MACRO_SERIES:ALL_A_CROSS_SECTION"
+      ],
+      "pit_available_at": "SESSION_CLOSE",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "HISTORICAL",
+      "real_use": "NONE_FOUND: computed and stored as limitUpCount in the all-A cross-section; only advanceCount, declineCount and limitDownCount are passed to the regime block",
+      "use_evidence": "src/macro-data/all-a-cross-section.js:82@6c38002a; src/macro-data/all-a-cross-section.js:112@6c38002a; src/market-regime/v5-inputs.js:138@6c38002a; src/macro-data/catalog.js:113@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/macro-data/all-a-cross-section.js",
+        "sha256": "d9ac9a823f56da85def8d3e53a69ae5953cb24f22c226d837a77bc555fa0cd20",
+        "role": "CODE",
+        "entry": "aggregateAllACrossSection",
+        "line": 82,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "if (value * 100 >= threshold) limitUpCount += 1;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/all-a-cross-section.js",
+          "sha256": "d9ac9a823f56da85def8d3e53a69ae5953cb24f22c226d837a77bc555fa0cd20",
+          "role": "CODE",
+          "entry": null,
+          "line": 112,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "limitUpCount, limitDownCount,"
+            }
+          ],
+          "note": "limitUpCount is written into the ALL_A_CROSS_SECTION values next to limitDownCount"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-regime/v5-inputs.js",
+          "sha256": "f191154f5e40e6513094873849b1dd042299147ba6e1b38aa6afe2c860ac43df",
+          "role": "CODE",
+          "entry": null,
+          "line": 138,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "crossSection: today ? { advanceCount: today.advanceCount, declineCount: today.declineCount, limitDownCount: today.limitDownCount } : null,"
+            }
+          ],
+          "note": "only advanceCount, declineCount and limitDownCount are passed to the regime block; limitUpCount is not passed"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/catalog.js",
+          "sha256": "344b14d9be23770f9d6cc3d8994a04dcae9d2e28c3be4ac6c3ed0230f407b91d",
+          "role": "CODE",
+          "entry": null,
+          "line": 113,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "dataset: null, periodKind: 'SESSION', availabilityBasis: 'SESSION_CLOSE', primaryField: 'turnoverRatio',"
+            }
+          ],
+          "note": "history: ALL_A_CROSS_SECTION is a derived SESSION series; same backfill as the down count"
+        }
+      ],
+      "caveats": "Computed and stored; in the files I fetched (src/market-regime, src/market-structure, src/sentiment, src/macro-data, src/risk, src/timing, src/l1-risk-budget) no decision reads limitUpCount. The Cycle Atlas E5 reading name CN.LIMIT_UP_MINUS_DOWN appears only in src/sentiment/context.js (mapping table), no producer of it was found. Other src dirs (stock-book, book-allocation, positions, intraday, research) were not fetched, so a consumer there is not excluded."
+    },
+    {
+      "factor_id": "CN_A.SENT.LIMIT_UP_WAVE_DIVERGENCE",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "涨停家数>=50且|指数涨跌幅|<0.5%记0.4分;涨停>=100且指数涨幅<2%记0.2分,与头部驱动/多数跑输项合计成 divergence_score(上限1),权重0.15进入结构指数",
+      "formula": "CF:ashare-v6:src/market-structure/v5/breadth.js#computeDivergenceScore",
+      "inputs": [
+        "V6_STOCK_ROWS:daily"
+      ],
+      "pit_available_at": "UNKNOWN: asOfDate session data; not traced to a publication clock",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "UNKNOWN",
+      "real_use": "DISPLAY_ONLY: the market-structure reading declares itself display only (contextOnly, tradeAuthority NONE)",
+      "use_evidence": "src/market-structure/v5/breadth.js:276@6c38002a; src/market-structure/reading.js:8@6c38002a; src/market-structure/v5/breadth.js:215@6c38002a; src/market-structure/v5/breadth.js:111@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/market-structure/v5/breadth.js",
+        "sha256": "5f21854f6fa818582ae51948ac99b7fa2456f3fe5db87ed680adb11c0567cee9",
+        "role": "CODE",
+        "entry": "computeDivergenceScore",
+        "line": 276,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "if (s.limit_up_count >= 100 && s.index_chg < 2) {"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-structure/reading.js",
+          "sha256": "9b0130b4f1ef2ac43632fd1475861a2864e260c5f13fb90ecaa782106f1e6c3b",
+          "role": "CODE",
+          "entry": null,
+          "line": 8,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// Display only: contextOnly true, tradeAuthority NONE; no gate, entry, exit or sizing rule reads it."
+            }
+          ],
+          "note": "the market-structure reading declares itself display only: contextOnly true, tradeAuthority NONE, no gate/entry/exit/sizing reads it"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-structure/v5/breadth.js",
+          "sha256": "5f21854f6fa818582ae51948ac99b7fa2456f3fe5db87ed680adb11c0567cee9",
+          "role": "CODE",
+          "entry": null,
+          "line": 215,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "limit_up_count: limitUpCount,"
+            }
+          ],
+          "note": "limit_up_count is a signal in the breadth/divergence output"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/market-structure/v5/breadth.js",
+          "sha256": "5f21854f6fa818582ae51948ac99b7fa2456f3fe5db87ed680adb11c0567cee9",
+          "role": "CODE",
+          "entry": null,
+          "line": 111,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "limitUpCount = derived.limit_up;"
+            }
+          ],
+          "note": "history: derived from the day full-market stock rows (allStocks), per session; reading.js runs session by session"
+        }
+      ],
+      "caveats": "MARKET_STRUCTURE_READING_V1 is declared display only in reading.js line 8. A separate market-regime path computes its own marketStructure label through src/market-pivot/inputs (structureAndRotation), which I did not fetch; whether that path uses any limit-up count is NOT verified.",
+      "pit_evidence": "history is derived per session from the day's full-market rows, but the publication clock was not traced"
+    },
+    {
+      "factor_id": "CN_A.SENT.LIMIT_UP_POOL_COUNT",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "SENTIMENT",
+      "class_reason_zh": null,
+      "definition_zh": "涨停池(stock_zt_pool_em)去重代码数作为 CN:LIMIT_UP_COUNT:MARKET;另有炸板次数合计 CN:LIMIT_UP_BROKEN_COUNT:MARKET 与跌停池 CN:LIMIT_DOWN_COUNT:MARKET",
+      "formula": "CF:ashare-v6:src/sentiment/collect-cn-free.js#limitBreadth",
+      "inputs": [
+        "AKSHARE_POOL:stock_zt_pool_em"
+      ],
+      "pit_available_at": "UNKNOWN: pool.readAt of the collector run; the pool is a same-day snapshot",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "DISPLAY_ONLY: a sentiment bin is a display-only label; no signal, selector or exit engine reads it",
+      "use_evidence": "src/sentiment/collect-cn-free.js:595@6c38002a; src/sentiment/context.js:28@6c38002a; src/sentiment/context.js:320@6c38002a; src/sentiment/sources.js:73@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/sentiment/collect-cn-free.js",
+        "sha256": "d13eeaa99ec460c20ebbf90c10c35ca9429c6f8198747b6163359527ad69ec4a",
+        "role": "CODE",
+        "entry": "limitBreadth",
+        "line": 595,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "row(upId, 'stock_zt_pool_em', MARKET, measured(names.size, 'COUNT', session, pool.readAt)),"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/context.js",
+          "sha256": "9f2a0c88d3f94a292f329de1b3fdb99a1a99d4fa26f7b0ce7e2526f5c416545c",
+          "role": "CODE",
+          "entry": null,
+          "line": 28,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// A bin is a display-only label: it suppresses no alert, blocks and authorises"
+            }
+          ],
+          "note": "a sentiment bin is a display-only label: suppresses no alert, blocks and authorises no action, no signal/selector/exit engine reads it"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/context.js",
+          "sha256": "9f2a0c88d3f94a292f329de1b3fdb99a1a99d4fa26f7b0ce7e2526f5c416545c",
+          "role": "CODE",
+          "entry": null,
+          "line": 320,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "'CN:LIMIT_UP_COUNT:MARKET': 'CN.LIMIT_UP_MINUS_DOWN', 'CN:LIMIT_DOWN_COUNT:MARKET': 'CN.LIMIT_UP_MINUS_DOWN',"
+            }
+          ],
+          "note": "limit-up count row is kept only for reconciliation against Cycle Atlas E5 when CN_SENTIMENT_E5_RECONCILIATION=1"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/sentiment/sources.js",
+          "sha256": "afabd57dc90f8c82be284c1a457fa028e9fa659bd4460dcd0fad0dd4348e5303",
+          "role": "CODE",
+          "entry": null,
+          "line": 73,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "AKSHARE_ZT_POOL_EM: { dataset: 'stock_zt_pool_em', datasets: ['stock_zt_pool_dtgc_em'], family: 'LIMIT_BREADTH', sourceClass: SOURCE_CLASS, wired: true, transport: 'FREE_DUMP' },"
+            }
+          ],
+          "note": "history: free relay pool (akshare stock_zt_pool_em), a live pool read per session, no historical backfill seen"
+        }
+      ],
+      "caveats": "History is judged FORWARD_ONLY from the collector reading a current dump per session; I did not find a backfill. Bin rule SENTIMENT_BINS_CN may be unsigned (not checked)."
+    },
+    {
+      "factor_id": "CN_A.VALUE.DIVIDEND_YIELD_TTM",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_STOCK_UNIVERSE_DAILY",
+        "version": "6c38002a",
+        "definition_zh": "V6 当日个股特征运行覆盖的股票（个股层面读数）"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "VALUE",
+      "class_reason_zh": null,
+      "definition_zh": "Tushare daily_basic 的 dv_ttm(滚动12个月股息率,百分比)原值作为个股特征 dividend_yield_ttm(unit PERCENT, scale 1),缺失标 MISSING",
+      "formula": "CF:ashare-v6:src/data-runtime/feature-stock-type.js#MARKET_BASIC_FEATURES",
+      "inputs": [
+        "TUSHARE_DATASET:daily_basic"
+      ],
+      "pit_available_at": "firstAvailableAt of the market-basic row must be <= decision cutoff (row filter in buildFeatureRecordsWithWindowReasons)",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "GATE_EXCLUDE_ONLY",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "HISTORICAL",
+      "real_use": "NONE_FOUND: written as a stock feature (dv_ttm) next to the other features; no rule in the files read references it",
+      "use_evidence": "src/data-runtime/feature-stock-type.js:19@6c38002a; src/data-runtime/feature-stock-type.js:334@6c38002a; src/data-runtime/daily-basic-field-state.js:30@6c38002a; src/data-runtime/feature-stock-type.js:318@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/data-runtime/feature-stock-type.js",
+        "sha256": "b083749b73cfd498b8558be306cf649a3471c7193844d2c3d08880ddd129d17c",
+        "role": "CODE",
+        "entry": "MARKET_BASIC_FEATURES",
+        "line": 19,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "dv_ttm: Object.freeze({ name: 'dividend_yield_ttm', unit: 'PERCENT', scale: 1 }),"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/feature-stock-type.js",
+          "sha256": "b083749b73cfd498b8558be306cf649a3471c7193844d2c3d08880ddd129d17c",
+          "role": "CODE",
+          "entry": null,
+          "line": 334,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "records: deepFreeze([...technical, ...directFundamentals, ...historicalFeatures, ...marketFeatures]),"
+            }
+          ],
+          "note": "dividend_yield_ttm is emitted as a feature record next to technical and fundamental features; no rule in the fetched files reads it by name"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/daily-basic-field-state.js",
+          "sha256": "4c1ae1ed4773dfff186155951d16918036edd8cf1b0ef83267f186699e8aaa5b",
+          "role": "CODE",
+          "entry": null,
+          "line": 30,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "sparseFields: Object.freeze(['pe', 'pe_ttm', 'pb', 'dv_ratio', 'dv_ttm']),"
+            }
+          ],
+          "note": "dv_ratio/dv_ttm are listed as sparse-by-nature fields in the daily_basic freshness state (missing for non-payers is not an alarm)"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/data-runtime/feature-stock-type.js",
+          "sha256": "b083749b73cfd498b8558be306cf649a3471c7193844d2c3d08880ddd129d17c",
+          "role": "CODE",
+          "entry": null,
+          "line": 318,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "&& row.tradeDate <= date && normalizeInstant(row.firstAvailableAt, 'marketBasicFirstAvailableAt') <= cutoff)"
+            }
+          ],
+          "note": "history: market basics rows with tradeDate <= date and firstAvailableAt <= cutoff; daily_basic rows stored by date"
+        }
+      ],
+      "caveats": "Stored feature only; no consumer found. Not found: any valuation gate, stock-type rule or ranking in the files read that references dividend_yield_ttm, dv_ttm or dv_ratio (config/v6/research valuation_gate_policy_* grep returned no dividend term). Index-level dividend yield: CSI300_VALUATION (index_dailybasic) overlay reads only peTtm. Stock-type classification files outside data-runtime were not fetched. Tushare dividend dataset is used for corporate_action_observation (ex-rights), not yield."
+    },
+    {
+      "factor_id": "CN_A.EVENT.ISSUER_EARNINGS_REVISION_BREADTH",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_STOCK_UNIVERSE_DAILY",
+        "version": "6c38002a",
+        "definition_zh": "V6 当日个股特征运行覆盖的股票（个股层面读数）"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "EARNINGS_REVISION",
+      "class_reason_zh": null,
+      "definition_zh": "公告标题分类 业绩预告F/修正FR/业绩快报X/修正XR/定期报告R,按事件链相对前次区间的中点比较投 UP/DOWN/WITHIN 票,广度=(UP-DOWN)/总票数",
+      "formula": "CF:ashare-v6:src/issuer-disclosure/vote.js#breadthOf",
+      "inputs": [
+        "CNINFO_ANNOUNCEMENT:title"
+      ],
+      "pit_available_at": "knownAt of each document (publication time recorded by the collector)",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "GATE_EXCLUDE_ONLY",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "UNKNOWN",
+      "real_use": "NONE_FOUND: collector registry boundary RESEARCH_SHADOW_ONLY, production and capital use off; the Tushare forecast / express datasets do not exist in V6 (see not_registered)",
+      "use_evidence": "src/issuer-disclosure/vote.js:28@6c38002a; src/issuer-disclosure/source.js:14@6c38002a; src/issuer-disclosure/source.js:7@6c38002a; src/issuer-disclosure/collector.js:14@6c38002a; src/issuer-disclosure/classify.js:29@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/issuer-disclosure/vote.js",
+        "sha256": "928c26594908b62483e42552b156ebec15439d832cb290290642ea22878db70e",
+        "role": "CODE",
+        "entry": "breadthOf",
+        "line": 28,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "return total ? (count('UP') - count('DOWN')) / total : null;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/issuer-disclosure/source.js",
+          "sha256": "26ccd584267259339b89bc3aa603b4fa4f870314596338dd714ff71c720560b6",
+          "role": "CODE",
+          "entry": null,
+          "line": 14,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const BOUNDARY = 'RESEARCH_SHADOW_ONLY';"
+            }
+          ],
+          "note": "registry boundary of the collector is RESEARCH_SHADOW_ONLY"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/issuer-disclosure/source.js",
+          "sha256": "26ccd584267259339b89bc3aa603b4fa4f870314596338dd714ff71c720560b6",
+          "role": "CODE",
+          "entry": null,
+          "line": 7,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// every may* false, and production and capital use are off. The admitted hosts"
+            }
+          ],
+          "note": "production and capital use are off"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/issuer-disclosure/collector.js",
+          "sha256": "a5385661065985520f376c726367b8409b01c44ef904bfa95364b9e5c6e75d07",
+          "role": "CODE",
+          "entry": null,
+          "line": 14,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// votes, scores, or writes outside the four migration-294 tables and the archive."
+            }
+          ],
+          "note": "collector votes, scores, or writes only the four migration-294 tables and the archive"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/issuer-disclosure/classify.js",
+          "sha256": "af6fbf1b1f9aa0ea5c6f9376303f53161a68aa010371e978cac7598637380a43",
+          "role": "CODE",
+          "entry": null,
+          "line": 29,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const FORECAST = /业绩预告|业绩预增|业绩预减|业绩预亏|业绩预盈|业绩扭亏/;"
+            }
+          ],
+          "note": "history: title classes F/FR/X/XR/R from CNINFO and SZSE indexes over [from, to] windows"
+        }
+      ],
+      "caveats": "Source registry boundary is RESEARCH_SHADOW_ONLY with production off, and vote.js says the aggregation record reading the votes is a later step. No production consumer found. The Tushare client in V6 has no forecast or express dataset (only report_rc analyst forecasts, see not_found).",
+      "pit_evidence": "the collector classifies announcement titles (CNINFO, SZSE) over [from, to] windows with a per-document knownAt, but the stored table range was not verified"
+    },
+    {
+      "factor_id": "CN_A.MACRO.CN_MANUFACTURING_PMI_STATE",
+      "market": "CN_A",
+      "universe": {
+        "id": "V6_ALL_A_CROSS_SECTION",
+        "version": "ALL_A_CROSS_SECTION@6c38002a",
+        "definition_zh": "全 A 股当日截面的汇总量（市场层面读数，不是个股值）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "MACRO",
+      "class_reason_zh": null,
+      "definition_zh": "国家统计局制造业PMI(pmi010000)最近3个月均值相对50的位置(<50 收缩,>=50 扩张)及三值连降(放缓);仅作宏观状态代理(PROXY)",
+      "formula": "CF:ashare-v6:src/macro-data/macro-state-proxy.js#RULES",
+      "inputs": [
+        "V6_MACRO_SERIES:CN_MANUFACTURING_PMI"
+      ],
+      "pit_available_at": "SYSTEM_KNEW: first_available_at (OBSERVED_AT_INGESTION); backtest PUBLIC_KNEW uses NBS release-day clock (officialReleaseClock) else a day-5 bound",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "HISTORICAL",
+      "real_use": "DISPLAY_ONLY: declares CONTEXT_ONLY; no gate, ranking, sizing, timing or order reads it; feeds the Cycle Atlas readings only",
+      "use_evidence": "src/macro-data/macro-state-proxy.js:22@6c38002a; src/macro-data/macro-state-proxy.js:9@6c38002a; src/macro-data/macro-state-proxy.js:23@6c38002a; src/macro-data/cycle-readings-projection.js:9@6c38002a; src/macro-data/catalog.js:17@6c38002a; src/macro-data/catalog.js:14@6c38002a",
+      "source": {
+        "repo": "ashare-v6",
+        "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+        "path": "src/macro-data/macro-state-proxy.js",
+        "sha256": "5048f89945235ecbe75d43c4eafb7b3da0b15dc58ea8a5694f2ad641e0f84490",
+        "role": "CODE",
+        "entry": "RULES",
+        "line": 22,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "ruleVersion: 'MACRO_STATE_PROXY_CN_V1', market: 'CN', seriesId: 'CN_MANUFACTURING_PMI', field: 'pmi010000',"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/macro-state-proxy.js",
+          "sha256": "5048f89945235ecbe75d43c4eafb7b3da0b15dc58ea8a5694f2ad641e0f84490",
+          "role": "CODE",
+          "entry": null,
+          "line": 9,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// silent edit. CONTEXT_ONLY: no gate, ranking, sizing, timing or order reads it."
+            }
+          ],
+          "note": "declares CONTEXT_ONLY: no gate, ranking, sizing, timing or order reads it"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/macro-state-proxy.js",
+          "sha256": "5048f89945235ecbe75d43c4eafb7b3da0b15dc58ea8a5694f2ad641e0f84490",
+          "role": "CODE",
+          "entry": null,
+          "line": 23,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "indicator: 'MEAN_OF_LAST_3_MONTHS', contractionBelow: 50, expansionAtOrAbove: 50,"
+            }
+          ],
+          "note": "CN proxy state: 3-month mean of the PMI below 50 is CONTRACTION, at or above 50 EXPANSION, three strictly falling values SLOWDOWN"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/cycle-readings-projection.js",
+          "sha256": "86027680d1494b21e501d58b619d133fd2925e07f725f3985aeeca0a6cb35ad6",
+          "role": "CODE",
+          "entry": null,
+          "line": 9,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// No model is called; nothing here is read by a book, a ledger, a timing, exit or sizing rule (§11)."
+            }
+          ],
+          "note": "cycle readings projection: nothing here is read by a book, a ledger, a timing, exit or sizing rule"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/catalog.js",
+          "sha256": "344b14d9be23770f9d6cc3d8994a04dcae9d2e28c3be4ac6c3ed0230f407b91d",
+          "role": "CODE",
+          "entry": null,
+          "line": 17,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "// no overlay, pivot, book or ledger reads these. First capture is the"
+            }
+          ],
+          "note": "catalog note: research context only, no overlay, pivot, book or ledger reads these"
+        },
+        {
+          "repo": "ashare-v6",
+          "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8",
+          "path": "src/macro-data/catalog.js",
+          "sha256": "344b14d9be23770f9d6cc3d8994a04dcae9d2e28c3be4ac6c3ed0230f407b91d",
+          "role": "CODE",
+          "entry": null,
+          "line": 14,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "CN_MANUFACTURING_PMI: Object.freeze({dataset:'cn_pmi',periodKind:'MONTH',availabilityBasis:'OBSERVED_AT_INGESTION',primaryField:'pmi010000',"
+            }
+          ],
+          "note": "history: cn_pmi monthly rows, rowCeiling 12 per probe; first capture is the system-known bound for every period, history included; public-clock backtest clock built separately in proxy-inputs/public-clock"
+        }
+      ],
+      "caveats": "(a) Feeds a production decision (k, cap, entry): NOT FOUND in V6 src; headers say CONTEXT_ONLY. (b) Display/atlas: consumed by the Cycle Atlas readings (cycle-readings/rules.js CN stage, readings-snapshot), macro-stage-mt (MACRO_STAGE_MT_V1 SHORT frame LEVEL/DIRECTION axes vs 50; contextOnly true, tradeAuthority false) and scripts/build-macro-state-proxy.js which writes hashed as-of files. The header of macro-state-proxy.js says the proxy is consumed by H1 Amendment 1 PRE-6 and the smartflow US acceptance PRE-U1 (desk/other repo, not verified here; PRE-6 may be a precondition outside V6 code). Other PMI fields pmi010400/pmi010500/pmi010700 are fetched and stored but not read by any rule found. CPI/PPI/M1/GDP macro series are stored similarly; I checked only PMI usage. Not fetched: src/macro-data/readings-snapshot.js consumers beyond grep."
+    },
+    {
+      "factor_id": "CRYPTO.DERIV.CARRY_RISK_FUNDING_STATE",
+      "market": "CRYPTO",
+      "universe": {
+        "id": "SMARTFLOW_CRYPTO_MARKET_LEVEL",
+        "version": "d8baa7c0",
+        "definition_zh": "加密市场层面的读数（BTC / ETH 或全市场），不是单个交易品种的值"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "DERIVATIVES_STRUCTURE",
+      "class_reason_zh": null,
+      "definition_zh": "市场级：OKX BTC/ETH USDT-swap 最近约100个8h资金费率；fundingNow = BTC、ETH 最新费率均值，fundingAbsPctl/fundingNegPctl = 其在 BTC+ETH 池化历史中的分位；喂入 F.carryAttractiveness、P.fundingStress 和 localCrypto，状态机输出 S0-S4/UNKNOWN。资金费率只是多个输入之一",
+      "formula": "CF:smartflow:trading-system-v2/src/workers/carry-risk-monitor.js#buildIndicators",
+      "inputs": [
+        "OKX_FUNDING_HISTORY:BTC_ETH_USDT_SWAP"
+      ],
+      "pit_available_at": "UNKNOWN as publication-date field; each 15-min tick reads the latest settled rates; state older than CARRY_RISK_MAX_AGE_H (default 2 h) is treated as stale by loadRiskState",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "CAP",
+      "input_scope": "MARKET",
+      "conformance": "NONCONFORMING_D8",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "GATE_ENTRY_HALT_AND_CLOSE_ALL: composite market state S0-S4 / UNKNOWN (funding is one input); C17 paper worker halts all new entries at S2 and above or UNKNOWN and closes every open position at S3; the loss multiplier appears only in a log line. Which process runs C17 live was not determined; CARRY_RISK_GATE=off disables the gate",
+      "use_evidence": "trading-system-v2/src/workers/carry-risk-monitor.js:166@d8baa7c0; trading-system-v2/src/workers/carry-risk-monitor.js:258@d8baa7c0; trading-system-v2/src/services/carry-risk.js:273@d8baa7c0; trading-system-v2/src/workers/c17-paper-worker.js:290@d8baa7c0; trading-system-v2/src/workers/c17-paper-worker.js:270@d8baa7c0; trading-system-v2/src/workers/c17-paper-worker.js:269@d8baa7c0; trading-system-v2/src/workers/carry-risk-monitor.js:47@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/workers/carry-risk-monitor.js",
+        "sha256": "edd57a9ccac9dde1989cf826d5861c7c5cf24fdc6063b2ccc2ae15316305200a",
+        "role": "CODE",
+        "entry": "buildIndicators",
+        "line": 166,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const fundingNow = CR.avg([d.fBtc && d.fBtc[d.fBtc.length - 1], d.fEth && d.fEth[d.fEth.length - 1]]);"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/carry-risk-monitor.js",
+          "sha256": "edd57a9ccac9dde1989cf826d5861c7c5cf24fdc6063b2ccc2ae15316305200a",
+          "role": "CODE",
+          "entry": null,
+          "line": 258,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const localCrypto = CR.avg([bc && declinePctl(bc), ec && declinePctl(ec),"
+            }
+          ],
+          "note": "fundingNegPctl is one of four terms of the CRYPTO local-propagation score (the others: BTC/ETH decline, volume spike)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/carry-risk.js",
+          "sha256": "780d20ac81e6a9412821004855c254c40a704a28bde2d6bff551e9bce894dec0",
+          "role": "CODE",
+          "entry": null,
+          "line": 273,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "function gateCrypto(gate) {"
+            }
+          ],
+          "note": "maps the CRYPTO state to entriesAllowed (state below S2), closeAll (state S3), lossMultiplier (table MULTIPLIER)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/c17-paper-worker.js",
+          "sha256": "634bd18648a7153932f45b7200c042f4d67ab0d6d6f0c53085c4ccd9c272abb4",
+          "role": "CODE",
+          "entry": null,
+          "line": 290,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (!risk.entriesAllowed) {"
+            }
+          ],
+          "note": "C17 paper worker halts all new entries when state is S2/S3/S4 or UNKNOWN"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/c17-paper-worker.js",
+          "sha256": "634bd18648a7153932f45b7200c042f4d67ab0d6d6f0c53085c4ccd9c272abb4",
+          "role": "CODE",
+          "entry": null,
+          "line": 270,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (risk.closeAll) {"
+            }
+          ],
+          "note": "at S3 closes every open position at the latest closed 15m bar (reason RISK_DELEVERAGE)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/c17-paper-worker.js",
+          "sha256": "634bd18648a7153932f45b7200c042f4d67ab0d6d6f0c53085c4ccd9c272abb4",
+          "role": "CODE",
+          "entry": null,
+          "line": 269,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (risk.on) log(`carry-risk gate: state=${risk.state} entries=${risk.entriesAllowed ? 'ok' : 'HALTED'} budget×${risk.lossMultiplier}`);"
+            }
+          ],
+          "note": "lossMultiplier (0.85/0.65/0.40/0.60) appears only in this log line in c17-paper-worker.js; no sizing use found there"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/carry-risk-monitor.js",
+          "sha256": "edd57a9ccac9dde1989cf826d5861c7c5cf24fdc6063b2ccc2ae15316305200a",
+          "role": "CODE",
+          "entry": null,
+          "line": 47,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "fs.appendFileSync(path.join(dir, `${day}.jsonl`), `${JSON.stringify(out)}\\n`);"
+            }
+          ],
+          "note": "history: the state file is overwritten each tick; only the per-tick jsonl log (reports/carry-risk/readings, from audit WP6) retains computed states; the raw 100-row OKX window is not stored. Start date of the log not stated in code."
+        }
+      ],
+      "caveats": "Which process is the live C17 runner (c17-paper-worker.js vs strategy-worker.js with agent-strategy.js) was not determined from pm2 config; the gate is wired only in c17-paper-worker.js. stateForMarket(gate,'CRYPTO') was not read in full. CARRY_RISK_GATE=off disables the gate (env), runtime value unknown.",
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D8 is the nearest row (加密市场层面的风控): no row describes this gate exactly. D8 says the crypto books have only an account-level risk layer; the code at the deployed sha has this market-level gate in the C17 paper worker, and it halts new entries at state S2 and above or UNKNOWN and closes everything at S3, which is not a k / cap with a floor above zero (三层合同 §1). Flagged to plan-coord in the PR body"
+    },
+    {
+      "factor_id": "CRYPTO.VP.TAKER_CVD_DIVERGENCE_4H",
+      "market": "CRYPTO",
+      "universe": {
+        "id": "SMARTFLOW_CRYPTO_PERP_SYMBOLS",
+        "version": "d8baa7c0",
+        "definition_zh": "Binance USDT 永续的逐品种读数"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "VOLUME_PRICE",
+      "class_reason_zh": null,
+      "definition_zh": "C17 逐币：4H 已收盘K线 CVD = cumsum(2*takerBuyBaseVolume - volume)，lookback 12 根；价格斜率与 CVD 斜率在候选方向上背离则 wouldBlock；tbv 缺失/非法 fail-open 记 DATA_GAP",
+      "formula": "CF:smartflow:trading-system-v2/src/strategies/agent-strategy.js#cvdDivergence",
+      "inputs": [
+        "BINANCE_KLINES:takerBuyBaseVolume"
+      ],
+      "pit_available_at": "closed 4H bars only (bars4H); a bar is known at its close",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "HISTORICAL",
+      "real_use": "SHADOW_ONLY_LOG: C17 4H CVD divergence entry gate is enabled with mode shadow at the deployed sha: it only logs would-block; the enforce branch (blocks the entry) is not reached",
+      "use_evidence": "trading-system-v2/src/strategies/agent-strategy.js:123@d8baa7c0; trading-system-v2/src/strategies/agent-strategy.js:365@d8baa7c0; trading-system-v2/agent/v5-agent-config.js:352@d8baa7c0; trading-system-v2/src/strategies/agent-strategy.js:416@d8baa7c0; trading-system-v2/src/strategies/agent-strategy.js:189@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/strategies/agent-strategy.js",
+        "sha256": "03a15b8a81e65c3b939a535cefc5bc13bc351ba01251e69e28efc110ad864156",
+        "role": "CODE",
+        "entry": "cvdDivergence",
+        "line": 123,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const series = window.map(bar => (cvd += 2 * bar.tbv - bar.v));"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/strategies/agent-strategy.js",
+          "sha256": "03a15b8a81e65c3b939a535cefc5bc13bc351ba01251e69e28efc110ad864156",
+          "role": "CODE",
+          "entry": null,
+          "line": 365,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (_cvdCfg.mode === 'enforce') {"
+            }
+          ],
+          "note": "enforce branch returns HOLD CVD_DIVERGENCE (blocks entry) - not reached while config mode is 'shadow'"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/agent/v5-agent-config.js",
+          "sha256": "d946052870ea26a69cf12320f85edc1ed63e4a081677f79cbeb86aaa5c000b6d",
+          "role": "CODE",
+          "entry": null,
+          "line": 352,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "mode:              'shadow',     // 'shadow' | 'enforce'(需 §2 准出)"
+            }
+          ],
+          "note": "config at deployed sha: enabled true, mode shadow, lookback 12 -> would-block only counted"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/strategies/agent-strategy.js",
+          "sha256": "03a15b8a81e65c3b939a535cefc5bc13bc351ba01251e69e28efc110ad864156",
+          "role": "CODE",
+          "entry": null,
+          "line": 416,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "logger.warn(`${prefix} ${JSON.stringify(observation)}`);"
+            }
+          ],
+          "note": "shadow mode only writes a log line with wouldBlock; zero trading impact"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/strategies/agent-strategy.js",
+          "sha256": "03a15b8a81e65c3b939a535cefc5bc13bc351ba01251e69e28efc110ad864156",
+          "role": "CODE",
+          "entry": null,
+          "line": 189,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "tbv: b[9] === null || b[9] === undefined || b[9] === '' ||"
+            }
+          ],
+          "note": "history: tbv rides on the klines REST history, so any past 4H bar has it; no stored production series. Observation rows: scripts/cvd_observe.js writes divergence_log per closed trade (daily cron). Research data under research/crypto_factor_book/cvd_*.py exist but were not read."
+        }
+      ],
+      "caveats": "Gate is enforce-capable but at the deployed sha it is shadow (log only). Whether the live C17 runner is the one using agent-strategy.js was not confirmed. Date range of history not stated in code.",
+      "class_note_zh": "单个标的的主动买卖量按 VOLUME_PRICE 登记（A2：SECURITY 范围的 FLOW / CROWDING 属于量价）"
+    },
+    {
+      "factor_id": "CRYPTO.VP.OI_CHANGE_1H_PCT",
+      "market": "CRYPTO",
+      "universe": {
+        "id": "SMARTFLOW_CRYPTO_PERP_SYMBOLS",
+        "version": "d8baa7c0",
+        "definition_zh": "Binance USDT 永续的逐品种读数"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "VOLUME_PRICE",
+      "class_reason_zh": null,
+      "definition_zh": "逐币：Binance openInterestHist period=1h limit=6 的 sumOpenInterest 首尾变化百分比 (latest-earliest)/earliest*100；缺失/不足2点为 NULL（严格读取，不用模拟数据）",
+      "formula": "CF:smartflow:trading-system-v2/src/services/smart-money/four-phase-detector.js#computeIndicators",
+      "inputs": [
+        "BINANCE_OPEN_INTEREST_HIST:sumOpenInterest"
+      ],
+      "pit_available_at": "UNKNOWN: hourly points as returned by the API; 6-point window includes the latest hour",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "DISPLAY_ONLY: written to a detection table column; no C17 or Quick Shot path reads it",
+      "use_evidence": "trading-system-v2/src/services/smart-money/four-phase-detector.js:367@d8baa7c0; trading-system-v2/src/services/smart-money/four-phase-detector.js:733@d8baa7c0; trading-system-v2/src/services/smart-money/four-phase-detector.js:297@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/services/smart-money/four-phase-detector.js",
+        "sha256": "8ce2efe55f57ea025c1070194517532f976a17356749f93eeb9bce5a86e02074",
+        "role": "CODE",
+        "entry": "computeIndicators",
+        "line": 367,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "oiChange = ((latestOI - earliestOI) / earliestOI) * 100;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/smart-money/four-phase-detector.js",
+          "sha256": "8ce2efe55f57ea025c1070194517532f976a17356749f93eeb9bce5a86e02074",
+          "role": "CODE",
+          "entry": null,
+          "line": 733,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "oiChangePct, // oi_change_pct：1h 持仓量历史首尾变化%，缺失为 NULL"
+            }
+          ],
+          "note": "written to oi_change_pct column of large_order_detection_results; the stage scoring (lines ~457-490) uses cvdZ/obiZ/delta15 and was not found to use oiChange; no C17/Quick Shot consumer"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/smart-money/four-phase-detector.js",
+          "sha256": "8ce2efe55f57ea025c1070194517532f976a17356749f93eeb9bce5a86e02074",
+          "role": "CODE",
+          "entry": null,
+          "line": 297,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "readOpenInterestHist(this.binanceAPI, symbol, '1h', 6)"
+            }
+          ],
+          "note": "history: live REST poll of 6 hourly points per detection; only the derived % is stored per detection row (large_order_detection_results). Separate research-only 5m OI archive fetch for BTC/ETH 2024-09-01 to 2026-09-30 exists in scripts/research/c17-oi-metrics-fetch.js (HK only, not in any production decision)."
+        }
+      ],
+      "caveats": "binance-api.js getOpenInterestHist returns RANDOM MOCK rows on API failure (line ~222); api/open-interest-hist.js detects that and treats it as MISSING, and four-phase uses the strict reader. Other OI callers (smart-money-detector, large-order detector, realtime-metrics-collector) use the live /fapi/v1/openInterest poll (not history) and were not traced to any C17/Quick Shot decision.",
+      "class_note_zh": "单个标的的持仓量变化（拥挤度类）按 VOLUME_PRICE 登记（A2：SECURITY 范围的 FLOW / CROWDING 属于量价）"
+    },
+    {
+      "factor_id": "CRYPTO.DERIV.BTC_OI_CHANGE_5M",
+      "market": "CRYPTO",
+      "universe": {
+        "id": "SMARTFLOW_CRYPTO_MARKET_LEVEL",
+        "version": "d8baa7c0",
+        "definition_zh": "加密市场层面的读数（BTC / ETH 或全市场），不是单个交易品种的值"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "DERIVATIVES_STRUCTURE",
+      "class_reason_zh": null,
+      "definition_zh": "市场级（仅BTCUSDT）：openInterestHist period=5m，取最后两点 sumOpenInterest 的变化百分比；同时读 premiumIndex 的 lastFundingRate 并判断绝对值>0.0005；写入 macro_monitoring_data",
+      "formula": "CF:smartflow:trading-system-v2/src/services/macro-monitor/futures-market-monitor.js#checkBinanceFutures",
+      "inputs": [
+        "BINANCE_OPEN_INTEREST_HIST:sumOpenInterest"
+      ],
+      "pit_available_at": "UNKNOWN",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "K_SCALE",
+      "input_scope": "MARKET",
+      "conformance": "CONFORMING",
+      "direction": "TIGHTEN_ONLY",
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "DISPLAY_ONLY: BTC only; stored in macro_monitoring_data and served to the macro dashboard; no C17 or Quick Shot decision path found reading it",
+      "use_evidence": "trading-system-v2/src/services/macro-monitor/futures-market-monitor.js:77@d8baa7c0; trading-system-v2/src/services/macro-monitor/futures-market-monitor.js:107@d8baa7c0; trading-system-v2/src/api/routes/macro-monitor.js:266@d8baa7c0; trading-system-v2/src/services/macro-monitor/futures-market-monitor.js:318@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/services/macro-monitor/futures-market-monitor.js",
+        "sha256": "287c2a0c8cecff2208632a436ff9a740834d0c42ce95665cf36f148e93314004",
+        "role": "CODE",
+        "entry": "checkBinanceFutures",
+        "line": 77,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const oi = parseFloat(latest.sumOpenInterest);"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/macro-monitor/futures-market-monitor.js",
+          "sha256": "287c2a0c8cecff2208632a436ff9a740834d0c42ce95665cf36f148e93314004",
+          "role": "CODE",
+          "entry": null,
+          "line": 107,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const isAbnormal = Math.abs(fundingRate) > FUNDING_RATE_ABS_THRESHOLD;"
+            }
+          ],
+          "note": "sets alertLevel on the stored funding row (threshold 0.0005); display/alert only"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/api/routes/macro-monitor.js",
+          "sha256": "72473637cf85ca0c941cf08b3f12188e380951197ebdf9afbdbb16f1093e918a",
+          "role": "CODE",
+          "entry": null,
+          "line": 266,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "metric_value as openInterest,"
+            }
+          ],
+          "note": "served to the macro dashboard route; no C17/Quick Shot decision path found reading macro_monitoring_data"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/macro-monitor/futures-market-monitor.js",
+          "sha256": "287c2a0c8cecff2208632a436ff9a740834d0c42ce95665cf36f148e93314004",
+          "role": "CODE",
+          "entry": null,
+          "line": 318,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "INSERT INTO macro_monitoring_data"
+            }
+          ],
+          "note": "history: rows accumulate from the first run of the monitor; start date not stated in code"
+        }
+      ],
+      "caveats": "Also records Bybit/OKX funding and long-short ratio (not part of requested themes). Only BTC. Consumer search covered agent-*, c17*, quick-shot*, strategy-worker, c17-paper-worker."
+    },
+    {
+      "factor_id": "CRYPTO.VP.LIQUIDATION_NOTIONAL_5MIN",
+      "market": "CRYPTO",
+      "universe": {
+        "id": "SMARTFLOW_CRYPTO_PERP_SYMBOLS",
+        "version": "d8baa7c0",
+        "definition_zh": "Binance USDT 永续的逐品种读数"
+      },
+      "layer": "SELECTION_CROSS_SECTION",
+      "class": "VOLUME_PRICE",
+      "class_reason_zh": null,
+      "definition_zh": "逐币：WS !forceOrder@arr 每5分钟桶累计 long_liq_notional(SELL=多头被强平)、short_liq_notional(BUY)、笔数，UPSERT 到 crypto_liquidations；notional = qty*avgPrice",
+      "formula": "CF:smartflow:trading-system-v2/scripts/liquidation-ws-collector.js#WS_URL",
+      "inputs": [
+        "BINANCE_WS:forceOrder"
+      ],
+      "pit_available_at": "5-min bucket start; row complete when the bucket rolls over",
+      "origin": "LEGACY_DATA",
+      "status": "RESEARCH",
+      "rule_ref": null,
+      "use": "RANK",
+      "input_scope": "SECURITY",
+      "conformance": "CONFORMING",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "NONE_FOUND: a forward-only collector writes crypto_liquidations; no reader found in src",
+      "use_evidence": "trading-system-v2/scripts/liquidation-ws-collector.js:26@d8baa7c0; trading-system-v2/database/crypto-liquidations-schema.sql:11@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/scripts/liquidation-ws-collector.js",
+        "sha256": "a5687120342733d95d9757f0ad91231f3fb0691f46bdd885a0e87cacdf4783e3",
+        "role": "CODE",
+        "entry": "WS_URL",
+        "line": 26,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "const WS_URL = 'wss://fstream.binance.com/ws/!forceOrder@arr';"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/database/crypto-liquidations-schema.sql",
+          "sha256": "ed1dd7c9e018ba667161d04c68a1ffda7692e8718894c7805d6fd211e4143f75",
+          "role": "CODE",
+          "entry": null,
+          "line": 11,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "CREATE TABLE IF NOT EXISTS crypto_liquidations ("
+            }
+          ],
+          "note": "history: schema comments state REST liquidation history is gone and data.binance.vision has none, so it is collection-forward-only; collection start date not stated in code (script header dated 2026-07-26)"
+        }
+      ],
+      "caveats": "grep for crypto_liquidations / liquidation-ws across src found no reader; getLiquidationOrders in BinanceAdapter exists but no consumer in C17/Quick Shot was found. Whether the collector process is actually running in production is not verifiable from code.",
+      "class_note_zh": "单个标的的强平量（资金流类）按 VOLUME_PRICE 登记（A2：SECURITY 范围的 FLOW / CROWDING 属于量价）"
+    },
+    {
+      "factor_id": "US_EQUITY.MACRO.VIX_ABOVE_25_SIGNAL",
+      "market": "US_EQUITY",
+      "universe": {
+        "id": "US_V5_MARKET_LEVEL",
+        "version": "d8baa7c0",
+        "definition_zh": "美股市场层面的读数（SPY / VIX / 10Y，US_V5 的风险关闭闸输入）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "MACRO",
+      "class_reason_zh": null,
+      "definition_zh": "取 Yahoo ^VIX 日线(range 5d)最后一个收盘价 lastVix；signals.vixHigh = lastVix > 25(阈值 CFG.vixCautious，默认25，env US_V5_REGIME_VIX_CAUTIOUS)；读取失败则 vixHigh=false 且记 raw.vixError。是三信号(spyBelowEma/vixHigh/tnxSpike)之一，>=2 个触发 → regime=risk_off",
+      "formula": "CF:smartflow:trading-system-v2/src/services/us-market-regime.js#computeRegime",
+      "inputs": [
+        "YAHOO_CHART:^VIX"
+      ],
+      "pit_available_at": "Live: last available Yahoo daily close at read time (may be the forming current-session value; no explicit publication-date field). Research replay (backtest-us-v5-inverse-leg.js regimeBefore) uses the FRED VIXCLS value of the session strictly before the signal day.",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": null,
+      "use": "GATE_EXCLUDE_ONLY",
+      "input_scope": "MARKET",
+      "conformance": "NONCONFORMING_D5",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "GATE: one of three signals; two or more give risk_off, which refuses LONG entries and is the only state that lets INVERSE entries open (entry-only). A dark switch US_V5_RISK_OFF_AS_K would turn the LONG refusal into k 0.3; whether it is on in production cannot be read from code",
+      "use_evidence": "trading-system-v2/src/services/us-market-regime.js:105@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:129@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:386@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:389@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:198@d8baa7c0; trading-system-v2/src/workers/us-v5-strategy-worker.js:2421@d8baa7c0; trading-system-v2/src/workers/us-v5-strategy-worker.js:2166@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/services/us-market-regime.js",
+        "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+        "role": "CODE",
+        "entry": "computeRegime",
+        "line": 105,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "out.signals.vixHigh = lastVix > CFG.vixCautious;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 129,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "out.regime = triggered >= 2 ? 'risk_off' : (triggered === 1 ? 'cautious' : 'normal');"
+            }
+          ],
+          "note": "VIX is one of three signals; >=2 firing gives regime risk_off; exactly 1 gives cautious (cautious changes nothing in entryPermission)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 386,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (read && read.regime === 'risk_off') {"
+            }
+          ],
+          "note": "permissionForV2 (binding 2, the ETF book): LONG entry refused (REGIME_RISK_OFF) when regime is risk_off"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 389,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (firing.length + unavailable.length >= REGIME_BINDING_V2.riskOffAtSignals) {"
+            }
+          ],
+          "note": "binding 2: a failed VIX read counts as 'unavailable'; firing+unavailable >= 2 blocks LONG (LONG_REGIME_UNAVAILABLE), i.e. missing VIX is fail-closed for LONG when combined with one other firing/unavailable signal"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 198,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "if (read.regime !== 'risk_off') {"
+            }
+          ],
+          "note": "INVERSE entry allowed only when regime is risk_off; failed/disabled read refuses INVERSE (fail-closed)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/us-v5-strategy-worker.js",
+          "sha256": "f5baf01af22d6524e8c8d7df4b8160a02ce3f9a1b03861810fb357369e054404",
+          "role": "CODE",
+          "entry": null,
+          "line": 2421,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "{ binding: regimeBinding, sizing: riskOffSizing });"
+            }
+          ],
+          "note": "worker pre-check 0b' calls marketRegime.entryPermission(carrierDirection, ...) before every new entry; !permission.allow skips the entry"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/us-v5-strategy-worker.js",
+          "sha256": "f5baf01af22d6524e8c8d7df4b8160a02ce3f9a1b03861810fb357369e054404",
+          "role": "CODE",
+          "entry": null,
+          "line": 2166,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "rec.regime = scanRecord.regimeSnapshot(marketRegime.cachedRegime ? marketRegime.cachedRegime() : null);"
+            }
+          ],
+          "note": "history: Live read is NOT stored in a table. It is only embedded (regime.read.raw.vix, signals) into each scan-input record appended to reports/decision-inputs/us-v5/<ET date>.jsonl.gz (worker line 2173 appendRecord; us-decision-input-log.js). That is a forward PIT log of what the worker held at each scan, only from when recording shipped (start date not determinable from code). Separate research reconstruction exists: replay-us-v5-universe-comparison.js line 237 downloads FRED VIXCLS from cosd=2019-01-01 into a cache csv (research, not production, not a PIT vintage series)."
+        }
+      ],
+      "caveats": "Owner-text says VIX is an input of the 'two of three' gate: confirmed. The SPY leg is an EMA (period CFG.spyEma, default 50 per REGIME_THRESHOLDS.spyBelowEmaDays) on Yahoo ^GSPC closes, not a simple MA. The thresholds are checked against S17 at worker start (line 825-826 area / regimeThresholdBinding). Did not verify existence/range of actual reports/decision-inputs files on any host (read-only, no host access). Live VIX read can include a partial current-day value (Yahoo last close) - code has no vintage handling.",
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D5 (US_V5 风险关闭闸: SPY 均线、VIX、利率三取二，决定做多还是只做反向)"
+    },
+    {
+      "factor_id": "US_EQUITY.MACRO.TNX_RISE_29S_SIGNAL",
+      "market": "US_EQUITY",
+      "universe": {
+        "id": "US_V5_MARKET_LEVEL",
+        "version": "d8baa7c0",
+        "definition_zh": "美股市场层面的读数（SPY / VIX / 10Y，US_V5 的风险关闭闸输入）"
+      },
+      "layer": "RISK_LAYER_STATE",
+      "class": "MACRO",
+      "class_reason_zh": null,
+      "definition_zh": "取 Yahoo ^TNX(10Y 国债收益率) 日线 range 2mo；若最后值>20 视为旧版x10 编码除以10；spike = 最新值 - 29个交易日前的值；signals.tnxSpike = spike >= 0.5 个百分点(env US_V5_REGIME_TNX_SPIKE_PCT，默认0.5)。只有10Y，代码中无2Y/收益率曲线/FRED 实盘读取。读取失败则 tnxSpike=false 且记 raw.tnxError。是三信号之一",
+      "formula": "CF:smartflow:trading-system-v2/src/services/us-market-regime.js#computeRegime",
+      "inputs": [
+        "YAHOO_CHART:^TNX"
+      ],
+      "pit_available_at": "Live: last Yahoo daily close at read time. Research replay (regimeBefore) uses FRED DGS10 values of the session strictly before the signal day (before(dgs10, day), index ti, ti-29). UNKNOWN vintage handling in live path.",
+      "origin": "LEGACY_DATA",
+      "status": "LIVE_IN_RULE",
+      "rule_ref": null,
+      "use": "GATE_EXCLUDE_ONLY",
+      "input_scope": "MARKET",
+      "conformance": "NONCONFORMING_D5",
+      "direction": null,
+      "capFloor": null,
+      "pit_status": "FORWARD_ONLY",
+      "real_use": "GATE: the 10-year yield (Yahoo ^TNX) rising by at least 0.5 percentage points over 29 sessions is one of the three signals of the same risk_off gate; there is no 2-year yield, curve or FRED call in production code",
+      "use_evidence": "trading-system-v2/src/services/us-market-regime.js:123@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:129@d8baa7c0; trading-system-v2/src/services/us-v5-decision.js:177@d8baa7c0; trading-system-v2/src/services/us-v5-decision.js:199@d8baa7c0; trading-system-v2/src/workers/us-v5-strategy-worker.js:2592@d8baa7c0; trading-system-v2/src/services/us-market-regime.js:245@d8baa7c0; trading-system-v2/scripts/research/replay-us-v5-universe-comparison.js:237@d8baa7c0",
+      "source": {
+        "repo": "smartflow",
+        "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+        "path": "trading-system-v2/src/services/us-market-regime.js",
+        "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+        "role": "CODE",
+        "entry": "computeRegime",
+        "line": 123,
+        "extract": [
+          {
+            "kind": "TEXT",
+            "contains": "out.signals.tnxSpike = spike >= CFG.tnxSpikePct;"
+          }
+        ],
+        "note": "definition"
+      },
+      "use_refs": [
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 129,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "out.regime = triggered >= 2 ? 'risk_off' : (triggered === 1 ? 'cautious' : 'normal');"
+            }
+          ],
+          "note": "tnxSpike is one of three signals; >=2 firing gives risk_off. Same gate as VIX, so the rates reading alone never triggers anything; it needs one more of (SPY below 50d EMA, VIX>25)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-v5-decision.js",
+          "sha256": "3a5bca0b51c6d0610bc083a052c6c7f034124c52b618506f9badcecabbddc065",
+          "role": "CODE",
+          "entry": null,
+          "line": 177,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const permission = permissionWithRiskOffSizing(carrierDirection, regimeRead,"
+            }
+          ],
+          "note": "decision (live and replay) takes the entry permission from the regime read: risk_off blocks LONG carriers and is the only state in which INVERSE carriers may open (direction-setting: the regime decides which carrier direction is allowed)"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-v5-decision.js",
+          "sha256": "3a5bca0b51c6d0610bc083a052c6c7f034124c52b618506f9badcecabbddc065",
+          "role": "CODE",
+          "entry": null,
+          "line": 199,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "equity: s.equity, riskUnit: s.riskUnit * riskOffRiskMultiplier(carrierDirection, regimeRead, cfg.riskOffSizing), deriskFrac: s.deriskFrac, etf,"
+            }
+          ],
+          "note": "when the dark switch US_V5_RISK_OFF_AS_K=1 and the S17 version is effective, a LONG entry in risk_off is NOT blocked but sized with risk unit x kRiskOff (0.3 in RISK_OFF_SIZING_VALUE); INVERSE unchanged"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/workers/us-v5-strategy-worker.js",
+          "sha256": "f5baf01af22d6524e8c8d7df4b8160a02ce3f9a1b03861810fb357369e054404",
+          "role": "CODE",
+          "entry": null,
+          "line": 2592,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "* riskOffMultiplier * deriskFrac,"
+            }
+          ],
+          "note": "live worker multiplies maxLossUSD by riskOffMultiplier (k) in computePosition; multiplier is 1 unless sizing switch active and direction LONG and regime risk_off"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/src/services/us-market-regime.js",
+          "sha256": "8710ad3cf59eb970a454f0be516cf59749afd6bf109b3b98995057fb221f7c96",
+          "role": "CODE",
+          "entry": null,
+          "line": 245,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const RISK_OFF_SIZING_SWITCH = 'US_V5_RISK_OFF_AS_K';"
+            }
+          ],
+          "note": "dark switch for the D5 k-scaling; riskOffSizingAt returns SWITCH_OFF (kRiskOff 1, enabled false) unless env is '1' - whether it is on in production is not determinable from code"
+        },
+        {
+          "repo": "smartflow",
+          "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216",
+          "path": "trading-system-v2/scripts/research/replay-us-v5-universe-comparison.js",
+          "sha256": "2b6cf3b72f98708038769638bc98e1923e52d7749f93c98485b1b130a6ff18df",
+          "role": "CODE",
+          "entry": null,
+          "line": 237,
+          "extract": [
+            {
+              "kind": "TEXT",
+              "contains": "const res = await get(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=2019-01-01&coed=${END.slice(0, 10)}`);"
+            }
+          ],
+          "note": "history: Production live read has no table: values only inside scan-input jsonl.gz records (raw.tnx, raw.tnx30dAgo, raw.tnxSpike) via regimeSnapshot. Research-only FRED DGS10/VIXCLS csv cache from 2019-01-01 for replays (not production, not stored as a PIT table). 2Y / yield curve: not found."
+        }
+      ],
+      "caveats": "No 2Y yield, no curve, no FRED call in production code - only 10Y via Yahoo ^TNX; the signal is a 29-session CHANGE in the 10Y, not a level. The research replay re-derives the same rule from FRED (regimeBefore: dgs10[ti]-dgs10[ti-29] >= 0.5), a parallel implementation, not the production function. Missing reading: tnxSpike=false and listed in unavailable; under binding 2 it counts toward firing+unavailable>=2 and can block a LONG (LONG_REGIME_UNAVAILABLE); under binding 1 (V1 universe) LONG is fail-open and INVERSE fail-closed. Whether the D5 switch US_V5_RISK_OFF_AS_K is on in production could not be verified from code.",
+      "conformance_ref": "THREE_LAYER_STRATEGY_FRAMEWORK_V1_FREEZE_1 §3 row D5 (US_V5 风险关闭闸: SPY 均线、VIX、利率三取二，决定做多还是只做反向)"
+    }
+  ],
+  "not_registered": [
+    {
+      "repo": "ashare-v6",
+      "path": "src/core-pools/price-crowding-input.js",
+      "field": "per-security turnover-rate percentile (60 days)",
+      "reason_zh": "不另登记：它是估值闸执行层（priceCrowding）的内部输入，属于 CN_A.VALUE.VALUATION_GATE_INV 背后的估值闸，不是 A5 表里的市场层面换手拥挤读数；agent 读到的用途是估值闸的入场资格（HOT → WAIT）",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src/market-pivot/inputs.js",
+      "field": "structure divergence input (advance share inside the market-structure label)",
+      "reason_zh": "不另登记：它只是市场结构标签五项得分之一；真正的放松规则（STRUCTURAL_BULL 标签使区间上限 +10pp，reconcile.js）在标签上，不在宽度读数上，也没有三层合同 §3 的行对得上",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src/market-pivot/v5-port.js",
+      "field": "industry index above its 20-day average (flag)",
+      "reason_zh": "不登记：行业指数自身收盘 > MA20 的 0/1 标记，只给拐点观察用（observation-only），不是 A5 表的市场宽度读数",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src/stock-book/five-stage/mainline-ranking.js",
+      "field": "industry one-day breadth (INDUSTRY_BREADTH_TRANSFORM v4)",
+      "reason_zh": "不登记：产出它的函数在读过的文件里没找到（调用方传入的 oneDayBreadthByL1），主线排名输出里只作展示字段",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src/kernel/market-rules/price-limit-band.js",
+      "field": "price-limit entry fillability",
+      "reason_zh": "不登记：单只证券现价是否封在涨停价 / 跌停价的交易规则，不是读数",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src/macro-data/macro-stage-mt/index.js",
+      "field": "MACRO_STAGE_MT short frame (PMI)",
+      "reason_zh": "不另登记：它由 CN_A.MACRO.CN_MANUFACTURING_PMI_STATE 的 PMI 序列派生，contextOnly、无交易调用方",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src",
+      "field": "Tushare forecast / express datasets (业绩预告、业绩快报)",
+      "reason_zh": "NOT FOUND：V6 没有 forecast 或 express 数据集（只有 report_rc 分析师预测，已在 CN_A.SENT.ANALYST_REVISION_BREADTH）；业绩预告 / 快报只以公告标题分类的形式出现（CN_A.EVENT.ISSUER_EARNINGS_REVISION_BREADTH）",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "ashare-v6",
+      "path": "src",
+      "field": "northbound flow and industry money_flow_5d",
+      "reason_zh": "NOT FOUND：行业 money_flow_5d 是写死的 null，择时的 capital / northFund 为 NOT_EVALUABLE，北向资金已停播；只在注释、占位里出现，不登记",
+      "commit": "6c38002a8d478569a8d8e1db6701d7eecc7c5cd8"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src/utils/c17-cost-accounting.js",
+      "field": "per-trade funding settlement cost (C17, Quick Shot)",
+      "reason_zh": "不登记：平仓时按结算事件算的成本记账，只扣净盈亏，不用于入场、仓位或止损，不是风控层或选股读数",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src/services/smart-money/four-phase-detector.js",
+      "field": "four-phase cvdZ",
+      "reason_zh": "不登记：它是 K 线涨跌方向 × 成交量的代理，不是主动买卖量（taker）；也没有任何下单路径读它",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src/services/carry-v2-shadow/engine.js",
+      "field": "carry V2 shadow premium-index monitor",
+      "reason_zh": "不登记：这是 BTC / ETH 的 carry 策略影子账（标记价、指数价、预测资金费率），不是 C17 / Quick Shot 的市场读数；代码里没有永续对现货的基差字段",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src",
+      "field": "basis (perp vs spot)",
+      "reason_zh": "NOT FOUND：部署版 src 里没有 basis 的计算；A5 表点名的 v3-strategy*.js 只在 archive/ 下，不在部署的 src 里",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src",
+      "field": "US ETF flows",
+      "reason_zh": "NOT FOUND：在 us-v5 代码里按 flow、creation、redemption、sharesOutstanding、fundFlow、AUM 搜过，没有任何计算",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src/services/us-market-regime.js",
+      "field": "US risk-off regime two of three (composite)",
+      "reason_zh": "不另登记：它是 D5 风险关闭闸本身（SPY 对 50 日 EMA、VIX、10Y 三个腿）；VIX 与 10Y 两个腿已分别登记，SPY 腿不在 A5 表里",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    },
+    {
+      "repo": "smartflow",
+      "path": "trading-system-v2/src/services/us-market-regime.js",
+      "field": "US rates beyond the 10-year (2-year, curve, FRED)",
+      "reason_zh": "NOT FOUND：生产代码里只有 Yahoo ^TNX 的 10Y；FRED 的 DGS10 / VIXCLS 只出现在研究回放脚本里",
+      "commit": "d8baa7c048d783f20f1b7d40b6c6685be8129216"
+    }
+  ]
+}

@@ -206,3 +206,12 @@ test('晋级：试验谱系里有 MINED_CANDIDATE 的候选，没有赛马清单
   assert.equal('mined_lineage' in withHuman, false);
   assert.ok(dataRoot);
 });
+
+test('A3（FACTOR_LIBRARY_ROLES_REGIME_V1，11-30 裁定）：openRound 拒绝 market = CRYPTO（MINE_SPACE_MARKET_CRYPTO_NOT_OPEN），不写任何轮次；CN_A、US 照开', () => {
+  const before = rounds.roundsOf('CRYPTO').length;
+  assert.throws(() => rounds.openRound({ market: 'CRYPTO', space: space(), holding_periods: [5], generator: LLM, holdout: HOLDOUT, openedAt: '2028-02-02T02:00:00Z', ...R1 }),
+    code(/^MINE_SPACE_MARKET_CRYPTO_NOT_OPEN/));
+  assert.equal(rounds.roundsOf('CRYPTO').length, before, '被拒的轮不写台账');
+  assert.equal(rounds.roundsOf('CRYPTO').length, 0);
+  assert.equal(open('CN_A', '2028-02-02T02:00:00Z').market, 'CN_A');
+});
