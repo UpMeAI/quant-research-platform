@@ -6,6 +6,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 
 const reader = require('../tools/tushare-cna-reader.js');
 
@@ -13,7 +15,7 @@ const FAKE = 'FAKE-TOKEN-' + 'q7x2z9';
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'tsr-')); }
 function tokenFile(dir, value = FAKE) { const p = path.join(dir, 'tok'); fs.writeFileSync(p, value + '\n', { mode: 0o600 }); return p; }
-function ok(fields = ['ts_code'], items = [['000001.SZ']]) { return { status: 200, text: JSON.stringify({ code: 0, msg: '', data: { fields, items } }) }; }
+function ok(fields = ['trade_date', 'ts_code'], items = [['20261124', '000001.SZ']]) { return { status: 200, text: JSON.stringify({ code: 0, msg: '', data: { fields, items } }) }; }
 function rate() { return { status: 200, text: JSON.stringify({ code: 40203, msg: '抱歉，您每分钟最多访问该接口200次', data: null }) }; }
 // stub HTTP layer: replies[i] answers call i; records every request body
 function stub(replies) {
@@ -30,6 +32,10 @@ function allText(dir) {
   }
   return s;
 }
+function envelope(endpoint, tradeDate, fields = ['trade_date', 'ts_code'], items = [[tradeDate, '000001.SZ']]) {
+  return { schemaVersion: 'TUSHARE_CNA_JOB_V1', source: 'TUSHARE', api_name: endpoint, trade_date: tradeDate, fetchedAt: '2026-12-02T00:00:00.000Z', fields, items };
+}
+function sha(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 const DATES = ['20261124', '20261125'];
 
 test('token is read only from the file named by TUSHARE_TOKEN_FILE, at run time', async () => {
@@ -58,7 +64,7 @@ test('missing TUSHARE_TOKEN_FILE or unreadable file fails closed with no call an
 test('token never reaches logs, ledger, data files or error messages, even when the API echoes it', async () => {
   const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out'); const L = logs();
   const echo = { status: 200, text: JSON.stringify({ code: 50000, msg: 'bad request token=' + FAKE, data: null }) };
-  const h = stub([ok(['ts_code', 'note'], [['000001.SZ', 'x' + FAKE]]), echo]);
+  const h = stub([ok(['trade_date', 'ts_code', 'note'], [['20261124', '000001.SZ', 'x' + FAKE]]), echo]);
   const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: DATES, post: h.post, log: L.log, minIntervalMs: 0 });
   assert.strictEqual(r.status, 'STOPPED');
   assert.strictEqual(r.stop.reason, 'API_ERROR');
@@ -77,7 +83,7 @@ test('token never reaches logs, ledger, data files or error messages, even when 
 test('stops at the FIRST RATE_LIMIT, records where it stopped, and resumes from there', async () => {
   const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out');
   const eps = ['daily_basic', 'moneyflow'];
-  const h = stub([ok(), ok(), rate(), ok()]);
+  const h = stub([ok(), ok(['trade_date', 'ts_code'], [['20261125', '000001.SZ']]), rate(), ok()]);
   const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: eps, dates: DATES, post: h.post, log: () => {}, minIntervalMs: 0 });
   assert.strictEqual(h.calls.length, 3, 'no call after the first RATE_LIMIT');
   assert.strictEqual(r.status, 'STOPPED');
@@ -87,13 +93,13 @@ test('stops at the FIRST RATE_LIMIT, records where it stopped, and resumes from 
   assert.strictEqual(last.kind, 'STOP'); assert.strictEqual(last.reason, 'RATE_LIMIT');
   assert.strictEqual(last.endpoint, 'moneyflow'); assert.strictEqual(last.trade_date, '20261124');
   // resume: done jobs are skipped, the stopped job is retried first
-  const h2 = stub([ok()]);
+  const h2 = stub([ok(), ok(['trade_date', 'ts_code'], [['20261125', '000001.SZ']])]);
   const r2 = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: eps, dates: DATES, post: h2.post, log: () => {}, minIntervalMs: 0 });
   assert.strictEqual(r2.status, 'COMPLETE');
   assert.deepStrictEqual(h2.calls.map((c) => [c.body.api_name, c.body.params.trade_date]), [['moneyflow', '20261124'], ['moneyflow', '20261125']]);
   assert.ok(fs.existsSync(path.join(out, 'moneyflow', '20261125.json')));
   const rows = JSON.parse(fs.readFileSync(path.join(out, 'daily_basic', '20261124.json'), 'utf8'));
-  assert.deepStrictEqual(rows.fields, ['ts_code']); assert.strictEqual(rows.source, 'TUSHARE');
+  assert.deepStrictEqual(rows.fields, ['trade_date', 'ts_code']); assert.strictEqual(rows.source, 'TUSHARE');
 });
 
 test('HTTP 429 and auth errors stop at once too (distinct reasons)', async () => {
@@ -108,7 +114,7 @@ test('HTTP 429 and auth errors stop at once too (distinct reasons)', async () =>
 
 test('an empty item list is recorded as EMPTY, not as missing or zero rows of an error', async () => {
   const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out');
-  const h = stub([ok(['ts_code'], [])]);
+  const h = stub([ok(['trade_date', 'ts_code', 'reason'], [])]);
   const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['top_list'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
   assert.strictEqual(r.status, 'COMPLETE');
   const l = fs.readFileSync(path.join(out, 'ledger.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).find((x) => x.kind === 'CALL');
@@ -149,11 +155,114 @@ test('source reads no token from any env var other than TUSHARE_TOKEN_FILE', () 
 
 test('a full page is followed by the next offset; the job file holds all pages', async () => {
   const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out');
-  const full = Array.from({ length: reader.ENDPOINTS.daily_basic }, (_, i) => [`${i}.SZ`]);
-  const h = stub([ok(['ts_code'], full), ok(['ts_code'], [['a.SZ'], ['b.SZ']])]);
+  const full = Array.from({ length: reader.ENDPOINTS.daily_basic }, (_, i) => ['20261124', `${i}.SZ`]);
+  const h = stub([ok(['trade_date', 'ts_code'], full), ok(['trade_date', 'ts_code'], [['20261124', 'a.SZ'], ['20261124', 'b.SZ']])]);
   const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
   assert.strictEqual(r.status, 'COMPLETE');
   assert.deepStrictEqual(h.calls.map((c) => c.body.params.offset), [0, reader.ENDPOINTS.daily_basic]);
   const f = JSON.parse(fs.readFileSync(path.join(out, 'daily_basic', '20261124.json'), 'utf8'));
   assert.strictEqual(f.items.length, reader.ENDPOINTS.daily_basic + 2);
+});
+
+test('remediation CNA-R1: token file rejects symlink, FIFO, directory, oversized, unsafe mode and wrong owner before HTTP', async () => {
+  const d = tmp(); const safe = tokenFile(d); const paths = [];
+  const symlink = path.join(d, 'token-link'); fs.symlinkSync(safe, symlink); paths.push(symlink);
+  const fifo = path.join(d, 'token-fifo'); execFileSync('mkfifo', [fifo]); paths.push(fifo);
+  paths.push(d);
+  const oversized = path.join(d, 'token-big'); fs.writeFileSync(oversized, 'x'.repeat(4097), { mode: 0o600 }); paths.push(oversized);
+  const publicFile = path.join(d, 'token-public'); fs.writeFileSync(publicFile, FAKE, { mode: 0o644 }); paths.push(publicFile);
+  for (const p of paths) {
+    const h = stub([ok()]);
+    await assert.rejects(reader.run({ env: { TUSHARE_TOKEN_FILE: p }, out: path.join(d, `out-${paths.indexOf(p)}`), endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 }),
+      (e) => /^TOKEN_FILE_/.test(e.code));
+    assert.strictEqual(h.calls.length, 0);
+  }
+  assert.throws(() => reader.validateSecretStat({ isFile: () => true, uid: 999999, mode: 0o100600, size: 10 }, process.getuid()), /owner/i);
+});
+
+test('remediation CNA-R2: HTTP transport refuses redirects and bounds response bytes', async () => {
+  const oldFetch = global.fetch; let observed;
+  global.fetch = async (_url, opts) => { observed = opts; return { status: 200, headers: new Map(), arrayBuffer: async () => Buffer.from('{"code":0}') }; };
+  try {
+    const r = await reader.defaultPost('https://api.tushare.pro', '{"token":"fake"}');
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(observed.redirect, 'error');
+  } finally { global.fetch = oldFetch; }
+  const huge = { status: 200, text: 'x'.repeat(101) };
+  const got = await reader.callApi({ token: FAKE, post: async () => huge, redact: (s) => s, limits: { ...reader.LIMITS, maxResponseBytes: 100 } }, 'daily_basic', { trade_date: '20261124' }, '');
+  assert.strictEqual(got.status, 'BOUNDS_EXCEEDED');
+});
+
+test('remediation CNA-R3/R5: corrupt or missing resume artifacts stop closed instead of being skipped', async () => {
+  const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out'); const epDir = path.join(out, 'daily_basic');
+  fs.mkdirSync(epDir, { recursive: true });
+  fs.writeFileSync(path.join(epDir, '20261124.json'), '{broken', { mode: 0o600 });
+  const h = stub([ok()]);
+  const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(r.stop.reason, 'LOCAL_DATA_ERROR'); assert.strictEqual(h.calls.length, 0);
+
+  const out2 = path.join(d, 'out2'); fs.mkdirSync(out2, { recursive: true });
+  fs.writeFileSync(path.join(out2, 'ledger.jsonl'), JSON.stringify({ kind: 'CALL', endpoint: 'daily_basic', trade_date: '20261124', status: 'OK', rows: 1, bytes: 10, sha256: '0'.repeat(64) }) + '\n', { mode: 0o600 });
+  const h2 = stub([ok()]);
+  const r2 = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out: out2, endpoints: ['daily_basic'], dates: ['20261124'], post: h2.post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(r2.stop.reason, 'LOCAL_DATA_ERROR'); assert.strictEqual(h2.calls.length, 0);
+});
+
+test('remediation CNA-R4/R5: a valid orphan file is hash-bound and recovered without a provider call', async () => {
+  const d = tmp(); const tf = tokenFile(d); const out = path.join(d, 'out'); const epDir = path.join(out, 'daily_basic');
+  fs.mkdirSync(epDir, { recursive: true });
+  const bytes = Buffer.from(JSON.stringify(envelope('daily_basic', '20261124')));
+  fs.writeFileSync(path.join(epDir, '20261124.json'), bytes, { mode: 0o600 });
+  const h = stub([ok()]);
+  const r = await reader.run({ env: { TUSHARE_TOKEN_FILE: tf }, out, endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(r.status, 'COMPLETE'); assert.strictEqual(h.calls.length, 0);
+  const recovered = fs.readFileSync(path.join(out, 'ledger.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).find((x) => x.status === 'RECOVERED_FILE');
+  assert.strictEqual(recovered.bytes, bytes.length); assert.strictEqual(recovered.sha256, sha(bytes)); assert.strictEqual(recovered.rows, 1);
+});
+
+test('remediation CNA-R6: calendar schema, date range and zero-open-day results fail closed', async () => {
+  const d = tmp(); const tf = tokenFile(d); const env = { TUSHARE_TOKEN_FILE: tf };
+  const missing = stub([ok(['wrong'], [['20261124']])]);
+  assert.strictEqual((await reader.openDates({ env, start: '20261124', end: '20261125', post: missing.post })).stop.status, 'BAD_RESPONSE');
+  const traversal = stub([ok(['cal_date', 'is_open'], [['../../x', '1']])]);
+  assert.strictEqual((await reader.openDates({ env, start: '20261124', end: '20261125', post: traversal.post })).stop.status, 'BAD_RESPONSE');
+  const empty = stub([ok(['cal_date', 'is_open'], [])]);
+  assert.strictEqual((await reader.openDates({ env, start: '20261124', end: '20261125', post: empty.post })).stop.status, 'DATA_QUALITY_ERROR');
+  await assert.rejects(reader.run({ env, out: path.join(d, 'out'), endpoints: ['daily_basic'], dates: [], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0 }), /open trading date/i);
+});
+
+test('remediation CNA-R7: endpoint schema/date/identity and empty policy are validated', async () => {
+  const d = tmp(); const tf = tokenFile(d); const env = { TUSHARE_TOKEN_FILE: tf };
+  const cases = [
+    ok(['ts_code'], [['000001.SZ']]),
+    ok(['trade_date', 'ts_code'], [['20261123', '000001.SZ']]),
+    ok(['trade_date', 'ts_code'], [['20261124', '000001.SZ'], ['20261124', '000001.SZ']]),
+  ];
+  for (let i = 0; i < cases.length; i++) {
+    const h = stub([cases[i]]);
+    const r = await reader.run({ env, out: path.join(d, `bad-${i}`), endpoints: ['daily_basic'], dates: ['20261124'], post: h.post, log: () => {}, minIntervalMs: 0 });
+    assert.strictEqual(r.stop.reason, 'BAD_RESPONSE');
+  }
+  const noDaily = await reader.run({ env, out: path.join(d, 'empty-daily'), endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok(['trade_date', 'ts_code'], [])]).post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(noDaily.stop.reason, 'DATA_QUALITY_ERROR');
+  const noEvent = await reader.run({ env, out: path.join(d, 'empty-event'), endpoints: ['top_list'], dates: ['20261124'], post: stub([ok(['trade_date', 'ts_code', 'reason'], [])]).post, log: () => {}, minIntervalMs: 0 });
+  assert.strictEqual(noEvent.status, 'COMPLETE');
+});
+
+test('remediation CNA-R8: pagination and ledger reads have hard limits', async () => {
+  const d = tmp(); const tf = tokenFile(d); const env = { TUSHARE_TOKEN_FILE: tf };
+  const full = Array.from({ length: reader.ENDPOINTS.daily_basic }, (_, i) => ['20261124', `${i}.SZ`]);
+  const p = await reader.run({ env, out: path.join(d, 'pages'), endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok(['trade_date', 'ts_code'], full)]).post, log: () => {}, minIntervalMs: 0, limits: { ...reader.LIMITS, maxPagesPerJob: 1 } });
+  assert.strictEqual(p.stop.reason, 'BOUNDS_EXCEEDED');
+  const out = path.join(d, 'ledger'); fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'ledger.jsonl'), 'x'.repeat(101), { mode: 0o600 });
+  await assert.rejects(reader.run({ env, out, endpoints: ['daily_basic'], dates: ['20261124'], post: stub([ok()]).post, log: () => {}, minIntervalMs: 0, limits: { ...reader.LIMITS, maxLedgerBytes: 100 } }), /ledger.*large/i);
+});
+
+test('remediation CNA-R9: CLI bounds quota probes and validates values and periods', () => {
+  assert.throws(() => reader.parseArgs(['--rate-test', '51', '--out', '/x']), /at most 50/);
+  assert.throws(() => reader.parseArgs(['--rate-test', '1', '--rate-endpoint', 'daily_basic', '--out', '/x']), /rate-endpoint/);
+  assert.throws(() => reader.parseArgs(['--out', '/x', '--start', '20260230', '--end', '20260301']), /real YYYYMMDD/);
+  assert.throws(() => reader.parseArgs(['--out', '/x', '--start', '20261202', '--end', '20261201']), /start.*end/);
+  assert.throws(() => reader.parseArgs(['--out']), /missing value/);
+  assert.throws(() => reader.parseArgs(['--out', '/x', '--start', '20261101', '--end', '20261102', '--endpoints', '']), /endpoint/);
 });
