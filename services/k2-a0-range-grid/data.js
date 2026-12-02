@@ -47,14 +47,22 @@ function parseSums(text) {
   return out;
 }
 
-/** MANIFEST.json: {files: {<name>: {sha256, rows?}}} or {files: [{file|name|path, sha256, rows?}]}. */
+/**
+ * MANIFEST.json layouts accepted: the fetcher's (files = [name, ...], rows = {SYMBOL: n}, freeze_page_sha256), or per-file entries
+ * ({files: {name: {sha256, rows?}}} / {files: [{file, sha256, rows?}]}). SHA256SUMS is the authority for the bytes; the manifest must name
+ * each CSV, may carry a sha256 and a row count for it (which must then agree), and, if it names the freeze page sha, it must be the frozen one.
+ */
+const FREEZE_PAGE_SHA256 = '6fa7e81cd29711e41f9c2031ccc600047b8b5cd626fabb0786732a13d9074844';
 function manifestEntries(manifest) {
   const f = manifest && manifest.files;
   const out = {};
   if (Array.isArray(f)) {
-    for (const e of f) { const n = e && (e.file || e.name || e.path); if (n) out[path.basename(n)] = e; }
+    for (const e of f) {
+      if (typeof e === 'string') out[path.basename(e)] = {};
+      else { const n = e && (e.file || e.name || e.path); if (n) out[path.basename(n)] = e; }
+    }
   } else if (f && typeof f === 'object') {
-    for (const [n, e] of Object.entries(f)) out[path.basename(n)] = typeof e === 'string' ? { sha256: e } : e;
+    for (const [n, e] of Object.entries(f)) out[path.basename(n)] = typeof e === 'string' ? { sha256: e } : e || {};
   } else throw new RefusalError('MANIFEST_NO_FILES');
   return out;
 }
@@ -74,6 +82,7 @@ function verifySealed(dir, { symbols = SYMBOLS } = {}) {
   let manifest;
   try { manifest = JSON.parse(manBuf.toString('utf8')); } catch (e) { throw new RefusalError('MANIFEST_NOT_JSON'); }
   const entries = manifestEntries(manifest);
+  if (manifest.freeze_page_sha256 !== undefined && manifest.freeze_page_sha256 !== FREEZE_PAGE_SHA256) throw new RefusalError('MANIFEST_FREEZE_MISMATCH', String(manifest.freeze_page_sha256));
   const files = {};
   for (const sym of symbols) {
     const name = csvName(sym);
@@ -83,8 +92,8 @@ function verifySealed(dir, { symbols = SYMBOLS } = {}) {
     const got = sha256Buf(fs.readFileSync(p));
     if (got !== sums[name]) throw new RefusalError('SHA256_MISMATCH', `${name} want ${sums[name]} got ${got}`);
     const me = entries[name];
-    if (!me || typeof me.sha256 !== 'string') throw new RefusalError('MANIFEST_LACKS_FILE', name);
-    if (me.sha256 !== got) throw new RefusalError('MANIFEST_SHA_MISMATCH', name);
+    if (!me) throw new RefusalError('MANIFEST_LACKS_FILE', name);
+    if (me.sha256 !== undefined && me.sha256 !== got) throw new RefusalError('MANIFEST_SHA_MISMATCH', name);
     files[name] = got;
   }
   return { files, manifest_sha256: sha256Buf(manBuf), sums_sha256: sha256Buf(sumsBuf), manifest, entries, symbols };
@@ -104,14 +113,16 @@ function parseKlines(buf, { name = 'klines' } = {}) {
   const n = lines.length - 1;
   const t = new Float64Array(n); const o = new Float64Array(n); const h = new Float64Array(n); const l = new Float64Array(n);
   const c = new Float64Array(n); const v = new Float64Array(n);
-  let gaps = 0; let gapBars = 0;
+  let gaps = 0; let gapBars = 0; let shortBars = 0;
   for (let i = 0; i < n; i += 1) {
     const f = lines[i + 1].replace(/\r$/, '').split(',');
     if (f.length !== 12) throw new RefusalError('CSV_FIELD_COUNT', `${name} row ${i + 2}`);
     const ot = Number(f[0]); const ct = Number(f[6]);
     if (!Number.isInteger(ot) || ot < 1e12 || ot >= 1e14) throw new RefusalError('CSV_OPEN_TIME_NOT_MS', `${name} row ${i + 2}`);
     if (ot % BAR_MS !== 0) throw new RefusalError('CSV_NOT_ALIGNED', `${name} row ${i + 2}`);
-    if (ct !== ot + BAR_MS - 1) throw new RefusalError('CSV_CLOSE_TIME', `${name} row ${i + 2}`);
+    // Binance halts (maintenance) leave a bar that closed early: ot < close_time <= ot + 15m - 1. Anything else is refused.
+    if (!(ct > ot && ct <= ot + BAR_MS - 1)) throw new RefusalError('CSV_CLOSE_TIME', `${name} row ${i + 2}`);
+    if (ct !== ot + BAR_MS - 1) shortBars += 1;
     const oo = Number(f[1]); const hh = Number(f[2]); const ll = Number(f[3]); const cc = Number(f[4]); const vv = Number(f[5]);
     if (![oo, hh, ll, cc, vv].every(Number.isFinite) || ll <= 0 || hh < Math.max(oo, cc, ll) || ll > Math.min(oo, cc, hh)) {
       throw new RefusalError('CSV_BAD_OHLC', `${name} row ${i + 2}`);
@@ -122,7 +133,7 @@ function parseKlines(buf, { name = 'klines' } = {}) {
     }
     t[i] = ot; o[i] = oo; h[i] = hh; l[i] = ll; c[i] = cc; v[i] = vv;
   }
-  return { t, o, h, l, c, v, n, gaps, gapBars };
+  return { t, o, h, l, c, v, n, gaps, gapBars, shortBars };
 }
 
 /**
@@ -141,13 +152,14 @@ function loadSymbol(dir, sym, seal, opts = {}) {
   if (k.n === 0 || k.t[0] !== first) throw new RefusalError('RANGE_START', `${name} first open ${k.n ? k.t[0] : 'none'} want ${first}`);
   if (k.t[k.n - 1] < last) throw new RefusalError('RANGE_END', `${name} last open ${k.t[k.n - 1]} want >= ${last}`);
   const me = seal.entries[name];
-  if (me && Number.isInteger(me.rows) && me.rows !== k.n) throw new RefusalError('MANIFEST_ROWS', `${name} rows ${k.n} manifest ${me.rows}`);
+  const want = me && Number.isInteger(me.rows) ? me.rows : seal.manifest.rows && Number.isInteger(seal.manifest.rows[sym]) ? seal.manifest.rows[sym] : null;
+  if (want !== null && want !== k.n) throw new RefusalError('MANIFEST_ROWS', `${name} rows ${k.n} manifest ${want}`);
   if (!opts.slice) return { ...k, sha256: seal.files[name], sym, sliced: false };
   const lo = opts.slice.from; const hi = opts.slice.to;
   let a = 0; while (a < k.n && k.t[a] < lo) a += 1;
   let b = a; while (b < k.n && k.t[b] < hi) b += 1;
   const cut = (x) => x.slice(a, b);
-  return { t: cut(k.t), o: cut(k.o), h: cut(k.h), l: cut(k.l), c: cut(k.c), v: cut(k.v), n: b - a, gaps: k.gaps, gapBars: k.gapBars,
+  return { t: cut(k.t), o: cut(k.o), h: cut(k.h), l: cut(k.l), c: cut(k.c), v: cut(k.v), n: b - a, gaps: k.gaps, gapBars: k.gapBars, shortBars: k.shortBars,
     sha256: seal.files[name], sym, sliced: true };
 }
 
@@ -193,5 +205,5 @@ function loadFomc(file, { pinSha256 = null } = {}) {
   return { days: [...set].sort((a, b) => a - b), sha256: sha, pinned: !!pinSha256 };
 }
 
-module.exports = { BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
+module.exports = { FREEZE_PAGE_SHA256, BAR_MS, H4_MS, DAY_MS, SYMBOLS, FROZEN_FIRST_OPEN, FROZEN_LAST_OPEN, HEADER, RefusalError, sha256Buf, csvName,
   verifySealed, parseKlines, loadSymbol, aggregate, loadFomc, isoDay };

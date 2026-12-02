@@ -63,7 +63,7 @@ function runSymbol(k, { capital, m, fomcDays, splits, log = () => {} }) {
     if (cfg.id % 9 === 8) log(`${k.sym} config ${cfg.id + 1}/81`);
   }
   return { days: Array.from(dayT, T.ymd), day_ms: Array.from(dayT), label_summary: labelSummary, results, daily_equity: dailyEq, capital, risk_per_grid: risk,
-    data_gaps: { gaps: k.gaps, missing_bars: k.gapBars }, bars_15m: k.n, daily_bars: P.daily.n,
+    data_gaps: { gaps: k.gaps, missing_bars: k.gapBars, short_bars: k.shortBars }, bars_15m: k.n, daily_bars: P.daily.n,
     incomplete_days: P.daily.complete.filter((x) => !x).length };
 }
 

@@ -35,6 +35,8 @@ const ASSUMPTIONS = {
   one_direction_per_bar: 'a 15m bar fills in one direction only: the side whose next order is nearer to the bar open (ties: buys); all crossed levels of that side fill, at their order prices',
   initial_inventory: 'cells whose midpoint is above the range midpoint hold inventory bought at the first 15m open of the grid; the others carry buy orders',
   fomc_day: 'every ISO date in the FOMC table is a meeting day M; the grid stops at the first bar of day M-1 (00:00 UTC) and no grid starts on days M-1 and M',
+  data_gap: 'a hole in the 15m klines (153 missing bars, 15 holes, all before 2023-03-24) is never filled or interpolated; an open grid is sold at the first open after the hole (reason DATA_GAP) and nothing trades across it',
+  short_bars: 'bars whose stored close_time is earlier than open + 15m - 1 (exchange halts) are used as stored; PIT availability of aggregated bars is the UTC period end, never earlier than any stored close',
   restart: 'a new grid never starts at the open where the previous one stopped; the earliest restart is the next UTC day',
   daily_marks: 'equity and drawdown are marked at the last 15m close of every UTC day',
   end_of_data: 'an open grid at the end of the data is closed at the last close (reason END_OF_DATA), fee applied',
@@ -197,6 +199,8 @@ function simulate(P, labels, S, opts) {
     const i0 = daily.first[d];
     const iEnd = d + 1 < nd ? daily.first[d + 1] - 1 : k.n - 1;
     let stoppedNow = false;
+    // DATA GAP (not in the freeze page: explicit rule): an open grid never trades across a hole in the klines; it is sold at the first open after the hole
+    if (act && d >= 1 && i0 > 0 && k.t[i0] - k.t[i0 - 1] !== BAR_MS) { closeGrid(k.o[i0], i0, 'DATA_GAP', d); stoppedNow = true; }
     if (d >= 1) {
       const known = daily.t[d] - daily.t[d - 1] === DAY_MS; // yesterday is the previous calendar day
       const lab = known ? labels.code[d - 1] : LABEL.UNKNOWN;
@@ -217,6 +221,7 @@ function simulate(P, labels, S, opts) {
       inMarket[d] = 1;
       const g = act;
       for (let i = i0; i <= iEnd; i += 1) {
+        if (i > i0 && k.t[i] - k.t[i - 1] !== BAR_MS) { closeGrid(k.o[i], i, 'DATA_GAP', d); break; }
         const O = k.o[i]; const Hh = k.h[i]; const Ll = k.l[i];
         const buyPx = g.m > 0 ? g.L[g.m - 1] : -Infinity; const sellPx = g.m < g.n ? g.L[g.m + 1] : Infinity;
         const canBuy = Ll <= buyPx; const canSell = Hh >= sellPx;
@@ -227,7 +232,7 @@ function simulate(P, labels, S, opts) {
         const worst = g.rec.cash0 - (cash + g.units * Ll);
         if (worst > g.rec.worst) g.rec.worst = worst;
       }
-      eq[d] = cash + g.units * k.c[iEnd];
+      eq[d] = act ? cash + g.units * k.c[iEnd] : cash;
     } else eq[d] = cash;
   }
   if (act) {
