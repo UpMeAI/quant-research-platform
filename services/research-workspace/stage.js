@@ -268,10 +268,13 @@ function moduleStage(stage, registry) {
   const parts = [...registry.modules].sort((a, b) => a.order - b.order).map((spec) => {
     const done = spec.verdicts.find((item) => item.id === spec.research_line && item.state === 'CONCLUDED');
     const open = spec.in_progress.find((item) => item.id === spec.research_line);
-    const line = done ? `${spec.research_line} 已封存「${done.decision}」` : open ? `${spec.research_line} ${open.state_label_zh}` : `${ashareModules.PENDING_PREFIX}${spec.research_line}`;
+    // l-f2（D#4）：open 来自有效登记（封存台账改写的状态、overdue）；过期的预计日期写「已逾期」
+    const late = (item) => (item.overdue ? `（预计 ${item.expected_by || String(item.expected_end || '').slice(0, 10)}，已逾期）` : '');
+    const line = done ? `${spec.research_line} 已封存「${done.decision}」` : open ? `${spec.research_line} ${open.state_label_zh}${late(open)}` : `${ashareModules.PENDING_PREFIX}${spec.research_line}`;
     return `${spec.label_zh}：${line}`;
   });
-  const q0 = registry.q0 && registry.q0.state === 'IN_PROGRESS' ? `；Q0 ${registry.q0.state_label_zh}` : '';
+  const q0Late = registry.q0 && registry.q0.overdue ? `（预计 ${registry.q0.expected_by || String(registry.q0.expected_end || '').slice(0, 10)}，已逾期）` : '';
+  const q0 = registry.q0 && registry.q0.state === 'IN_PROGRESS' ? `；Q0 ${registry.q0.state_label_zh}${q0Late}` : '';
   return { ...stage, code: 'MODULES_REGISTERED', headline_zh: `${registry.modules.length} 个研究模块（${parts.join('；')}）${q0}` };
 }
 

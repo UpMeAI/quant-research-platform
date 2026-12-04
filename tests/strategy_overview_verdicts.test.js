@@ -25,7 +25,7 @@ const SCRIPT = PAGE.slice(PAGE.indexOf('<script>') + 8, PAGE.lastIndexOf('</scri
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'ashare_research_modules.v1.json'), 'utf8'));
 const PARENT = DATA.parent.desk_book;
 const specOf = (id) => DATA.modules.find((item) => item.module_id === id);
-const R_ETF_1_NOTE = '生产上线待 Owner 签字（INDEX_SLEEVE v6）；VG 前向影子 11-09 起';
+const R_ETF_1_NOTE = '生产变更（INDEX_SLEEVE v6）签字状态：来源未登记，不推断；VG 前向影子 11-09 起';
 
 async function renderOverview(model) {
   const elements = {};
@@ -127,7 +127,7 @@ test('队列 #21：宽基 ETF 取封存结论 R-ETF-1 = 做，并注明生产上
   // 同模块仍在研究的题：没有结论，写数据里的预计日期与规则
   const open = specOf('CN_A_BROAD_ETF').in_progress;
   assert.deepEqual(etf.research.in_progress.map((item) => [item.id, item.state_label_zh, item.expected_zh, item.conversion_rule_zh]),
-    open.map((item) => [item.id, '研究进行中', `预计 ${item.expected_by}`, item.decided_by_zh]));
+    open.map((item) => [item.id, '研究进行中', `预计 ${item.expected_by}（已逾期）`, item.decided_by_zh])); // l-f2-qrp-authorities D#4: past 预计 → 已逾期
 });
 
 test('队列 #21：个股 / 行业 ETF 的 R-STK-1 仍在研究——没有结论，进研究进行中，预计日期与做 / 不做规则取自数据；行业 ETF 单列占位', async () => {
@@ -143,8 +143,8 @@ test('队列 #21：个股 / 行业 ETF 的 R-STK-1 仍在研究——没有结�
   assert.equal(overview.groups.do.includes(stock) || overview.groups.dont.includes(stock), false);
   assert.equal(stock.research.state, 'RESEARCHING');
   assert.equal(stock.research.summary_zh, `研究进行中 · ${line.title_zh}`);
-  assert.equal(stock.research.expected_zh, `预计 ${line.expected_by}`);
-  assert.equal(stock.research.expected_zh, '预计 2026-11-14');
+  assert.equal(stock.research.expected_zh, `预计 ${line.expected_by}（已逾期）`); // l-f2-qrp-authorities D#4
+  assert.equal(stock.research.expected_zh, '预计 2026-11-14（已逾期）');
   assert.equal(stock.research.conversion_rule_zh, line.decided_by_zh);
   assert.match(stock.research.conversion_rule_zh, /做/);
   assert.match(stock.research.conversion_rule_zh, /不做/);
@@ -157,7 +157,7 @@ test('队列 #21：个股 / 行业 ETF 的 R-STK-1 仍在研究——没有结�
   // Q0 覆盖整本：挂在上级，只出现一次
   const ashare = ashareOf(model);
   assert.deepEqual(ashare.in_progress.map((item) => [item.id, item.state_label_zh, item.title_zh]), [['Q0', DATA.q0.state_label_zh, DATA.q0.title_zh]]);
-  assert.equal(ashare.in_progress[0].expected_zh, `预计 ${DATA.q0.expected_end.slice(0, 10)} ${DATA.q0.expected_end.slice(11, 16)}（估计，未封存）`);
+  assert.equal(ashare.in_progress[0].expected_zh, `预计 ${DATA.q0.expected_end.slice(0, 10)} ${DATA.q0.expected_end.slice(11, 16)}（估计，未封存）（已逾期）`); // l-f2-qrp-authorities D#4
   assert.equal(ashare.modules.some((item) => item.research.in_progress.some((open) => open.id === 'Q0')), false);
 });
 
@@ -279,7 +279,7 @@ test('A 股整本账本的接入标签按两个研究模块写（详情页头同
   const parent = model.strategy_directory.strategies.find((item) => item.strategy_ref === PARENT);
   assert.equal(parent.research_stage.code, 'MODULES_REGISTERED');
   assert.equal(parent.research.label, parent.research_stage.headline_zh);
-  assert.match(parent.research.label, /^2 个研究模块（宽基 ETF：R-ETF-1 已封存「做」；个股 \/ 行业 ETF：R-STK-1 研究进行中）；Q0 研究进行中$/);
+  assert.match(parent.research.label, /^2 个研究模块（宽基 ETF：R-ETF-1 已封存「做」；个股 \/ 行业 ETF：R-STK-1 研究进行中（预计 2026-11-14，已逾期））；Q0 研究进行中（预计 2026-11-11，已逾期）$/); // l-f2-qrp-authorities D#4
   assert.doesNotMatch(JSON.stringify(parent), /尚未接入/);
 });
 
